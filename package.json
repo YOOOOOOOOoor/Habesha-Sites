@@ -1,0 +1,32 @@
+{
+  "name": "habesha-sites",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/web",
+    "apps/api",
+    "packages/contracts"
+  ],
+  "scripts": {
+    "workspaces:check": "npm ls --workspaces --depth=0",
+    "db:migrate": "tsx database/scripts/migrate.ts up",
+    "db:migrate:status": "tsx database/scripts/migrate.ts status",
+    "test:migrations": "tsx --test database/scripts/migrationRunner.test.ts",
+    "typecheck:migrations": "tsc --noEmit -p database/scripts/tsconfig.json",
+    "dev": "npm run dev --workspace=@habesha/web",
+    "dev:api": "npm run dev --workspace=@habesha/api",
+    "build": "npm run build --workspace=@habesha/web",
+    "build:client": "npm run build:client --workspace=@habesha/web",
+    "build:ssr": "npm run build:ssr --workspace=@habesha/web",
+    "build:api": "npm run build --workspace=@habesha/api",
+    "build:contracts": "npm run build --workspace=@habesha/contracts",
+    "start:api": "npm run start --workspace=@habesha/api",
+    "preview": "npm run preview --workspace=@habesha/web",
+    "typecheck": "npm run typecheck --workspace=@habesha/web",
+    "typecheck:api": "npm run typecheck --workspace=@habesha/api",
+    "typecheck:contracts": "npm run typecheck --workspace=@habesha/contracts",
+    "verify:ssr": "npm run verify:ssr --workspace=@habesha/web",
+    "test:integration:api": "npm run test:integration --workspace=@habesha/api"
+  }
+}

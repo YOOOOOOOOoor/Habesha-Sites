@@ -1,0 +1,35 @@
+{
+  "name": "@habesha/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "predev": "npm run build --workspace=@habesha/contracts",
+    "dev": "tsx watch --clear-screen=false --exclude dist --exclude ../../packages/contracts/dist src/server.ts",
+    "prebuild": "npm run build --workspace=@habesha/contracts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/server.js",
+    "pretypecheck": "npm run build --workspace=@habesha/contracts",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.type-tests.json",
+    "pretest:integration": "npm run build --workspace=@habesha/contracts",
+    "test:integration": "npm run build:client --workspace=@habesha/web && npm run build:ssr --workspace=@habesha/web && npm run build && tsx --import ./src/config/test-setup.ts --test src/config/env.test.ts src/publicSites/publicWebsite.test.ts src/routes/v1/health.routes.test.ts src/shutdown.test.ts src/database/transaction.test.ts src/database/postgresError.test.ts src/middleware/errorHandler.test.ts"
+  },
+  "dependencies": {
+    "@habesha/contracts": "0.1.0",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.9",
+    "express": "^5.3.0",
+    "helmet": "^8.3.0",
+    "pg": "^8.23.1",
+    "pg-connection-string": "^2.14.1"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.6",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.6"
+  }
+}
