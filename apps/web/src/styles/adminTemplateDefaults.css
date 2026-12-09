@@ -1,0 +1,68 @@
+.template-defaults-workspace {
+  color: var(--foreground);
+}
+
+.template-defaults-workspace [class~="bg-white"],
+.template-defaults-workspace [class*="bg-[#"] {
+  background-color: var(--card) !important;
+}
+
+.template-defaults-workspace [class*="border-[#"] {
+  border-color: var(--border) !important;
+}
+
+.template-defaults-workspace [class*="text-[#"] {
+  color: var(--foreground) !important;
+}
+
+.template-defaults-workspace [class*="text-[#758078]"],
+.template-defaults-workspace [class*="text-[#68746b]"],
+.template-defaults-workspace [class*="text-[#66736a]"],
+.template-defaults-workspace [class*="text-[#5c6a60]"] {
+  color: var(--muted-foreground) !important;
+}
+
+.template-defaults-workspace [class*="text-[#176b4e]"],
+.template-defaults-workspace [class*="text-[#28724f]"],
+.template-defaults-workspace [class*="text-[#438365]"] {
+  color: var(--primary) !important;
+}
+
+.template-defaults-workspace input:not([type="checkbox"]):not([type="color"]),
+.template-defaults-workspace textarea,
+.template-defaults-workspace select {
+  color: var(--foreground);
+}
+
+.template-defaults-workspace input:not([type="checkbox"]):not([type="color"]):focus,
+.template-defaults-workspace textarea:focus,
+.template-defaults-workspace select:focus {
+  border-color: var(--primary);
+  outline-color: color-mix(in srgb, var(--primary) 25%, transparent);
+}
+
+.template-defaults-workspace [role="alert"] {
+  border-color: color-mix(in srgb, #dc2626 30%, var(--border));
+}
+
+.dark .template-defaults-workspace [class*="bg-rose-50"] {
+  background-color: color-mix(in srgb, #881337 35%, var(--card));
+}
+
+.dark .template-defaults-workspace [class*="bg-amber-50"] {
+  background-color: color-mix(in srgb, #78350f 35%, var(--card));
+}
+
+.dark .template-defaults-workspace [class*="bg-sky-50"] {
+  background-color: color-mix(in srgb, #0c4a6e 35%, var(--card));
+}
+
+.dark .template-defaults-workspace [class*="bg-emerald-50"] {
+  background-color: color-mix(in srgb, #064e3b 35%, var(--card));
+}
+
+@media (max-width: 1279px) {
+  .template-defaults-workspace [aria-label$="preview"] {
+    max-height: none;
+  }
+}

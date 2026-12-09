@@ -1,15 +1,26 @@
 import cors from "cors";
 import express from "express";
 import helmet from "helmet";
+import { resolve } from "node:path";
 import type { RequestHandler } from "express";
 import { env } from "./config/env.js";
 import { attachRequestId, errorHandler } from "./middleware/errorHandler.js";
 import { notFound } from "./middleware/notFound.js";
 import { createV1Router } from "./routes/v1/index.js";
 import type { DatabasePoolProvider } from "./routes/v1/health.routes.js";
-import { createPublicWebsiteRouter } from "./publicSites/publicWebsite.routes.js";
-import { unavailablePublicWebsiteService } from "./publicSites/publicWebsiteService.js";
+import { createPublicDiscoveryRouter, createPublicWebsiteRouter } from "./publicSites/publicWebsite.routes.js";
 import type { PublicWebsiteRenderer, PublicWebsiteService } from "./publicSites/publicWebsiteService.js";
+import { createDatabasePublicWebsiteService, listPublishedWebsitePaths } from "./publicSites/databasePublicWebsiteService.js";
+import type { LoginAttemptLimiter } from "./auth/loginRateLimiter.js";
+import { createLocalMediaStorage, type MediaStorage } from "./media/mediaStorage.js";
+import { readPublishedWebsiteMedia } from "./media/mediaService.js";
+import { readTemplateDefaultMedia } from "./settings/templateDefaults.js";
+import { readHomepageExampleMedia } from "./routes/v1/homepage.routes.js";
+import { getApiDatabasePool } from "./database/pool.js";
+import { ApiError } from "./errors/apiError.js";
+import { z } from "zod";
+import type { CustomerPasswordRecoveryMailer } from "./auth/passwordRecoveryMailer.js";
+import type { GeneratedTemplateService } from "./generatedTemplates/generatedTemplateService.js";
 
 interface CreateAppOptions {
   publicWebsiteService?: PublicWebsiteService;
@@ -17,18 +28,30 @@ interface CreateAppOptions {
   clientAssetsDirectory?: string;
   devMiddleware?: RequestHandler;
   databasePoolProvider?: DatabasePoolProvider;
+  loginAttemptLimiter?: LoginAttemptLimiter;
+  trustedProxyCidrs?: string[];
+  mediaStorage?: MediaStorage;
+  templateMediaStorage?: MediaStorage;
+  customerRecoveryMailer?: CustomerPasswordRecoveryMailer;
+  generatedTemplateService?: GeneratedTemplateService;
 }
 
 export function createApp(options: CreateAppOptions = {}) {
   const app = express();
 
   app.disable("x-powered-by");
+  const trustedProxyCidrs = options.trustedProxyCidrs ?? env.TRUSTED_PROXY_CIDRS;
+  app.set("trust proxy", trustedProxyCidrs.length > 0 ? trustedProxyCidrs : false);
   app.use(attachRequestId);
   app.use(
     helmet({
       contentSecurityPolicy: {
         directives: {
-          "connect-src": ["'self'", ...(env.NODE_ENV === "development" ? ["ws:"] : [])],
+          "connect-src": ["'self'", "https://tiles.openfreemap.org", ...(env.NODE_ENV === "development" ? ["ws:"] : [])],
+          "img-src": ["'self'", "data:", "blob:", "https://tiles.openfreemap.org"],
+          "worker-src": ["'self'", "blob:"],
+          "font-src": ["'self'", "https://fonts.gstatic.com", "data:"],
+          "style-src": ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
         },
       },
     }),
@@ -41,7 +64,9 @@ export function createApp(options: CreateAppOptions = {}) {
     }),
   );
   app.use(express.json({ limit: "1mb" }));
-  app.use("/api/v1", createV1Router(options.databasePoolProvider));
+  const mediaStorage = options.mediaStorage ?? createLocalMediaStorage(env.MEDIA_STORAGE_DIR);
+  const templateMediaStorage = options.templateMediaStorage ?? createLocalMediaStorage(resolve(env.MEDIA_STORAGE_DIR, "template-defaults"));
+  app.use("/api/v1", createV1Router(options.databasePoolProvider, options.loginAttemptLimiter, mediaStorage, options.customerRecoveryMailer, templateMediaStorage, options.generatedTemplateService));
   if (options.clientAssetsDirectory) {
     app.use(
       "/assets",
@@ -53,11 +78,36 @@ export function createApp(options: CreateAppOptions = {}) {
       }),
     );
   }
+  app.get("/media/:assetId", async (request, response, next) => {
+    const id = z.uuid().safeParse(request.params.assetId);
+    if (!id.success) {
+      next(new ApiError(404, "MEDIA_NOT_FOUND", "The requested image was not found."));
+      return;
+    }
+    try {
+      const image = await readPublishedWebsiteMedia(id.data, mediaStorage, () => (options.databasePoolProvider ?? getApiDatabasePool)());
+      response.type(image.mediaType).set("Cache-Control", "no-store").set("X-Content-Type-Options", "nosniff").set("Content-Disposition", "inline").send(image.bytes);
+    } catch (error) {
+      if (error instanceof ApiError && error.statusCode === 404 && error.code === "MEDIA_NOT_FOUND") {
+        try {
+          const image = await readTemplateDefaultMedia(id.data, templateMediaStorage, () => (options.databasePoolProvider ?? getApiDatabasePool)());
+          response.type(image.mediaType).set("Cache-Control", "no-store").set("X-Content-Type-Options", "nosniff").set("Content-Disposition", "inline").send(image.bytes);
+        } catch (templateMediaError) {
+          if (templateMediaError instanceof ApiError && templateMediaError.statusCode === 404) {
+            try { const image=await readHomepageExampleMedia(id.data,templateMediaStorage,()=> (options.databasePoolProvider ?? getApiDatabasePool)());response.type(image.mediaType).set("Cache-Control","public, max-age=60, must-revalidate").set("X-Content-Type-Options","nosniff").set("Content-Disposition","inline").send(image.bytes); }
+            catch(homepageMediaError){next(homepageMediaError);}
+          } else next(templateMediaError);
+        }
+        return;
+      }
+      next(error);
+    }
+  });
   if (options.devMiddleware) app.use(options.devMiddleware);
   app.use(
     "/site",
     createPublicWebsiteRouter({
-      service: options.publicWebsiteService ?? unavailablePublicWebsiteService,
+      service: options.publicWebsiteService ?? createDatabasePublicWebsiteService(options.databasePoolProvider ?? getApiDatabasePool),
       renderer:
         options.publicWebsiteRenderer ?? {
           render() {
@@ -66,6 +116,7 @@ export function createApp(options: CreateAppOptions = {}) {
         },
     }),
   );
+  app.use(createPublicDiscoveryRouter(() => listPublishedWebsitePaths(options.databasePoolProvider ?? getApiDatabasePool), env.CORS_ORIGIN));
   app.use(notFound);
   app.use(errorHandler);
 

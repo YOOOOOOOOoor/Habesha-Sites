@@ -25,6 +25,7 @@ lerna-debug.log*
 /database/runtime/
 /postgres-data/
 /pgdata/
+/var/media/
 *.pid
 *.sock
 
@@ -40,3 +41,18 @@ Thumbs.db
 *.key
 *.p12
 *.pfx
+/var/qa-media/
+/backups/
+/edge-*-check/
+/edge-login.png
+/apps/api/src/database/qaDatabaseConfig.json
+/.tmp-customer-activity-sql-check.sql
+/docs/audits/ADMIN_AUDIT.md
+/docs/audits/GUEST_PART1_CRITICAL_ISSUES_AUDIT.md
+/edge-*-check-*/
+/apps/web/public/assets/about_coffee_roasting_1794267011138.jpg
+/apps/web/public/assets/gallery_cafe_counter_1794267013521.jpg
+/apps/web/public/assets/hero_ethiopian_cafe_1794267011565.jpg
+/apps/web/public/assets/menu_dabo_breakfast_1794267012585.jpg
+/apps/web/public/assets/menu_jebena_buna_1794267011333.jpg
+/apps/web/public/assets/menu_macchiato_spiced_1794267012393.jpg

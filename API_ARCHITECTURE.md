@@ -1,6 +1,6 @@
 # Habesha Sites — API Architecture
 
-**Status:** Phase 1, Step 4 proposal for human review
+**Status:** Architecture reference with implemented authentication, website management, publication, media, and public SSR behavior documented below
 **Basis:** Approved `TECHNICAL_BLUEPRINT.md`, `DATABASE_DESIGN.md`, and `PROJECT_STRUCTURE.md`
 **Scope:** Documents the API implementation inspected in this workspace and proposes conventions for future API features. It does not authorize or describe unimplemented functionality as complete.
 
@@ -8,9 +8,11 @@
 
 The API is the trusted application boundary for Habesha Sites. In the intended product it will authenticate platform operators, manage websites and their structured content, publish immutable versions, authorize media operations, and deliver published website data to the public renderer. PostgreSQL is the source of truth; the React renderer must receive validated data from Express and must not access the database.
 
-The current implementation is a foundation, not the complete MVP. It provides process startup/shutdown, JSON response contracts and validation utilities, liveness/readiness checks, PostgreSQL pool/transaction utilities, centralized error handling, and an Express-hosted public SSR integration seam. It does not yet provide authentication, admin website APIs, database repositories, uploads, or a configured database-backed public-site resolver.
+The current implementation includes admin authentication and website APIs, structured café content editing, local image uploads, immutable publishing, and a PostgreSQL-backed public-site resolver. Services own parameterized SQL and transaction orchestration; separate repositories have not been introduced. Production and development both render the registered React template through SSR, with a Vite client hydration entry.
 
 ## 2. Architectural style and workspace boundaries
+
+Customer website access is evaluated against the account state of each website's owner, not the activation state of the requesting team member alone. Owner suspension hides the owner's websites from customer website lists and dashboard summaries and denies website-scoped customer reads and writes for owners, editors, and viewers. A team member's separate account remains usable for websites owned by other active customers. Platform-admin website and customer operations use their existing admin authorization and remain available for review and restoration. Restoring an owner changes only the owner account flag; website status, expiry, publication, subscription/trial eligibility, and historical lifecycle-suspension markers continue to govern access independently.
 
 Habesha Sites is organized as an npm-workspaces monorepo and follows a modular-monolith direction: a React/Vite web workspace, an Express API process, a shared contracts package, and explicit SQL migrations. The API is not split into independently deployed services. Hosting is not selected.
 
@@ -24,13 +26,13 @@ Production host, database provider/region, public origin, and final deployment p
 
 ### Implemented conventions
 
-- Admin/system JSON routes are mounted below `/api/v1`.
+- Administrative, customer, and system JSON routes are mounted below `/api/v1`.
 - Public rendered pages use `/site/:slug`, outside the JSON API namespace.
-- Current API operations use HTTP `GET`; the API foundation accepts JSON bodies through Express JSON middleware, with a 1 MB limit.
+- Current API operations use the HTTP methods defined by their resource routes; JSON bodies are limited to 1 MB.
 - Successful JSON responses use the shared success contract. Failures use the shared flat error contract described in Section 6.
 - Website slugs are lowercase ASCII letters/digits separated by single hyphens, up to 63 characters, as enforced by the current Zod schema.
-- The Axios client uses JSON headers, `withCredentials: true`, and `VITE_API_BASE_URL` with `/api/v1` as its fallback.
-- Its response interceptor preserves cancellation errors and normalizes API/network failures into a frontend `ApiError`, using the shared error schema when the server response matches it. It does not implement authentication.
+- The Axios client uses JSON headers, `withCredentials: true`, and `VITE_API_BASE_URL` with `/api/v1` as its fallback. It sends the in-memory `X-CSRF-Token` on unsafe methods after authentication.
+- Its response interceptor preserves cancellation errors and normalizes API/network failures into a frontend `ApiError`, using the shared error schema when the server response matches it.
 
 ### Proposed conventions for future endpoints
 
@@ -39,26 +41,36 @@ Production host, database provider/region, public origin, and final deployment p
 - Use JSON request bodies and `application/json` responses for JSON endpoints. Public website routes return `text/html`; static assets retain their asset content types.
 - Put resource identity in path parameters and collection controls in query parameters. Validate path, query, and body data before business logic.
 - Use ISO 8601 UTC timestamps in API data. Do not trust client-supplied actor, role, owner, or authorization values.
-- Proposed status conventions include `200` for successful reads/updates, `201` for creation, `204` for successful no-content operations, `400` for malformed/invalid input, `401` for unauthenticated requests, `403` for authenticated but unauthorized requests, `404` where a resource is missing or must not be discoverable, `409` for revision/uniqueness conflicts, `413` for oversized bodies, `429` for rate limits, and `5xx` for unexpected or unavailable service conditions. Exact public-site lifecycle statuses remain open as noted in Section 12.
+- Proposed conventions apply only to endpoints that have not yet been implemented. The public-site lifecycle statuses are implemented and listed in Section 12.
 
 These proposed conventions are not a route contract for features that have not yet been designed.
+
+## Customer authentication and website membership (implemented foundation)
+
+- `POST /api/v1/customer/register` creates a client account, receives the Free plan from migration 0013, and establishes an authenticated session; website creation happens separately through onboarding.
+- `POST /api/v1/customer/login`, `POST /api/v1/customer/logout`, and `GET /api/v1/customer/me` are separate from `/auth/*` administrator endpoints. They use the shared opaque session cookie, Argon2id password hashing, origin checks, rate limiting, and session-bound CSRF for logout.
+- Website API customer access is checked against `website_memberships` on each website-specific request. Owner and Editor can read/edit content and manage content media/products; only Owner can publish, update settings, and manage team membership; Viewer is read-only. Customer status/lifecycle changes and ownership transfer remain unavailable. Administrators retain explicit access.
+- Customer website creation uses the existing transaction-aware `createWebsite` service and requires a database plan assignment. Migration `0013_customer_plans_and_onboarding.sql` seeds Free/Basic/Premium definitions, assigns Free to new and existing clients without overwriting an assignment, and adds onboarding/idempotency state. Customer row locking serializes entitlement checks; Owner membership is the ownership authority.
+- `GET /customer/onboarding`, `PUT /customer/onboarding`, `GET /customer/onboarding/slug`, `POST /customer/websites`, and `GET /customer/dashboard` are authenticated customer endpoints. Mutations require exact browser Origin and session CSRF. Dashboard queries are scoped to Owner memberships and return plan/usage from PostgreSQL.
+- Paid-plan activation, payments, and publication approval settings/workflows are not implemented. Direct Owner publication follows the current route policy; Editors cannot publish.
 
 ## 4. Request lifecycle
 
 The application factory in `apps/api/src/app.ts` currently installs middleware in this order:
 
-1. Attach a random request ID and `X-Request-Id` response header.
-2. Apply Helmet security headers and configured CORS with credentials enabled.
-3. Parse JSON request bodies, limited to 1 MB.
-4. Mount `/api/v1` routes.
-5. Serve production assets under `/assets` when an asset directory is configured.
-6. Mount Vite middleware in development when supplied.
-7. Mount the public `/site/:slug` router.
-8. Return the JSON not-found response and then handle errors centrally.
+1. Set Express `trust proxy` to the validated configured CIDRs, or `false` when unset.
+2. Attach a random request ID and `X-Request-Id` response header.
+3. Apply Helmet security headers and configured exact-origin CORS with credentials enabled.
+4. Parse JSON request bodies, limited to 1 MB.
+5. Mount `/api/v1`: unsafe methods first pass exact Origin/Referer validation; admin and customer route groups apply their own cookie-session and session-bound CSRF policy; other unsafe API methods default to an administrator session and CSRF; health routes remain public.
+6. Serve production assets under `/assets` when an asset directory is configured.
+7. Mount Vite middleware in development when supplied.
+8. Mount the public `/site/:slug` router.
+9. Return the JSON not-found response and then handle errors centrally.
 
-The implemented health routes respond directly. The public route validates the slug, asks the injected `PublicWebsiteService` to resolve it, decides the current provisional lifecycle response, validates returned published data, and passes it to the injected renderer. There are no API controllers or SQL repositories in the current implementation.
+The implemented health routes respond directly. The public route validates the slug, resolves the current published snapshot through the database-backed service by default, applies lifecycle checks, validates returned data, and passes it to the SSR renderer. Website route handlers use website services; there are no separate API controllers or SQL repositories in the current implementation.
 
-The general path for future website-management operations is an architectural target:
+The following is the intended layered path for future operations; current admin website routes call services directly, and the services own parameterized SQL:
 
 ```text
 HTTP request
@@ -72,19 +84,19 @@ HTTP request
   → response or centralized error handler
 ```
 
-Do not imply that the controller, authorization, service, or repository layers are already implemented for admin operations.
+The current admin website handlers compose session/CSRF middleware and delegate website behavior to services. Those services currently own parameterized SQL and transaction orchestration; a separate repository layer has not been introduced.
 
 ## 5. Layer responsibilities
 
 | Layer | Responsibility | Current state |
 | --- | --- | --- |
-| Routes | Declare paths/methods, compose middleware, and delegate work. | Health router and public website router exist. |
-| Middleware | Attach request IDs, parse/validate requests, handle not-found and errors, and later resolve sessions/authorization. | Request ID, request validation, not-found, and error middleware exist. Session and authorization middleware do not. |
+| Routes | Declare paths/methods, compose middleware, and delegate work. | Health, authentication, and authenticated admin website routers exist, alongside the public website renderer route. |
+| Middleware | Attach request IDs, parse/validate requests, handle not-found and errors, resolve sessions/authorization, and enforce browser-origin policy. | Request ID, request validation, error, session/admin authorization, Origin, and CSRF middleware exist. |
 | Controllers | Map validated HTTP inputs and domain results to HTTP responses; do not contain SQL. | No separate controllers yet; current handlers are in route modules. |
-| Services | Apply product rules and coordinate repositories/transactions without Express response objects. | Public resolver and renderer interfaces exist; the default resolver is deliberately unavailable. No website-management services exist. |
-| Repositories | Own parameterized SQL, row mapping, and website-scoped reads/writes. | No application repositories exist. |
-| Database utilities | Own the lazy pool, checked-out transaction client, and transaction lifecycle. | Pool and `withTransaction` helpers exist; website repositories do not yet use them. |
-| Shared contracts | Define Zod schemas, inferred DTO types, and success/error response helpers shared across browser/server boundaries. | `packages/contracts` contains response, pagination, and public-site schemas/types. |
+| Services | Apply product rules and coordinate transactions without Express response objects. | Website create/list/read/settings/status/content/media/publishing services, v3 product/category services, and a database-backed current-version public resolver exist. |
+| Repositories | Own parameterized SQL, row mapping, and website-scoped reads/writes. | There is no separate repository layer; current website services perform parameterized SQL directly. |
+| Database utilities | Own the lazy pool, checked-out transaction client, and transaction lifecycle. | Pool and `withTransaction` helpers exist and are used by website services. |
+| Shared contracts | Define Zod schemas, inferred DTO types, and success/error response helpers shared across browser/server boundaries. | `packages/contracts` contains auth, website, response, pagination, and public-site schemas/types. |
 
 Future rules: SQL belongs in focused repositories, business/lifecycle decisions in services, HTTP mapping in routes/controllers, and boundary parsing in validation middleware. A transaction-owning service must pass the supplied executor to each participating repository. Do not put SQL in route handlers or browser code.
 
@@ -114,9 +126,9 @@ Failure:
 
 `details` and `requestId` are optional. The request ID is also returned in `X-Request-Id`. The current validation error is `400`; invalid JSON is `400`; oversized JSON is `413`; unknown API routes return `404`; safe database availability errors return `503`; unique violations map to `409`; and unexpected errors return `500`. Other PostgreSQL constraint/data errors remain generic `500` responses by default. Application errors can carry an explicit safe status/code/message.
 
-Public HTML outcomes are not JSON in every case. Published pages return HTML. Suspended/expired pages and public render/source failures return branded HTML. Missing/unpublished public records currently return a JSON error envelope. The current public status mapping is provisional (Section 12).
+Public HTML outcomes are not JSON in every case. Published pages return HTML. Suspended/expired pages and public render/source failures return branded HTML. Missing/unpublished public records currently return a JSON error envelope. The current lifecycle mapping is listed in Section 12.
 
-`PROJECT_STRUCTURE.md` contains an outdated nested error example (`{ "error": { ... }, "requestId": ... }`). Reconcile that example with this canonical flat format during **Phase 1 Step 6**. Do not change the implemented envelope to match the outdated example.
+`PROJECT_STRUCTURE.md` documents the current flat shared error envelope. Keep it aligned with the implementation; do not introduce a nested `error` wrapper.
 
 ## 7. Validation and shared contracts
 
@@ -125,14 +137,14 @@ Public HTML outcomes are not JSON in every case. Published pages return HTML. Su
 - `ApiSuccessResponseSchema` and `ApiErrorResponseSchema` plus helper constructors.
 - `ApiValidationDetailSchema` with source (`body`, `params`, or `query`), path, code, and message.
 - `WebsiteSlugSchema` and `PublicWebsiteSlugParamsSchema`.
-- `PublicWebsiteDataSchema`, currently a small SSR integration shape: slug, business name, description, and SEO title/description/optional canonical and Open Graph image URLs.
+- `PublicWebsiteDataSchema`, the versioned café template content contract shared by editor, publisher, resolver, and renderer.
 - `PaginationQuerySchema`, with an optional cursor and a coerced integer limit defaulting to 20 and capped at 100.
 
 `validateRequest` calls `safeParseAsync` for configured body/params/query schemas, returns safe field details on failure, and places parsed values in `response.locals.validated`. The public route currently applies it to slug parameters. The middleware is exercised for all three sources by the public integration test harness; no production collection endpoint currently uses the pagination schema.
 
 The public route also calls `parsePublicWebsiteData` after the service resolves a published result. That validates the service payload and checks that the payload slug matches the requested slug before rendering. The renderer therefore receives typed, validated public data. The server remains authoritative; browser validation is a usability aid, not authorization.
 
-The current public data contract is not yet the full cafe/menu/gallery schema required by the blueprint. Extend it during template/API design before implementing website editing or production data resolution.
+The current public data contract is the versioned café content schema used by the editor and registered SSR renderer, including menu, gallery, SEO, contact, and presentation fields. Add new fields through the shared template contract and validate them both when saving/publishing and when resolving published snapshots.
 
 ## 8. Error handling, request IDs, and diagnostics
 
@@ -166,35 +178,75 @@ Transaction composition rules:
 - A failed rollback is represented by a transaction rollback error and the affected client is discarded. A failure after successful `COMMIT` while releasing is represented as `TRANSACTION_COMMITTED_CLEANUP_FAILED`; clients must not automatically retry that operation.
 - A `COMMIT` failure is surfaced and the client is discarded; the operation is never automatically retried.
 
-Services should own multi-record transaction boundaries (for example future publishing). Repositories should accept the executor when they participate. The migration CLI uses its own explicit process/pool lifecycle; it is not part of API startup or the API pool.
+Services should own multi-record transaction boundaries (including publishing). Repositories should accept the executor when they participate. The migration CLI uses its own explicit process/pool lifecycle; it is not part of API startup or the API pool.
 
-## 10. Authentication and authorization integration — planned, not implemented
+## 10. Authentication and authorization integration
 
-Authentication and authorization are **not implemented**. There are no login/session routes, password verification, session middleware, administrator checks, or protected admin API operations in this workspace. The web route named `/admin` is a placeholder, not an authenticated dashboard.
+Implemented authentication includes Argon2id credential verification/provisioning, separate administrator and customer login/register/logout/current-session endpoints, opaque hashed sessions, HttpOnly host-only cookies, expiry/revocation and active-account checks, login/registration throttling, and exact-origin/CSRF checks. Initial-admin provisioning requires `--confirm-target HOST:PORT/DATABASE` and `DATABASE_TARGET_CLASS`; production additionally requires `--allow-production`. Pool construction occurs only after validation. The isolated PostgreSQL auth suite was previously reported as passing 3/3 after migration `0009`; these results do not verify other databases or production deployments.
 
-Approved future requirements are:
+Implemented constraints and remaining requirements are:
 
 - One platform administrator account initially; authentication remains server-side and authorization checks run on every protected request.
 - Secure, HttpOnly cookie containing an opaque session secret; persist only a cryptographic hash server-side, with expiry and revocation. Do not store tokens in browser storage.
-- Rate-limit login, return generic login failures, and configure CSRF/CORS/cookie policy for the actual deployment topology.
-- Distinguish platform-admin capabilities from future website memberships/ownership. Do not fabricate an owner membership for the platform administrator.
+- Login failures are generic; login attempts are stored in PostgreSQL under migration `0009` and limited to 5 per normalized account/source pair and 30 per source in a rolling 15-minute window. Deployment topology and thresholds still require operational review.
+- Distinguish platform-admin capabilities from customer website memberships/ownership. Administrators receive an explicit platform role bypass; customer access is granted only through `website_memberships`. Do not fabricate an owner membership for the platform administrator.
 - Scope every website-owned record and operation to its `website_id`; a public slug is a route key, never an authorization credential.
-- Website membership/client/editor permissions and ownership transfer are future work, not MVP authorization behavior.
+- Customer website membership checks are implemented for website-specific API reads and mutations. New onboarding website creation assigns Owner membership within the website/draft/activity transaction. Owner-managed Editor/Viewer invitations, membership changes, and private customer notifications are implemented; ownership transfer remains future work.
 
-Do not describe any route as protected until server-side middleware and route tests establish that behavior.
+`protectUnsafeApiRequests` is default-deny for unsafe API methods: routes must be explicitly exempted or pass an active session and CSRF validation. Website routes additionally apply per-request membership capability checks for customers; public mutations remain explicitly designed and tested.
 
 ## 11. Endpoint organization
 
 ### Current routes
 
+For the website rows below, administrator access remains available; customer access is additionally allowed according to the membership matrix summarized after the table. Administrator wording in an individual row describes that path and does not remove the customer path.
+
 | Method and path | Actual behavior | Database access |
 | --- | --- | --- |
 | `GET /api/v1/health` | Returns `200` with `{ success: true, data: { status: "ok" } }`; checks only that the process responds. | None. |
 | `GET /api/v1/health/ready` | Runs `SELECT 1`; returns `200` with `{ success: true, data: { status: "ready" } }`, or a safe `503 DATABASE_UNAVAILABLE`. | Yes, through the lazy API pool. |
-| `GET /site/:slug` | Validates slug, resolves an injected public-site service, validates published data, then renders HTML; lifecycle cases are described in Section 12. | The route has no database-backed resolver configured by default. |
+| `POST /api/v1/auth/login` | Validates shared credentials, reserves a database-backed rate-limit attempt, verifies credentials generically, creates a server-side session, sets the HTTP-only cookie, and returns safe admin identity plus CSRF token/expiry. | Yes. |
+| `GET /api/v1/auth/me` | Resolves and checks the current active-admin session; returns safe identity, CSRF token, and expiry. | Yes. |
+| `POST /api/v1/auth/logout` | Validates origin; validates CSRF for a valid session, revokes it, and clears the cookie. Already invalid/missing sessions are safely cleared/idempotent. | Yes when a valid cookie is supplied. |
+| `POST /api/v1/customer/register` | Validates/normalizes credentials, rate limits registration, creates a `client` account (migration trigger assigns Free), creates a session, and returns safe identity/CSRF/expiry data. | Yes. Requires migrations 0012 and 0013. |
+| `POST /api/v1/customer/login` | Verifies active customer credentials generically, rate limits attempts, and issues the shared session cookie. | Yes. |
+| `GET /api/v1/customer/me` | Returns the safe current customer identity with CSRF token and expiry; admin/staff identities are not returned here. | Yes. |
+| `POST /api/v1/customer/logout` | Validates CSRF for a valid session, revokes it, and clears the shared session cookie. | Yes when a valid cookie is supplied. |
+| `GET /api/v1/customer/onboarding` | Returns the authenticated customer's saved step/data and whether an owned website exists. | Active customer session. |
+| `PUT /api/v1/customer/onboarding` | Merges validated progress for a pending onboarding record; client cannot set completion or plan. | Active customer session, exact Origin, session CSRF. |
+| `GET /api/v1/customer/onboarding/slug?slug=...` | Normalizes and checks a candidate slug. Final uniqueness is still enforced by the database insert constraint. | Active customer session. |
+| `POST /api/v1/customer/websites` | Creates a validated café/restaurant draft, Owner membership, activity event, creation fingerprint and onboarding completion in the existing transaction. Repeats with identical request content return the first website. | Active customer session, exact Origin, session CSRF, assigned entitlement. |
+| `GET /api/v1/customer/dashboard` | Returns safe account name/email, persistent plan/limit, owner website usage, publication/lifecycle status, and all websites where the customer has a membership role. | Active customer session. |
+| `GET /api/v1/customer/notifications` and `/notifications/unread-count` | Lists bounded, paginated private customer notifications and unread count. | Active customer session; rows scoped by authenticated user. |
+| `PATCH /api/v1/customer/notifications/:notificationId/read` and `POST /notifications/read-all` | Marks one or all of the current customer's notifications read. | Active customer session, exact Origin and session CSRF for mutations. |
+| `POST /api/v1/customer/team-invitations/accept` | Accepts a random-token invitation only for the authenticated matching customer account; creates membership, notification, and audit event atomically. | Active customer session, exact Origin, session CSRF, and rate limit. |
+| `GET /api/v1/websites` | Lists websites with search, lifecycle filter, pagination, and lifecycle counts; administrators see all, customers see only membership-scoped sites. | Active admin or customer session. |
+| `POST /api/v1/websites` | Creates a website, initial draft, and activity event atomically. | Yes. Requires an active administrator session, exact Origin validation, and session-bound CSRF token. |
+| `GET /api/v1/websites/:websiteId` | Returns website settings/detail when an editable draft exists; otherwise returns `409 WEBSITE_DRAFT_MISSING` or `404 WEBSITE_NOT_FOUND`. | Active admin or website member. |
+| `GET /api/v1/websites/:websiteId/team` and `/team/invitations` | Lists team members, effective capacity, and invitation lifecycle for the Owner. | Active Owner session; invitation listing also materializes expired states. |
+| `POST /api/v1/websites/:websiteId/team/invitations` and `POST .../:invitationId/(revoke|replace)` | Creates, revokes, or replaces a hashed-token Editor/Viewer invitation; returns a one-time share link when needed. | Owner session, exact Origin, session CSRF, and rate limit on create/replace. |
+| `PATCH /api/v1/websites/:websiteId/team/members/:memberId` and `DELETE .../:memberId` | Changes an Editor/Viewer role or removes a non-owner membership. | Owner session, exact Origin and session CSRF. |
+| `PATCH /api/v1/websites/:websiteId/settings` | Updates profile/SEO draft fields and expiry with optimistic revision checking. | Active admin or Owner, exact Origin and session CSRF. |
+| `PATCH /api/v1/websites/:websiteId/status` | Suspends or reactivates a website without deleting its data. | Yes. Requires an active administrator session, exact Origin validation, and session-bound CSRF token. |
+| `GET /api/v1/websites/:websiteId/content` | Reads supported café draft content and current optimistic revision for an authorized editor. Legacy/unsupported drafts are not reinterpreted. | Active admin or website member. |
+| `PUT /api/v1/websites/:websiteId/content` | Validates full editor content, website-owned media references, expiry, and expected revision; updates website/draft and writes actor event in one transaction. | Active admin, Owner, or Editor; exact Origin and session CSRF. |
+| `GET /api/v1/websites/:websiteId/media` | Lists website-scoped media metadata and current-draft/current-publication usage flags. | Active admin or website member. |
+| `POST /api/v1/websites/:websiteId/media` | Accepts a raw JPEG/PNG body; enforces 5 MiB and bounded dimensions, inspects bytes, writes generated storage key and metadata, and records actor event. | Active administrator, Owner, or Editor; exact Origin and session CSRF. |
+| `GET /api/v1/websites/:websiteId/media/:assetId` | Reads an admin image preview after website ownership check; private/no-store. | Yes. Requires an active administrator session. |
+| `DELETE /api/v1/websites/:websiteId/media/:assetId` | Deletes unused website media; rejects references in current draft or current published snapshot. | Active administrator, Owner, or Editor; exact Origin and session CSRF. |
+| `GET /media/:assetId` | Serves an image only when referenced by the active, unexpired website's current immutable published snapshot. | Yes. Public request, but requires published-reference lookup. |
+| `GET /site/:slug` | Validates slug, resolves the current immutable snapshot from the database-backed public service, checks lifecycle, validates published data, then renders SSR HTML. | Public; no draft fallback. HTML responses use `Cache-Control: no-store`. |
+| `GET /api/v1/websites/:websiteId/publication` | Returns current published version metadata, saved-draft freshness, and the validated content snapshot for that version (or `null` before first publication). | Active platform administrator. |
+| `POST /api/v1/websites/:websiteId/publish` | Publishes the saved expected revision after template/media validation; inserts a new immutable snapshot and advances the current pointer transactionally. | Active administrator or Owner, exact Origin and session CSRF; Editors are denied. |
+| `GET /api/v1/websites/:websiteId/products` | Lists the website's product catalog and categories for the editor. | Active administrator or website member. |
+| `POST /api/v1/websites/:websiteId/products` | Creates a validated product using the expected website draft revision. | Active administrator, Owner, or Editor; exact Origin and session CSRF. |
+| `PUT /api/v1/websites/:websiteId/products/:productId` | Updates a website-scoped product using the expected draft revision. | Active administrator, Owner, or Editor; exact Origin and session CSRF. |
+| `DELETE /api/v1/websites/:websiteId/products/:productId` | Deletes a website-scoped product using the expected draft revision. | Active administrator, Owner, or Editor; exact Origin and session CSRF. |
+| `POST /api/v1/websites/:websiteId/product-categories` | Creates a product category using the expected website draft revision. | Active platform administrator, exact Origin and session CSRF token. |
+| `DELETE /api/v1/websites/:websiteId/product-categories/:categoryId` | Deletes a category and uncategorizes its products using the expected draft revision. | Active platform administrator, exact Origin and session CSRF token. |
 | `GET /assets/*` (production asset path) | Serves client build assets with immutable, one-year cache headers. | None. |
 
-All other `/api/v1` requests return the JSON `404 NOT_FOUND` envelope. There is no JSON public website data endpoint in the current route table.
+Customer list queries are scoped to `website_memberships`; dashboard responses include each role while website usage counts Owner memberships only. Owner and Editor can manage content, products/categories, and associated media; only Owner can publish, patch website settings, and manage team membership; Viewer is read-only. Invitation acceptance requires an active customer whose normalized email matches the invitation. Customer notifications are scoped to the authenticated customer. First and subsequent website creation require the server-side assigned plan entitlement; an account row lock serializes limits. Unsafe mutations require exact Origin and session-bound CSRF checks. Other unknown API paths return the JSON `404 NOT_FOUND` envelope after the unsafe-method guard. Health GET endpoints remain public. Public media lookup does not expose draft data. There is no JSON public website data endpoint in the current route table.
 
 ### Proposed future route areas
 
@@ -203,26 +255,26 @@ These areas are organization guidance only; route inventory and contracts belong
 | Resource area | Possible responsibilities |
 | --- | --- |
 | Authentication/session | Establish, inspect, and revoke the administrator session. |
-| Websites | Create/list/read/update website identity and administrative lifecycle. |
-| Draft/content | Read and update structured draft content using revision checks. |
+| Websites | Delete workflows and additional lifecycle controls beyond the implemented create/list/read/settings/content/status operations. |
+| Draft/content | Draft conflict resolution/merge UX and richer editor fields beyond the current café version-1 contract. |
 | Preview | Serve an access-controlled draft preview; never expose it at the public slug. |
 | Publishing/versions | Validate and publish an immutable snapshot; inspect version history. |
-| Media | Authorize uploads, register provider-neutral metadata, and associate assets with one website. |
+| Media | Replace/extend local storage with an approved durable provider and add operational cleanup/scanning controls. |
 | Lifecycle | Suspend/reactivate sites and manage expiry under explicit authorization. |
-| Ownership | Future membership/transfer workflow; not MVP functionality. |
+| Ownership | Membership authorization, team invitations, and plan-checked customer site creation are implemented. Ownership transfer remains future work. |
 | Activity | Read significant administrative events. |
 
 Avoid inventing contracts, role matrices, or permanent deletion operations until their requirements are approved.
 
 ## 12. Public website rendering
 
-Express is the public HTTP entry point. `createApp` accepts a `PublicWebsiteService` and `PublicWebsiteRenderer`. The default service deliberately throws `PUBLIC_WEBSITE_SOURCE_UNAVAILABLE`; `server.ts` currently does not inject a database-backed service. Consequently, a normal `/site/:slug` request cannot yet resolve a real published website and receives the safe temporary-unavailable HTML response. Tests inject a fake resolver and renderer to exercise the route.
+Express is the public HTTP entry point. `createApp` accepts injectable `PublicWebsiteService` and `PublicWebsiteRenderer` implementations; normal startup defaults to `createDatabasePublicWebsiteService`. That resolver selects only the version joined through `websites.published_version_id`, checks administrative suspension and expiry, and never queries drafts. Test applications may inject fake resolvers and renderers.
 
-When the service returns `published`, Express validates the content against `PublicWebsiteDataSchema` and the requested slug, then calls the React renderer. React renders ordinary, non-streaming SSR using `renderToString`, a `StaticRouter`, and the existing code-based public page. React 19 metadata (`title`, `meta`, `link`) is extracted into the document head. Data is serialized into the root element for client hydration. The current template is a placeholder that renders business name, description, and SEO metadata; it is not the finished cafe template.
+When the service returns `published`, Express validates the content against `PublicWebsiteDataSchema` and the requested slug, then calls the React renderer. React renders ordinary, non-streaming SSR using `renderToString`, a `StaticRouter`, and the registered versioned café template. React 19 metadata (`title`, `meta`, `link`) is extracted into the document head. Data is serialized into the root element for client hydration. Normal startup uses the database-backed resolver; rendering does not read drafts.
 
-In development, Express creates Vite with middleware mode and loads `src/entry-server.tsx` for SSR; Vite middleware also serves the client and HMR client. In production, the API reads the Vite client manifest and SSR bundle, validates referenced asset paths/files, imports the SSR renderer, and serves files from the client `assets` directory under `/assets`. The client bundle and SSR bundle must both be built before production API startup. No per-site rebuild is needed when a future publish operation changes PostgreSQL content.
+In development, Express creates Vite with middleware mode and loads `src/entry-server.tsx` for SSR; Vite middleware also serves the client and HMR client. The client entry imports `@vitejs/plugin-react/preamble` because this custom SSR document does not use Vite's `transformIndexHtml`; this initializes React Fast Refresh before transformed modules run. The same entry imports global and café styles, which Vite serves as JavaScript style modules in development. In production, the API reads the Vite client manifest and SSR bundle, validates referenced asset paths/files, emits the manifest CSS links and JavaScript entry, and serves files from the client `assets` directory under `/assets`. The client bundle and SSR bundle must both be built before production API startup. No per-site rebuild is needed when PostgreSQL content changes.
 
-Current route mapping is explicitly **provisional**:
+Current public route mapping:
 
 | Resolution | Current implementation | Notes |
 | --- | --- | --- |
@@ -232,14 +284,27 @@ Current route mapping is explicitly **provisional**:
 | Administratively suspended | `503` branded HTML, `noindex` | Renderer is not called. |
 | Expired | `503` branded HTML, `noindex` | Renderer is not called. |
 | Published | `200 text/html` | Renderer receives validated content. |
-| Data source unavailable | `503` branded generic HTML | Default service behavior. |
+| Database/source unavailable | `503` safe generic error response | The current-version resolver requires the API database. |
 | Renderer/unexpected public error | `500` generic branded HTML | Internal detail is not shown. |
 
-The blueprint and database design leave exact status behavior for missing, unpublished, suspended, and expired sites to implementation-time agreement. The present `404`/`503` mapping is tested but is not a final product decision. The current contract only models a small data fixture; database-backed lookup, full cafe content, sitemap/robots behavior, canonical-origin policy, and production origin configuration remain unimplemented or undecided. Public HTML is not shared-cached; fingerprinted assets use immutable caching.
+Public website availability combines two independent lifecycles. `customer_lifecycles.subscription_state` and `subscription_expires_at` (with `trial_state`/`trial_expires_at` for administrator-created trials) describe the account. The paid website remains accessible through the existing 168-hour grace window after the paid expiry; the trial remains 24 hours and does not receive paid grace. `websites.status` (`active`/`suspended`) and `websites.expires_at` describe administrator-controlled website availability. Either an account access failure or website suspension/expiry blocks normal content before SSR; all three unavailable resolutions keep the existing branded, `noindex` 503 response. Missing/unpublished sites retain their JSON 404 responses. Active published sites return 200 HTML.
+
+The lifecycle worker advances account subscription/trial state without writing website status or website expiry. The public resolver independently enforces account eligibility. Administrator website status/expiry services update website fields and do not write customer subscription state. Migration `0028_subscription_lifecycle_and_renewals.sql` backfills account subscription timestamps from plan assignment dates; it does not copy those timestamps into website expiry. No ongoing subscription-to-website-expiry synchronization was found in the current source. Existing website expiry values remain website-level values; any historical values that were previously populated from account expiry cannot be identified or separated from intentional admin expiry from these fields alone. Removing/repairing any such historical synchronization remains Step 7.6.
+
+The current `404`/`503` lifecycle mapping is implemented and tested: unknown/unpublished are not publicly discoverable; suspended and expired states use the corresponding branded noindex unavailable page. Public HTML is not shared-cached; fingerprinted assets use immutable caching. Sitemap/robots behavior and canonical-origin policy remain undecided.
+
+### Publishing endpoints
+
+| Method and path | Access | Behavior |
+| --- | --- | --- |
+| `GET /api/v1/websites/:websiteId/publication` | Active platform administrator | Returns current version metadata, the validated current published content snapshot (or `null`), saved draft revision, and whether the saved JSONB draft differs from the live snapshot. The editor uses the snapshot only in its authenticated preview; it is not a public draft route. |
+| `POST /api/v1/websites/:websiteId/publish` | Active platform administrator + session CSRF + exact allowed Origin | Requires `{ expectedRevision }`; validates saved template content and website-owned local media before creating a new immutable version. |
+
+The website parent row is locked before draft inspection and `MAX(version_number)+1` allocation, serializing publishing with draft saves and other publishes. Version insertion, current pointer update, and actor-attributed activity event share one transaction. The API never accepts editor content in the publish request, so unsaved browser state cannot be published. A republish appends a new version with `source_version_id` set to the previous current version. There is no rollback-to-old-version action in this step.
 
 ### Recommended future product behavior
 
-The following is a product recommendation for future implementation. It does not change the current route, tests, or status table above:
+The following remains a product recommendation for later review; it does not alter current behavior:
 
 | Resolution | Recommended future response | Reason |
 | --- | --- | --- |
@@ -249,7 +314,7 @@ The following is a product recommendation for future implementation. It does not
 | Expired website | Branded HTML `503` while reactivation remains possible | Treat expiry as recoverable service unavailability while preserving the reactivation path. |
 | Published website | Rendered HTML `200` | Deliver the active published version. |
 
-Confirm this recommendation as part of the relevant product/API design before changing implementation or tests.
+Any future status-policy change should be reviewed against the approved product/API design.
 
 ## 13. Pagination, filtering, and sorting
 
@@ -257,11 +322,15 @@ Pagination is not used by a current endpoint. `PaginationQuerySchema` is present
 
 Proposed collection convention: return `{ "data": [...], "page": { "nextCursor": null } }`; use a stable, opaque cursor tied to an allowlisted deterministic sort order with a unique tie-breaker. Enforce a server-side page-size cap. Filtering and sorting parameters should be allowlisted and schema-validated. Do not expose raw SQL ordering fields or claim offset/cursor behavior until each route contract is specified.
 
-## 14. File uploads and media — planned, not implemented
+## 14. File uploads and media
 
-No upload route, media service, provider adapter, or upload validator is implemented. The dependency list does not indicate an active Cloudinary integration. Cloudinary remains only a candidate from the approved blueprint.
+Media routes use a `MediaStorage` interface with a local filesystem implementation selected through `MEDIA_STORAGE_DIR` (relative paths resolve from the repository root; default `var/media`). The API accepts JPEG/PNG only, up to 5 MiB, dimensions no larger than 6000 pixels per side or 25 megapixels total. File signatures and encoded structure are inspected; SVG is rejected. The filename and MIME header do not determine the stored key or verified type. Storage keys are generated UUID names, writes use exclusive creation, and path keys are allowlisted. PostgreSQL stores metadata only in the existing `media_assets` table.
 
-Future uploads should be authorized for the target website before an upload action is issued. Validate size, declared and detected content type, actual file content, dimensions, and safe storage identity. Keep binary data outside PostgreSQL; persist provider-neutral asset identity and website-scoped metadata. Content must reference assets belonging to the same website. A MIME database constraint does not prove the uploaded bytes match the declared type. Cleanup for abandoned uploads and expired-site asset retention must be designed explicitly; expiration does not delete assets.
+Every content write verifies media asset ownership for the website inside the draft transaction. Admin image reads are authenticated and private/no-store. Public `/media/:assetId` reads require the current published snapshot to reference the asset and the website to be active and unexpired; drafts are never exposed. Deletion is blocked while the current draft or publication references an asset. Upload metadata and activity event are transactionally inserted; if metadata insertion fails, the newly written file is removed. No migration was required.
+
+Local filesystem storage is a development/initial deployment implementation, not a configured production object-storage service. Production must configure a persistent private `MEDIA_STORAGE_DIR` or replace the provider, protect access to stored files, back up media, monitor capacity, and define abandoned-file cleanup. Malware scanning, full image decoding/re-encoding, upload-specific rate limits, remote image fetching, and object-storage credentials are not implemented. Website expiry does not delete media.
+
+The v3 café product API provides website-scoped category and product CRUD. These mutations require an active administrator session, CSRF validation, and the expected shared draft revision. Product images must reference media owned by the same website. Public `/site/:slug/products` and `/site/:slug/products/:productSlug` responses render from the active immutable snapshot; unpublished products are excluded during publication.
 
 ## 15. Health, readiness, and shutdown
 
@@ -276,16 +345,19 @@ Future uploads should be authorized for the target website before an upload acti
 ### Existing tests
 
 - Health route tests use fake pools/clients and local HTTP servers. They cover liveness independence, `SELECT 1`, pool reuse, concurrent readiness, failed-client disposal, recovery, and missing configuration.
-- Public website tests use injected fake services and real local HTTP servers. They cover validation, provisional lifecycle statuses, SSR rendering in development and from built production assets, and safe render errors.
+- Public website tests use injected fake services and database resolver fake clients with local HTTP servers. They cover snapshot-only resolution, draft isolation, validation, lifecycle status, SSR rendering in development and from built production assets, and safe render errors.
 - Transaction tests use fake clients and controlled promises. They exercise transaction ordering, executor restrictions, query tracking/draining, rollback/commit failures, release behavior, and error precedence. These are not PostgreSQL integration tests.
 - PostgreSQL error tests construct `pg` error objects and native-like errors without opening a database connection.
 - Error middleware tests make local HTTP requests to verify envelopes, request IDs, generic messages, allowlisted diagnostics, public HTML errors, and logger failure behavior.
+- Media tests use fake clients and temporary directories to cover editor section validation, file byte/size/dimension rejection, generated storage-key behavior, transaction rollback cleanup, and published-reference delivery gating. They do not connect to PostgreSQL.
 - Shutdown tests use controlled servers and fake cleanup operations, including a local HTTP connection for forced-close ordering.
-- `test:integration:api` builds client and SSR artifacts and the API, then runs the API test files. Despite the script name, the existing tests do not demonstrate real PostgreSQL integration.
+- `test:integration:api` builds client and SSR artifacts and the API, then runs the API test files. This suite uses fakes/local HTTP and does not demonstrate real PostgreSQL integration; the separate `test:auth:postgres` suite does.
 
-### Planned coverage
+### Existing authentication and planned coverage
 
-Before launch, add tests for real disposable-PostgreSQL migration/repository behavior, authentication/session lifecycle, authorization failures, website isolation, draft revision conflicts, publishing transaction atomicity, media authorization/content verification, and all public lifecycle/status cases. Use isolated databases and never point tests at shared or production databases. Keep unit/fake tests distinct from database-backed integration tests.
+Auth tests cover credential equivalence, session/cookie policy, origin and CSRF failures, rate-limit policy with fakes, admin authorization defaults, and local HTTP login/me/logout. The gated `test:auth:postgres` suite targets only the explicitly classified isolated test target and covers session persistence/rotation/expiry/revocation/account status, transaction rollback, and concurrent rate-limit reservation. A prior run was reported as 3 passed; a later rerun may be skipped when the approved target is not configured in the current process.
+
+Remaining tests should cover real deployed proxy/TLS and browser behavior, PostgreSQL publishing isolation/constraints, and cross-website boundaries with an isolated disposable database. Use isolated databases and never point tests at shared or production databases.
 
 ## 17. API architecture rules
 
@@ -299,7 +371,7 @@ Approval of this API architecture does not authorize implementation of every pro
 6. Parameterize SQL; scope every future website-owned access by `website_id`; do not treat slugs or hidden UI as authorization.
 7. In transactions, await all work, pass the supplied promise-only executor through participating repositories, and do not schedule detached work or open another pool connection for the same operation.
 8. Return the shared flat API response envelope for JSON APIs. Do not expose SQL, parameters, credentials, provider errors, stack traces, or internal causes.
-9. Preserve the distinction between platform-admin authority and future website membership/ownership. Do not implement client roles or transfers before approval.
+9. Preserve the distinction between platform-admin authority and customer website membership/ownership. Team membership reuses `website_memberships`; ownership-transfer workflows remain future work.
 10. Keep migrations explicit and independent from normal API startup, builds, and request handling.
 11. Do not add ORM, microservices, another server runtime, shared HTML caching, or speculative endpoint contracts without an approved need.
 12. Distinguish test doubles from real database verification in test names and reports.
@@ -308,17 +380,19 @@ Approval of this API architecture does not authorize implementation of every pro
 
 Verified implementation gaps:
 
-- Authentication, sessions, and authorization are not implemented.
-- Admin dashboard route is a placeholder; no admin/business-management API endpoints exist.
-- Business website CRUD, drafts, previews, publishing, immutable-version queries, and activity endpoints are not implemented.
-- The public resolver is an interface with an unavailable default; it does not query PostgreSQL or resolve current published versions.
-- The public data schema and page are a small SSR fixture, not the full cafe content model.
-- Uploads, media provider integration, Cloudinary, and media ownership enforcement are not implemented.
-- Pagination schema exists, but list endpoints and cursor behavior do not.
-- Public lifecycle HTTP status mapping is implemented provisionally and needs product agreement.
+- Admin credential verification/provisioning, login/logout/current-session routes, server sessions, cookie handling, platform-admin checks, CSRF/origin checks, and login throttling are implemented. The isolated PostgreSQL auth suite was previously reported as passing 3/3 against the isolated database after migration `0009`; this does not establish behavior on other database targets or production deployments.
+- The protected admin dashboard implements overview counts, website listing/search/filter/pagination, creation, full supported café draft editing, media controls, expiry, and suspension/reactivation. The preview uses the registered renderer and unsaved editor state.
+- Website creation, list/read/settings/status, optimistic content updates, website-scoped media routes, publication status/publish endpoints, and current-version public resolution are implemented. Website deletion and activity-reading endpoints remain unimplemented.
+- The public resolver defaults to a database-backed service which selects only the current published snapshot, validates the template, checks lifecycle, and never queries drafts.
+- Publishing validates the saved revision and referenced local media, then transactionally inserts a new immutable version, updates the pointer, and writes an actor-attributed event. No Phase 7 migration was required.
+- Website creation initializes a `cafe`/`1` draft using the existing JSONB content column and template identity columns. Legacy flat drafts remain compatible; no migration was introduced for the template contract.
+- The editor supports the two theme presets present in the current content contract; custom color/font selection is not part of the version-1 contract.
+- Media uploads use local storage and JPEG/PNG validation, not Cloudinary/object storage. Malware scanning and re-encoding are not implemented.
+- Website list pagination exists with page-number offsets; cursor pagination is not implemented.
+- Public lifecycle mapping returns 404 for unknown/unpublished sites and distinct branded 503 pages for suspended/expired sites; exact future status refinements remain a product decision.
 - Sitemap, robots.txt, canonical public origin, and production deployment configuration are not implemented/finalized.
-- Tests use fakes for database operations; no real PostgreSQL integration is established by the API test suite.
-- API deployment host, PostgreSQL provider/region, media provider, cookie topology, and CORS production origin remain open.
+- Most API tests use fakes; the separate guarded auth PostgreSQL suite provides real-database integration coverage for sessions, transaction rollback, and concurrent login-rate reservations. It does not establish full application behavior against PostgreSQL.
+- API deployment host, PostgreSQL provider/region, media provider, cookie topology, trusted proxy list, and production CORS origin remain open.
 - `PROJECT_STRUCTURE.md` has an outdated nested error-envelope example; reconcile it with the canonical flat contract during Phase 1 Step 6.
 
-No application feature implementation is authorized by this architecture document. Phase 1 Step 4 remains a proposal until reviewed and approved.
+This document records the current API implementation and retained architecture boundaries. It does not authorize features beyond the work explicitly requested; completing one phase does not make other website-management or deployment requirements complete.

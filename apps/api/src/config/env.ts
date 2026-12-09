@@ -1,11 +1,38 @@
 import { config as loadDotEnv } from "dotenv";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isIP } from "node:net";
+import { assertApprovedQaDatabaseUrl } from "../database/qaDatabase.js";
 
 export const rootEnvPath = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../.env");
-loadDotEnv({ path: rootEnvPath });
+export const qaEnvPath = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../.env.qa");
+const launchingEnvironment = {
+  HABESHA_RUNTIME_MODE: process.env.HABESHA_RUNTIME_MODE,
+  QA_DATABASE_URL: process.env.QA_DATABASE_URL,
+  PGPASSWORD: process.env.PGPASSWORD,
+};
+// QA must never import the root development DATABASE_URL (or any other root
+// secrets). Its launcher supplies the approved target and password directly.
+if (process.env.HABESHA_RUNTIME_MODE?.trim() !== "qa") {
+  loadDotEnv({ path: rootEnvPath });
+}
+const runtimeEnvironment: NodeJS.ProcessEnv = { ...process.env };
+if (process.env.HABESHA_RUNTIME_MODE?.trim() === "qa") {
+  // Read QA settings into an isolated object. The activation key always comes
+  // from .env.qa in QA mode; QA never imports root .env secrets for it.
+  const qaEnvironment: NodeJS.ProcessEnv = {};
+  loadDotEnv({ path: qaEnvPath, processEnv: qaEnvironment });
+  runtimeEnvironment.CUSTOMER_ACTIVATION_TOKEN_ENCRYPTION_KEY = qaEnvironment.CUSTOMER_ACTIVATION_TOKEN_ENCRYPTION_KEY;
+  // Keep the existing isolated Gemini fallback behavior for local QA.
+  const rootGeminiEnvironment: NodeJS.ProcessEnv = {};
+  loadDotEnv({ path: rootEnvPath, processEnv: rootGeminiEnvironment });
+  if (!runtimeEnvironment.GEMINI_API_KEY?.trim()) runtimeEnvironment.GEMINI_API_KEY = qaEnvironment.GEMINI_API_KEY?.trim() || rootGeminiEnvironment.GEMINI_API_KEY;
+  if (!runtimeEnvironment.GEMINI_MODEL?.trim()) runtimeEnvironment.GEMINI_MODEL = qaEnvironment.GEMINI_MODEL?.trim() || rootGeminiEnvironment.GEMINI_MODEL;
+}
 
 type NodeEnvironment = "development" | "test" | "production";
+export type HabeshaRuntimeMode = "standard" | "qa";
+type CookieSameSite = "lax" | "none";
 
 function readNodeEnvironment(value: string | undefined): NodeEnvironment {
   const normalized = value ?? "development";
@@ -33,6 +60,24 @@ function readShutdownGracePeriod(value: string | undefined): number {
   return milliseconds;
 }
 
+function readEntitlementOverrideExpiryInterval(value: string | undefined): number {
+  if (value === undefined || value === "") return 60_000;
+  const milliseconds = Number(value);
+  if (!Number.isInteger(milliseconds) || milliseconds < 1_000 || milliseconds > 3_600_000) {
+    throw new Error("ENTITLEMENT_OVERRIDE_EXPIRY_INTERVAL_MS must be an integer between 1000 and 3600000.");
+  }
+  return milliseconds;
+}
+
+function readEntitlementOverrideExpiryBatchSize(value: string | undefined): number {
+  if (value === undefined || value === "") return 100;
+  const size = Number(value);
+  if (!Number.isInteger(size) || size < 1 || size > 1_000) {
+    throw new Error("ENTITLEMENT_OVERRIDE_EXPIRY_BATCH_SIZE must be an integer between 1 and 1000.");
+  }
+  return size;
+}
+
 function readCorsOrigin(value: string | undefined, nodeEnvironment: NodeEnvironment): string {
   const origin = value?.trim();
   if (!origin) {
@@ -56,6 +101,59 @@ function readCorsOrigin(value: string | undefined, nodeEnvironment: NodeEnvironm
   return origin;
 }
 
+function readCookieSameSite(value: string | undefined, nodeEnvironment: NodeEnvironment): CookieSameSite {
+  const normalized = value?.trim().toLowerCase();
+  if (!normalized) {
+    if (nodeEnvironment === "production") {
+      throw new Error("AUTH_COOKIE_SAME_SITE must be explicitly set in production.");
+    }
+    return "lax";
+  }
+  if (normalized === "lax") return normalized;
+  if (normalized === "none" && nodeEnvironment === "production") return normalized;
+  if (normalized === "none") throw new Error("AUTH_COOKIE_SAME_SITE=none is supported only in production, where cookies are Secure.");
+  throw new Error("AUTH_COOKIE_SAME_SITE must be lax or none.");
+}
+
+function readSessionSecret(value: string | undefined, nodeEnvironment: NodeEnvironment): string | undefined {
+  const secret = value?.trim();
+  if (!secret) {
+    if (nodeEnvironment === "production") throw new Error("SESSION_SECRET is required in production.");
+    return undefined;
+  }
+  if (Buffer.byteLength(secret, "utf8") < 32) {
+    throw new Error("SESSION_SECRET must contain at least 32 UTF-8 bytes when provided.");
+  }
+  return secret;
+}
+
+function readActivationTokenEncryptionKey(value: string | undefined): string | undefined {
+  const key = value?.trim();
+  if (!key) return undefined;
+  let decoded: Buffer;
+  try { decoded = Buffer.from(key, "base64"); } catch { throw new Error("CUSTOMER_ACTIVATION_TOKEN_ENCRYPTION_KEY must be a base64-encoded 32-byte key."); }
+  if (decoded.length !== 32 || decoded.toString("base64") !== key) throw new Error("CUSTOMER_ACTIVATION_TOKEN_ENCRYPTION_KEY must be a base64-encoded 32-byte key.");
+  return key;
+}
+
+function readTrustedProxyCidrs(value: string | undefined): string[] {
+  if (!value?.trim()) return [];
+  const entries = value.split(",").map((entry) => entry.trim());
+  if (entries.some((entry) => !entry)) throw new Error("TRUSTED_PROXY_CIDRS must contain comma-separated IP addresses or CIDRs.");
+  for (const entry of entries) {
+    const [address, prefix, ...extra] = entry.split("/");
+    const family = isIP(address);
+    const maxPrefix = family === 4 ? 32 : family === 6 ? 128 : -1;
+    if (maxPrefix < 0 || extra.length > 0) {
+      throw new Error("TRUSTED_PROXY_CIDRS entries must be valid IPv4 or IPv6 addresses, optionally with a CIDR prefix.");
+    }
+    if (prefix !== undefined && (!/^\d+$/u.test(prefix) || Number(prefix) > maxPrefix)) {
+      throw new Error("TRUSTED_PROXY_CIDRS contains an invalid CIDR prefix.");
+    }
+  }
+  return [...new Set(entries)];
+}
+
 function readDatabaseUrl(value: string | undefined): string | undefined {
   const databaseUrl = value?.trim();
   if (!databaseUrl) return undefined;
@@ -71,6 +169,35 @@ function readDatabaseUrl(value: string | undefined): string | undefined {
   return databaseUrl;
 }
 
+function readGeminiModel(value: string | undefined): string {
+  const model = value?.trim() || "gemini-3.8-flash";
+  if (!/^[A-Za-z0-9._-]{1,100}$/u.test(model)) throw new Error("GEMINI_MODEL must be a model identifier of at most 100 letters, numbers, dots, underscores, or hyphens.");
+  return model;
+}
+
+function readGeminiRequestTimeout(value: string | undefined): number {
+  if (value === undefined || value === "") return 90_000;
+  const milliseconds = Number(value);
+  if (!Number.isInteger(milliseconds) || milliseconds < 10_000 || milliseconds > 120_000) {
+    throw new Error("GEMINI_REQUEST_TIMEOUT_MS must be an integer between 10000 and 120000.");
+  }
+  return milliseconds;
+}
+
+function readGoogleCloudProjectId(value: string | undefined): string | undefined {
+  const projectId = value?.trim();
+  if (!projectId) return undefined;
+  if (projectId.length > 63 || !/^[a-z][a-z0-9-]*[a-z0-9]$/u.test(projectId)) throw new Error("GOOGLE_CLOUD_PROJECT_ID must be a valid Google Cloud project ID.");
+  return projectId;
+}
+
+function readGoogleCloudProjectNumber(value: string | undefined): string | undefined {
+  const projectNumber = value?.trim();
+  if (!projectNumber) return undefined;
+  if (!/^\d{1,20}$/u.test(projectNumber)) throw new Error("GOOGLE_CLOUD_PROJECT_NUMBER must be a numeric Google Cloud project number.");
+  return projectNumber;
+}
+
 type DatabaseTargetClass = "development" | "test" | "production";
 
 function readDatabaseTargetClass(value: string | undefined): DatabaseTargetClass | undefined {
@@ -79,16 +206,87 @@ function readDatabaseTargetClass(value: string | undefined): DatabaseTargetClass
   throw new Error("DATABASE_TARGET_CLASS must be development, test, or production when provided.");
 }
 
-export function parseEnvironment(source: NodeJS.ProcessEnv) {
+function readMediaStorageDirectory(value: string | undefined): string {
+  const configured = value?.trim();
+  return resolve(dirname(rootEnvPath), configured || "var/media");
+}
+
+function readMailSettings(source: NodeJS.ProcessEnv) {
+  const host = source.MAIL_HOST?.trim();
+  const user = source.MAIL_USER?.trim();
+  const password = source.MAIL_PASSWORD;
+  const from = source.MAIL_FROM?.trim();
+  if (!host && !user && !password && !from) return undefined;
+  if (!host || !user || !password || !from) throw new Error("MAIL_HOST, MAIL_USER, MAIL_PASSWORD, and MAIL_FROM must be configured together.");
+  const portValue = source.MAIL_PORT?.trim();
+  const port = portValue ? Number(portValue) : 587;
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("MAIL_PORT must be an integer between 1 and 65535.");
+  const secureValue = source.MAIL_SECURE?.trim().toLowerCase();
+  if (secureValue && secureValue !== "true" && secureValue !== "false") throw new Error("MAIL_SECURE must be true or false.");
+  return Object.freeze({ host, port, secure: secureValue ? secureValue === "true" : port === 465, user, password, from });
+}
+
+export function parseEnvironment(
+  source: NodeJS.ProcessEnv,
+  launchingSource: { HABESHA_RUNTIME_MODE?: string; QA_DATABASE_URL?: string; PGPASSWORD?: string } = source,
+) {
   const NODE_ENV = readNodeEnvironment(source.NODE_ENV);
+  const requestedRuntimeMode = source.HABESHA_RUNTIME_MODE?.trim();
+  if (requestedRuntimeMode && requestedRuntimeMode !== "qa") {
+    throw new Error("HABESHA_RUNTIME_MODE must be qa when provided.");
+  }
+  const HABESHA_RUNTIME_MODE: HabeshaRuntimeMode = requestedRuntimeMode === "qa" ? "qa" : "standard";
+  let DATABASE_URL: string | undefined;
+  if (HABESHA_RUNTIME_MODE === "qa") {
+    const explicitQaUrl = launchingSource.QA_DATABASE_URL?.trim();
+    if (launchingSource.HABESHA_RUNTIME_MODE?.trim() !== "qa" || !explicitQaUrl || !launchingSource.PGPASSWORD) {
+      throw new Error("QA mode requires process-supplied runtime mode, QA database URL, and password configuration.");
+    }
+    try {
+      DATABASE_URL = readDatabaseUrl(explicitQaUrl);
+      if (!DATABASE_URL) throw new Error("Missing QA database URL.");
+      assertApprovedQaDatabaseUrl(DATABASE_URL);
+    } catch {
+      throw new Error("QA database configuration is invalid or does not match the approved target.");
+    }
+  } else {
+    DATABASE_URL = readDatabaseUrl(source.DATABASE_URL);
+  }
+  const STANDARD_MEDIA_STORAGE_DIR = readMediaStorageDirectory(source.MEDIA_STORAGE_DIR);
+  const MEDIA_STORAGE_DIR = HABESHA_RUNTIME_MODE === "qa"
+    ? resolve(dirname(rootEnvPath), "var/qa-media")
+    : STANDARD_MEDIA_STORAGE_DIR;
+  const GOOGLE_CLOUD_PROJECT_ID = readGoogleCloudProjectId(source.GOOGLE_CLOUD_PROJECT_ID);
+  const GOOGLE_CLOUD_PROJECT_NUMBER = readGoogleCloudProjectNumber(source.GOOGLE_CLOUD_PROJECT_NUMBER);
+  if (Boolean(GOOGLE_CLOUD_PROJECT_ID) !== Boolean(GOOGLE_CLOUD_PROJECT_NUMBER)) {
+    throw new Error("GOOGLE_CLOUD_PROJECT_ID and GOOGLE_CLOUD_PROJECT_NUMBER must be configured together.");
+  }
   return Object.freeze({
     NODE_ENV,
+    HABESHA_RUNTIME_MODE,
     PORT: readPort(source.PORT),
     SHUTDOWN_GRACE_PERIOD_MS: readShutdownGracePeriod(source.SHUTDOWN_GRACE_PERIOD_MS),
+    ENTITLEMENT_OVERRIDE_EXPIRY_INTERVAL_MS: readEntitlementOverrideExpiryInterval(source.ENTITLEMENT_OVERRIDE_EXPIRY_INTERVAL_MS),
+    ENTITLEMENT_OVERRIDE_EXPIRY_BATCH_SIZE: readEntitlementOverrideExpiryBatchSize(source.ENTITLEMENT_OVERRIDE_EXPIRY_BATCH_SIZE),
     CORS_ORIGIN: readCorsOrigin(source.CORS_ORIGIN, NODE_ENV),
-    DATABASE_URL: readDatabaseUrl(source.DATABASE_URL),
+    AUTH_COOKIE_SAME_SITE: readCookieSameSite(source.AUTH_COOKIE_SAME_SITE, NODE_ENV),
+    SESSION_SECRET: readSessionSecret(source.SESSION_SECRET, NODE_ENV),
+    CUSTOMER_ACTIVATION_TOKEN_ENCRYPTION_KEY: readActivationTokenEncryptionKey(source.CUSTOMER_ACTIVATION_TOKEN_ENCRYPTION_KEY),
+    TRUSTED_PROXY_CIDRS: readTrustedProxyCidrs(source.TRUSTED_PROXY_CIDRS),
+    DATABASE_URL,
     DATABASE_TARGET_CLASS: readDatabaseTargetClass(source.DATABASE_TARGET_CLASS),
+    MEDIA_STORAGE_DIR,
+    STANDARD_MEDIA_STORAGE_DIR,
+    MAIL: HABESHA_RUNTIME_MODE === "qa" ? undefined : readMailSettings(source),
+    GEMINI_API_KEY: source.GEMINI_API_KEY?.trim() || undefined,
+    GEMINI_MODEL: readGeminiModel(source.GEMINI_MODEL),
+    GEMINI_REQUEST_TIMEOUT_MS: readGeminiRequestTimeout(source.GEMINI_REQUEST_TIMEOUT_MS),
+    GOOGLE_CLOUD_PROJECT_ID,
+    GOOGLE_CLOUD_PROJECT_NUMBER,
   });
 }
 
-export const env = parseEnvironment(process.env);
+export const env = parseEnvironment(runtimeEnvironment, launchingEnvironment);
+if (env.HABESHA_RUNTIME_MODE === "qa" && !env.CUSTOMER_ACTIVATION_TOKEN_ENCRYPTION_KEY) {
+  throw new Error("QA requires CUSTOMER_ACTIVATION_TOKEN_ENCRYPTION_KEY in the repository-root .env.qa file.");
+}

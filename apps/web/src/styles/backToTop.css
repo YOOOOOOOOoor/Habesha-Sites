@@ -1,0 +1,9 @@
+.public-back-to-top { position: fixed; z-index: 24; right: max(1rem,env(safe-area-inset-right)); bottom: max(1rem,env(safe-area-inset-bottom)); display: inline-flex; min-height: 2.55rem; align-items: center; justify-content: center; gap: .38rem; border: 1px solid var(--public-border); border-radius: 999px; padding: 0 .85rem; background: rgb(255 255 255 / 94%); color: var(--public-text); box-shadow: 0 5px 18px rgb(41 35 30 / 12%); cursor: pointer; font: inherit; font-size: .72rem; font-weight: 750; opacity: 0; pointer-events: none; transform: translateY(.35rem); transition: opacity .2s ease,transform .2s ease,background .2s ease; visibility: hidden; }
+.public-back-to-top--visible { opacity: 1; pointer-events: auto; transform: translateY(0); visibility: visible; }
+.public-back-to-top:hover { border-color: var(--public-accent); background: var(--public-accent-soft); }
+.public-back-to-top>span { color: var(--public-primary); font-size: 1rem; line-height: 1; }
+.public-back-to-top:focus-visible { outline: 2px solid var(--public-focus-ring); outline-offset: 3px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .public-back-to-top { transition: none; }
+}

@@ -15,7 +15,9 @@ test("error middleware preserves the API envelope and logs only allowlisted diag
     const error = new DatabaseError("private raw message", 0, "error");
     error.code = "23505";
     error.detail = "private conflicting data";
-    error.constraint = "private_constraint";
+    error.constraint = "customer_payment_requests_rejection_consistency_check";
+    error.table = "customer_payment_requests";
+    error.column = "rejection_reason";
     next(error);
   });
   app.get("/api-error", (_request, _response, next) => {
@@ -34,6 +36,15 @@ test("error middleware preserves the API envelope and logs only allowlisted diag
     const rollbackError = new DatabaseError("private rollback diagnostic", 0, "error");
     rollbackError.code = "08006";
     next(new TransactionRollbackError(new Error("private callback diagnostic"), rollbackError));
+  });
+  app.use(express.json());
+  app.post("/api/v1/admin/payments/requests/:paymentId/review", (_request, _response, next) => {
+    const error = new DatabaseError("private not-null detail", 0, "error");
+    error.code = "23502";
+    error.table = "customer_notifications";
+    error.column = "user_id";
+    error.constraint = "customer_notifications_user_id_fkey";
+    next(error);
   });
   app.use(errorHandler);
 
@@ -82,16 +93,32 @@ test("error middleware preserves the API envelope and logs only allowlisted diag
     assert.equal(rollbackBody.code, "INTERNAL_ERROR");
     assert.ok(!JSON.stringify(rollbackBody).includes("private"));
 
-    assert.equal(logs.length, 6);
+    const notNullFailure = await fetch(`${baseUrl}/api/v1/admin/payments/requests/payment-id/review`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ decision: "reject" }) });
+    const notNullBody = await notNullFailure.json();
+    assert.equal(notNullFailure.status, 500);
+    assert.equal(notNullBody.code, "INTERNAL_ERROR");
+    assert.ok(!JSON.stringify(notNullBody).includes("customer_notifications"));
+
+    assert.equal(logs.length, 7);
     const conflictLog = JSON.parse(logs[0]) as Record<string, unknown>;
     assert.equal(conflictLog.status, 409);
     assert.equal(conflictLog.code, "RESOURCE_CONFLICT");
     assert.equal(conflictLog.sqlState, "23505");
+    assert.equal(conflictLog.constraint, "customer_payment_requests_rejection_consistency_check");
+    assert.equal(conflictLog.table, "customer_payment_requests");
+    assert.equal(conflictLog.column, "rejection_reason");
     assert.equal(conflictLog.category, "postgres");
     assert.ok(!logs.join("\n").includes("private"));
     const rollbackLog = JSON.parse(logs[5]) as Record<string, unknown>;
     assert.equal(rollbackLog.sqlState, "08006");
     assert.equal(rollbackLog.category, "postgres");
+    const paymentLog = JSON.parse(logs[6]) as Record<string, unknown>;
+    assert.equal(paymentLog.operation, "admin_payment_review_reject");
+    assert.equal(paymentLog.sqlState, "23502");
+    assert.equal(paymentLog.table, "customer_notifications");
+    assert.equal(paymentLog.column, "user_id");
+    assert.equal(paymentLog.constraint, "customer_notifications_user_id_fkey");
+    assert.ok(!logs.join("\n").includes("private"));
   } finally {
     console.error = originalConsoleError;
     server.close();
@@ -122,5 +149,36 @@ test("a throwing diagnostic logger does not prevent the safe API response", asyn
   } finally {
     server.close();
     await once(server, "close");
+  }
+});
+
+test("development diagnostics capture homepage demo exceptions with sanitized messages and stacks only in logs", async () => {
+  const app = express();
+  const logs: string[] = [];
+  app.use(attachRequestId);
+  app.get("/api/v1/public/homepage/demo-template", (_request, _response, next) => {
+    const cause = new Error("ZodError: invalid palette; password=hunter2; DATABASE_URL=postgres://admin:db-secret@localhost/habesha");
+    next(new ApiError(500, "GENERATED_TEMPLATE_CONFIGURATION_INVALID", "The selected homepage demonstration is temporarily unavailable.", { cause }));
+  });
+  app.use(createErrorHandler((entry) => logs.push(entry), { developmentDiagnostics: true }));
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address(); assert.ok(address && typeof address === "object");
+  try {
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/v1/public/homepage/demo-template`);
+    const body = await response.json();
+    assert.equal(response.status, 500);
+    assert.equal(body.code, "GENERATED_TEMPLATE_CONFIGURATION_INVALID");
+    assert.equal(body.message, "The selected homepage demonstration is temporarily unavailable.");
+    assert.doesNotMatch(JSON.stringify(body), /hunter2|db-secret|postgres:|ZodError/u);
+    assert.equal(logs.length, 1);
+    const diagnostic = JSON.parse(logs[0]!) as { developmentError?: { cause?: { message?: string; stack?: string }; stack?: string }; route?: string };
+    assert.equal(diagnostic.route, "/api/v1/public/homepage/demo-template");
+    assert.match(diagnostic.developmentError?.cause?.message ?? "", /ZodError: invalid palette/u);
+    assert.match(diagnostic.developmentError?.cause?.stack ?? "", /errorHandler\.test\.ts/u);
+    assert.match(diagnostic.developmentError?.stack ?? "", /errorHandler\.test\.ts/u);
+    assert.doesNotMatch(logs[0]!, /hunter2|db-secret|postgres:\/\/admin/u);
+  } finally {
+    server.close(); await once(server, "close");
   }
 });

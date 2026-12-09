@@ -24,6 +24,21 @@ interface TrackedQueryFailure {
   error: unknown;
 }
 
+const rollbackCleanups = new WeakMap<DatabaseQueryExecutor, Array<() => Promise<void>>>();
+
+/** Register external temporary artifacts that should be removed after a confirmed rollback. */
+export function registerTransactionRollbackCleanup(executor: DatabaseQueryExecutor, cleanup: () => Promise<void>): void {
+  const cleanups = rollbackCleanups.get(executor) ?? [];
+  cleanups.push(cleanup);
+  rollbackCleanups.set(executor, cleanups);
+}
+
+async function runRollbackCleanups(executor: DatabaseQueryExecutor): Promise<void> {
+  const cleanups = rollbackCleanups.get(executor) ?? [];
+  rollbackCleanups.delete(executor);
+  await Promise.allSettled(cleanups.map((cleanup) => cleanup()));
+}
+
 function observedRejection<T>(error: unknown): Promise<T> {
   const rejected = Promise.reject<T>(error);
   void rejected.catch(() => undefined);
@@ -179,6 +194,8 @@ export async function withTransaction<T>(
       throw new TransactionRollbackError(operationError, rollbackError, releaseError);
     }
 
+    await runRollbackCleanups(tracked.executor);
+
     try {
       releaseOnce();
     } catch (releaseError) {
@@ -197,6 +214,8 @@ export async function withTransaction<T>(
     }
     throw commitError;
   }
+
+  rollbackCleanups.delete(tracked.executor);
 
   try {
     releaseOnce();

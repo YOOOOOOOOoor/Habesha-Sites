@@ -1,0 +1,67 @@
+.admin-analytics-calendar {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.admin-analytics-calendar__row {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.admin-analytics-calendar__weekday {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  padding-block: 0.25rem;
+  color: var(--muted-foreground);
+  font-size: 0.625rem;
+  font-weight: 500;
+  line-height: 1rem;
+  text-align: center;
+}
+
+.admin-analytics-calendar__day {
+  display: flex;
+  width: 2rem;
+  height: 2rem;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  justify-self: center;
+  border: 0;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: var(--foreground);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.admin-analytics-calendar__day:hover:not(:disabled) {
+  background: var(--muted);
+}
+
+.admin-analytics-calendar__day[aria-selected="true"] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.admin-analytics-calendar__day[aria-selected="true"]:hover {
+  background: var(--primary);
+}
+
+.admin-analytics-calendar__day:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.admin-analytics-calendar__day:disabled {
+  color: color-mix(in srgb, var(--muted-foreground) 40%, transparent);
+  cursor: not-allowed;
+}

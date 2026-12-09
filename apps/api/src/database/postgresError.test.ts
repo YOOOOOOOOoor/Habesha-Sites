@@ -10,7 +10,9 @@ function postgresError(code: string): DatabaseError {
   error.code = code;
   error.detail = "private conflicting value";
   error.hint = "private hint";
-  error.constraint = "private_constraint";
+  error.constraint = "customer_payment_requests_rejection_consistency_check";
+  error.table = "customer_payment_requests";
+  error.column = "rejection_reason";
   return error;
 }
 
@@ -75,7 +77,7 @@ test("availability classification accepts only valid five-character SQLSTATEs", 
     assert.ok(mapped instanceof ApiError);
     assert.equal(mapped.statusCode, 500);
     assert.equal(mapped.code, "INTERNAL_ERROR");
-    assert.deepEqual(getDatabaseErrorDiagnostics(error), { category: "postgres" });
+    assert.deepEqual(getDatabaseErrorDiagnostics(error), { category: "postgres", constraint: "customer_payment_requests_rejection_consistency_check", table: "customer_payment_requests", column: "rejection_reason" });
   }
 });
 
@@ -85,7 +87,7 @@ test("rollback diagnostics expose only the verified rollback SQLSTATE", () => {
   const wrapped = new TransactionRollbackError(callbackError, rollbackError);
   const diagnostics = getDatabaseErrorDiagnostics(wrapped);
 
-  assert.deepEqual(diagnostics, { category: "postgres", sqlState: "08006" });
+  assert.deepEqual(diagnostics, { category: "postgres", sqlState: "08006", constraint: "customer_payment_requests_rejection_consistency_check", table: "customer_payment_requests", column: "rejection_reason" });
   assert.ok(!JSON.stringify(diagnostics).includes("private"));
   assert.equal(mapPostgresError(wrapped), undefined);
 });
@@ -96,7 +98,7 @@ test("unknown SQLSTATE remains generic 500 and exposes only safe diagnostics", (
   assert.ok(mapped instanceof ApiError);
   assert.equal(mapped.statusCode, 500);
   assert.equal(mapped.code, "INTERNAL_ERROR");
-  assert.deepEqual(getDatabaseErrorDiagnostics(error), { category: "postgres", sqlState: "42601" });
+  assert.deepEqual(getDatabaseErrorDiagnostics(error), { category: "postgres", sqlState: "42601", constraint: "customer_payment_requests_rejection_consistency_check", table: "customer_payment_requests", column: "rejection_reason" });
 });
 
 test("arbitrary JavaScript errors with code properties are not treated as PostgreSQL errors", () => {

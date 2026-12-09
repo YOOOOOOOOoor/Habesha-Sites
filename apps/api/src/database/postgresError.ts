@@ -48,6 +48,24 @@ function isNativeConnectionError(error: unknown): error is NodeJS.ErrnoException
 export interface DatabaseErrorDiagnostics {
   category: "postgres" | "database-connection";
   sqlState?: string;
+  constraint?: string;
+  table?: string;
+  column?: string;
+  undefinedColumn?: string;
+  undefinedRelation?: string;
+}
+
+function safeSchemaIdentifier(value: unknown): string | undefined {
+  return typeof value === "string" && value.length <= 128 && /^[A-Za-z_][A-Za-z0-9_$]*$/u.test(value)
+    ? value
+    : undefined;
+}
+
+function safeRelationIdentifier(value: unknown): string | undefined {
+  return typeof value === "string" && value.length <= 257
+    && /^[A-Za-z_][A-Za-z0-9_$]*(?:\.[A-Za-z_][A-Za-z0-9_$]*)?$/u.test(value)
+    ? value
+    : undefined;
 }
 
 /** Returns only safely identified driver diagnostics suitable for allowlisted logs. */
@@ -60,9 +78,22 @@ export function getDatabaseErrorDiagnostics(error: unknown): DatabaseErrorDiagno
   const postgresError = rollbackError ?? findPostgresError(error);
   if (postgresError) {
     const sqlState = postgresError.code;
+    const undefinedColumnMatch = sqlState === "42703"
+      ? /^column "([A-Za-z_][A-Za-z0-9_$]*)" does not exist$/u.exec(postgresError.message)
+      : null;
+    const undefinedRelationMatch = sqlState === "42P01"
+      ? /^relation "([^"\r\n]{1,257})" does not exist$/u.exec(postgresError.message)
+      : null;
     return {
       category: "postgres",
       ...(sqlState && /^[0-9A-Z]{5}$/.test(sqlState) ? { sqlState } : {}),
+      ...(safeSchemaIdentifier(postgresError.constraint) ? { constraint: safeSchemaIdentifier(postgresError.constraint) } : {}),
+      ...(safeSchemaIdentifier(postgresError.table) ? { table: safeSchemaIdentifier(postgresError.table) } : {}),
+      ...(safeSchemaIdentifier(postgresError.column) ? { column: safeSchemaIdentifier(postgresError.column) } : {}),
+      ...(undefinedColumnMatch ? { undefinedColumn: undefinedColumnMatch[1] } : {}),
+      ...(undefinedRelationMatch && safeRelationIdentifier(undefinedRelationMatch[1])
+        ? { undefinedRelation: safeRelationIdentifier(undefinedRelationMatch[1]) }
+        : {}),
     };
   }
   if (errorChain(error).some(isNativeConnectionError)) {

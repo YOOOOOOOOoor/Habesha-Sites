@@ -1,0 +1,64 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { Link, useNavigate } from "react-router";
+import { ApiError, apiClient } from "@/lib/apiClient";
+import { updateCustomerAccount } from "@/features/customer/customerApi";
+import { useCustomerAuth } from "@/app/providers/CustomerAuthContext";
+import { CustomerPortalButton, CustomerPortalCard, CustomerPortalPageHeader } from "@/components/CustomerPortalUI";
+import { CustomerSignOutDialog } from "@/components/CustomerSignOutDialog";
+
+export function CustomerAccountPage() {
+  const customerAuth = useCustomerAuth();
+  const navigate = useNavigate();
+  const [displayName, setDisplayName] = useState(customerAuth.customer?.displayName ?? "");
+  const [busy, setBusy] = useState(false);
+  const [signOutOpen, setSignOutOpen] = useState(false);
+  const [notice, setNotice] = useState<string>();
+  const [error, setError] = useState<string>();
+
+  useEffect(() => { setDisplayName(customerAuth.customer?.displayName ?? ""); }, [customerAuth.customer?.displayName]);
+
+  const save = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setBusy(true); setError(undefined); setNotice(undefined);
+    try {
+      const customer = await updateCustomerAccount({ displayName: displayName.trim() });
+      customerAuth.updateIdentity(customer);
+      setNotice("Your account details have been saved.");
+    } catch (cause) { setError(cause instanceof ApiError ? cause.message : "Your account details could not be saved. Try again."); }
+    finally { setBusy(false); }
+  };
+
+  const logout = async () => {
+    setBusy(true); setError(undefined);
+    try {
+      await apiClient.post("/customer/logout");
+      customerAuth.clearSession();
+      navigate("/customer/login", { replace: true });
+      return true;
+    } catch (cause) {
+      setError(cause instanceof ApiError ? cause.message : "Sign out could not be completed. Please try again.");
+      return false;
+    } finally { setBusy(false); }
+  };
+
+  return <div className="mx-auto max-w-3xl space-y-6">
+    <CustomerPortalPageHeader eyebrow="Account" title="Account settings" description="Manage your profile information and account security."/>
+    <CustomerPortalCard aria-labelledby="personal-information-heading">
+      <div><h2 className="text-lg font-semibold" id="personal-information-heading">Personal information</h2><p className="mt-1 text-sm text-muted-foreground">Your display name is shown in your customer account.</p></div>
+      <form className="mt-5 max-w-2xl space-y-4" onSubmit={(event) => void save(event)}>
+        <label className="grid gap-1.5 text-sm font-medium" htmlFor="account-display-name">Display name<input autoComplete="name" className="min-h-11 rounded-lg border border-border bg-card px-3 text-foreground" id="account-display-name" maxLength={120} minLength={1} onChange={(event) => setDisplayName(event.target.value)} required value={displayName}/></label>
+        <label className="grid gap-1.5 text-sm font-medium" htmlFor="account-email">Email address<input aria-describedby="email-help" className="min-h-11 rounded-lg border border-border bg-muted px-3 text-foreground" id="account-email" readOnly value={customerAuth.customer?.email ?? ""}/><span className="text-xs font-normal text-muted-foreground" id="email-help">Email changes require verification and are not available yet.</span></label>
+        {notice && <p className="text-sm text-primary" role="status">{notice}</p>}
+        {error && <p className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-900 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-100" role="alert">{error}</p>}
+        <div className="flex flex-wrap gap-2"><CustomerPortalButton disabled={busy || displayName.trim() === customerAuth.customer?.displayName} type="submit">{busy ? "Saving…" : "Save changes"}</CustomerPortalButton><CustomerPortalButton disabled={busy || displayName === (customerAuth.customer?.displayName ?? "")} onClick={() => { setDisplayName(customerAuth.customer?.displayName ?? ""); setError(undefined); setNotice(undefined); }} type="button" variant="outline">Cancel</CustomerPortalButton></div>
+      </form>
+    </CustomerPortalCard>
+    <CustomerPortalCard aria-labelledby="security-heading">
+      <h2 className="text-lg font-semibold" id="security-heading">Security</h2><p className="mt-1 text-sm leading-6 text-muted-foreground">Use password recovery to securely choose a new password.</p><Link className="mt-4 inline-flex min-h-10 items-center rounded-lg border border-border px-4 text-sm font-semibold text-foreground hover:bg-muted" to="/customer/forgot-password">Reset your password</Link>
+    </CustomerPortalCard>
+    <CustomerPortalCard aria-labelledby="account-actions-heading">
+      <h2 className="text-lg font-semibold" id="account-actions-heading">Account actions</h2><p className="mt-1 text-sm text-muted-foreground">Sign out of your Habesha Sites account on this device.</p><CustomerPortalButton className="mt-4" disabled={busy} onClick={() => { setError(undefined); setSignOutOpen(true); }} type="button" variant="outline">Sign out</CustomerPortalButton>
+    </CustomerPortalCard>
+    {signOutOpen && <CustomerSignOutDialog busy={busy} error={error} onCancel={() => { if (!busy) setSignOutOpen(false); }} onConfirm={async () => { if (await logout()) setSignOutOpen(false); }}/>}
+  </div>;
+}

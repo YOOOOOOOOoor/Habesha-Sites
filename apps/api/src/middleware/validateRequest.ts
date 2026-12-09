@@ -55,6 +55,7 @@ export const validateRequest = (schemas: RequestSchemas): RequestHandler => asyn
   }
 
   if (details.length > 0) {
+    console.warn(JSON.stringify({ requestId: response.locals.requestId, operation: "request_validation", method: request.method, route: request.originalUrl, details }));
     response.status(400).json(
       makeApiErrorResponse({
         code: "VALIDATION_FAILED",

@@ -6,6 +6,7 @@ import {
   withTransaction,
   TransactionRollbackError,
   TransactionCommittedCleanupError,
+  registerTransactionRollbackCleanup,
 } from "./transaction.js";
 import { ApiError } from "../errors/apiError.js";
 
@@ -70,6 +71,21 @@ test("success commits, returns the callback value, and releases once", async () 
   assert.equal(result, "done");
   assert.deepEqual(events, ["BEGIN", "callback", "UPDATE things SET value = $1", "COMMIT"]);
   assert.equal(releaseCount, 1);
+});
+
+test("registered external artifacts are cleaned only after a confirmed transaction rollback", async () => {
+  let removed = 0;
+  const error = new Error("draft insert failed");
+  await assert.rejects(withTransaction(async (tx) => {
+    registerTransactionRollbackCleanup(tx, async () => { removed += 1; });
+    throw error;
+  }, () => fakePool()));
+  assert.equal(removed, 1);
+
+  await withTransaction(async (tx) => {
+    registerTransactionRollbackCleanup(tx, async () => { removed += 1; });
+  }, () => fakePool());
+  assert.equal(removed, 1);
 });
 
 test("callback failure rolls back, releases normally, and preserves the original error", async () => {

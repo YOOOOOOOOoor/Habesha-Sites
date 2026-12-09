@@ -1,0 +1,190 @@
+{
+    "source":  "Unsplash",
+    "license":  {
+                    "name":  "Unsplash License",
+                    "url":  "https://unsplash.com/license"
+                },
+    "images":  [
+                   {
+                       "asset":  "/assets/personal-portfolio-hero.webp",
+                       "template":  "personal-portfolio",
+                       "photographer":  "Bayu Syaits",
+                       "photoPageUrl":  "https://unsplash.com/photos/laptop-and-phone-on-a-desk-with-coding-software-open-oYzjGQ7LCVE",
+                       "originalImageUrl":  "https://images.unsplash.com/photo-1778146476147-5f8d4bd03c79",
+                       "downloadedVariant":  "WebP, 1800px, quality 82",
+                       "alt":  "Laptop showing a code editor on a developer’s desk",
+                       "source":  "Unsplash",
+                       "license":  {
+                                       "name":  "Unsplash License",
+                                       "url":  "https://unsplash.com/license"
+                                   }
+                   },
+                   {
+                       "asset":  "/assets/personal-portfolio-about.webp",
+                       "template":  "personal-portfolio",
+                       "photographer":  "Don Kaveen",
+                       "photoPageUrl":  "https://unsplash.com/photos/a-room-with-a-desk-and-a-laptop-on-it-p2u7eu00DCA",
+                       "originalImageUrl":  "https://images.unsplash.com/photo-1643267514395-b36b3f7e8281",
+                       "downloadedVariant":  "WebP, 1400px, quality 82",
+                       "alt":  "Laptop and desk in a calm, plant-filled home office",
+                       "source":  "Unsplash",
+                       "license":  {
+                                       "name":  "Unsplash License",
+                                       "url":  "https://unsplash.com/license"
+                                   }
+                   },
+                   {
+                       "asset":  "/assets/personal-portfolio-field-notes.webp",
+                       "template":  "personal-portfolio",
+                       "photographer":  "Patrik Michalicka",
+                       "photoPageUrl":  "https://unsplash.com/photos/workspace-desk-with-keyboard-and-laptop-r3iAqHb7JWs",
+                       "originalImageUrl":  "https://images.unsplash.com/photo-1548094990-c16ca90f1f0d",
+                       "downloadedVariant":  "WebP, 1400px, quality 82",
+                       "alt":  "Laptop, notebook, and keyboard arranged on a clean desk",
+                       "source":  "Unsplash",
+                       "license":  {
+                                       "name":  "Unsplash License",
+                                       "url":  "https://unsplash.com/license"
+                                   }
+                   },
+                   {
+                       "asset":  "/assets/personal-portfolio-brightpath.webp",
+                       "template":  "personal-portfolio",
+                       "photographer":  "Rodrigo Rodrigues | WOLF Λ R T",
+                       "photoPageUrl":  "https://unsplash.com/photos/laptop-with-photo-editing-workspace-K8LBiiWuoA8",
+                       "originalImageUrl":  "https://images.unsplash.com/photo-1791197738079-d25b54cd42dc",
+                       "downloadedVariant":  "WebP, 1400px, quality 82",
+                       "alt":  "Photo editing workspace with a laptop, tablet, and mouse",
+                       "source":  "Unsplash",
+                       "license":  {
+                                       "name":  "Unsplash License",
+                                       "url":  "https://unsplash.com/license"
+                                   }
+                   },
+                   {
+                       "asset":  "/assets/personal-portfolio-civic-map.webp",
+                       "template":  "personal-portfolio",
+                       "photographer":  "João Emanuel",
+                       "photoPageUrl":  "https://unsplash.com/photos/workspace-with-laptop-and-wooden-desk-ngpAHJludHA",
+                       "originalImageUrl":  "https://images.unsplash.com/photo-1781106743595-1a2c6397e812",
+                       "downloadedVariant":  "WebP, 1400px, quality 82",
+                       "alt":  "Minimal modern home office with a laptop and wooden desk",
+                       "source":  "Unsplash",
+                       "license":  {
+                                       "name":  "Unsplash License",
+                                       "url":  "https://unsplash.com/license"
+                                   }
+                   },
+                   {
+                       "asset":  "/assets/personal-brand-hero.webp",
+                       "template":  "personal-brand",
+                       "photographer":  "Ionela Mat",
+                       "photoPageUrl":  "https://unsplash.com/photos/a-black-and-white-studio-portrait-of-a-woman-dKy82cGE0Rw",
+                       "originalImageUrl":  "https://images.unsplash.com/photo-1774011211544-dfd53584118b",
+                       "downloadedVariant":  "WebP, 1800px, quality 82",
+                       "alt":  "Black and white studio portrait of a woman",
+                       "source":  "Unsplash",
+                       "license":  {
+                                       "name":  "Unsplash License",
+                                       "url":  "https://unsplash.com/license"
+                                   }
+                   },
+                   {
+                       "asset":  "/assets/personal-brand-story.webp",
+                       "template":  "personal-brand",
+                       "photographer":  "Clay Banks",
+                       "photoPageUrl":  "https://unsplash.com/photos/artists-studio-with-desk-chair-and-large-window-fybrevHYvWc/",
+                       "originalImageUrl":  "https://images.unsplash.com/photo-1755520795091-adf1f3f307e0",
+                       "downloadedVariant":  "WebP, 1400px, quality 82",
+                       "alt":  "Artist’s studio with a desk, chair, and large window",
+                       "source":  "Unsplash",
+                       "license":  {
+                                       "name":  "Unsplash License",
+                                       "url":  "https://unsplash.com/license"
+                                   }
+                   },
+                   {
+                       "asset":  "/assets/personal-brand-studio-session.webp",
+                       "template":  "personal-brand",
+                       "photographer":  "Vitaly Gariev",
+                       "photoPageUrl":  "https://unsplash.com/photos/photographer-taking-picture-of-woman-in-studio-3-oqCeqMwA0",
+                       "originalImageUrl":  "https://images.unsplash.com/photo-1758613654240-e531842faea6",
+                       "downloadedVariant":  "WebP, 1400px, quality 82",
+                       "alt":  "Photographer making a portrait during a studio session",
+                       "source":  "Unsplash",
+                       "license":  {
+                                       "name":  "Unsplash License",
+                                       "url":  "https://unsplash.com/license"
+                                   }
+                   },
+                   {
+                       "asset":  "/assets/personal-brand-photographer-work.webp",
+                       "template":  "personal-brand",
+                       "photographer":  "Sebastian Schuster",
+                       "photoPageUrl":  "https://unsplash.com/photos/woman-taking-a-picture-with-an-old-camera-outdoors-a29gqQUqmIk",
+                       "originalImageUrl":  "https://images.unsplash.com/photo-1758987016935-1f18b9780944",
+                       "downloadedVariant":  "WebP, 1400px, quality 82",
+                       "alt":  "Photographer holding a vintage camera outdoors",
+                       "source":  "Unsplash",
+                       "license":  {
+                                       "name":  "Unsplash License",
+                                       "url":  "https://unsplash.com/license"
+                                   }
+                   },
+                   {
+                       "asset":  "/assets/personal-brand-gallery-reading.webp",
+                       "template":  "personal-brand",
+                       "photographer":  "Priscilla Du Preez",
+                       "photoPageUrl":  "https://unsplash.com/photos/a-woman-reading-a-book-in-front-of-a-window-ypKOXEswFSw",
+                       "originalImageUrl":  "https://images.unsplash.com/photo-1725582205524-6c7c268aee97",
+                       "downloadedVariant":  "WebP, 1200px, quality 82",
+                       "alt":  "Woman reading beside a window",
+                       "source":  "Unsplash",
+                       "license":  {
+                                       "name":  "Unsplash License",
+                                       "url":  "https://unsplash.com/license"
+                                   }
+                   },
+                   {
+                       "asset":  "/assets/personal-brand-gallery-architecture.webp",
+                       "template":  "personal-brand",
+                       "photographer":  "Pawel Czerwinski",
+                       "photoPageUrl":  "https://unsplash.com/photos/a-white-room-with-a-staircase-and-a-window-nhasZUquQNQ",
+                       "originalImageUrl":  "https://images.unsplash.com/photo-1720378042271-60aff1e1c538",
+                       "downloadedVariant":  "WebP, 1200px, quality 82",
+                       "alt":  "Quiet white interior with a staircase and window",
+                       "source":  "Unsplash",
+                       "license":  {
+                                       "name":  "Unsplash License",
+                                       "url":  "https://unsplash.com/license"
+                                   }
+                   },
+                   {
+                       "asset":  "/assets/personal-brand-gallery-photographer.webp",
+                       "template":  "personal-brand",
+                       "photographer":  "Ashford Marx",
+                       "photoPageUrl":  "https://unsplash.com/photos/a-woman-takes-a-photo-outside-JlCIOaVYRk4",
+                       "originalImageUrl":  "https://images.unsplash.com/photo-1751573201602-15a0683fc51e",
+                       "downloadedVariant":  "WebP, 1200px, quality 82",
+                       "alt":  "Woman making a photograph outdoors",
+                       "source":  "Unsplash",
+                       "license":  {
+                                       "name":  "Unsplash License",
+                                       "url":  "https://unsplash.com/license"
+                                   }
+                   },
+                   {
+                       "asset":  "/assets/ethiopian-coffee-ceremony.webp",
+                       "template":  "cafe",
+                       "photographer":  "Zeynep S.",
+                       "photoPageUrl":  "https://unsplash.com/photos/black-ceramic-teapot-on-brown-woven-table-WcWvmyG73yU",
+                       "downloadedVariant":  "WebP, 1039 × 1500 pixels, quality 84",
+                       "alt":  "Coffee being poured from a black clay jebena during a traditional Ethiopian coffee ceremony",
+                       "source":  "Unsplash",
+                       "license":  {
+                                       "name":  "Unsplash License",
+                                       "url":  "https://unsplash.com/license"
+                                   }
+                   }
+               ]
+}

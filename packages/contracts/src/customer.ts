@@ -1,0 +1,90 @@
+import { z } from "zod";
+import { WebsiteRecordSchema } from "./websites.js";
+import { WebsiteSlugSchema, normalizeWebsiteSlug } from "./websiteSlug.js";
+import { PlanKeySchema } from "./entitlements.js";
+import { CafeTemplateDesignIdSchema } from "./templateDesign.js";
+import { GeneratedTemplateIdSchema } from "./generatedTemplate.js";
+import { CatalogTemplateIdSchema, PersonalBuiltInTemplateIdSchema } from "./templateCatalog.js";
+
+const OptionalText = (max: number) => z.string().trim().max(max).refine((value) => !value.includes("\u0000"));
+
+export const CustomerOnboardingDataSchema = z.object({
+  slug: WebsiteSlugSchema.optional(),
+  businessName: z.string().trim().min(1).max(200),
+  businessType: z.enum(["cafe", "restaurant", "personal", "e-commerce"]),
+  description: z.string().trim().min(1).max(5000),
+  phone: z.string().trim().regex(/^\+?[0-9().\s-]{3,40}$/u).optional().or(z.literal("")),
+  email: z.email().max(254).optional().or(z.literal("")),
+  address: OptionalText(250).optional().or(z.literal("")),
+}).strict();
+
+export const CustomerOnboardingProgressInputSchema = z.object({
+  step: z.number().int().min(1).max(4),
+  data: CustomerOnboardingDataSchema.partial(),
+}).strict();
+
+export const CustomerOnboardingStateSchema = z.object({
+  step: z.number().int().min(1).max(4),
+  data: CustomerOnboardingDataSchema.partial(),
+  complete: z.boolean(),
+  hasWebsite: z.boolean(),
+}).strict();
+
+export const CustomerSlugQuerySchema = z.object({ slug: z.string().trim().min(1).max(120).transform(normalizeWebsiteSlug).pipe(WebsiteSlugSchema) }).strict();
+export const CustomerSlugAvailabilitySchema = z.object({ slug: WebsiteSlugSchema, available: z.boolean() }).strict();
+
+export const CustomerWebsiteCreationInputSchema = z.object({
+  data: CustomerOnboardingDataSchema.omit({ slug: true }),
+  slug: z.string().trim().min(1).max(120).transform(normalizeWebsiteSlug).pipe(WebsiteSlugSchema),
+  templateId: CafeTemplateDesignIdSchema.optional(),
+  generatedTemplateId: GeneratedTemplateIdSchema.optional(),
+  catalogTemplateId: CatalogTemplateIdSchema.optional(),
+}).strict().superRefine((input, context) => {
+  if (input.templateId && input.generatedTemplateId) context.addIssue({ code: "custom", path: ["generatedTemplateId"], message: "Choose either a built-in or generated template." });
+  if (input.catalogTemplateId && input.templateId && input.catalogTemplateId !== input.templateId) context.addIssue({ code: "custom", path: ["catalogTemplateId"], message: "Catalog and legacy template identities must match." });
+  if (input.catalogTemplateId && input.generatedTemplateId && input.catalogTemplateId !== input.generatedTemplateId) context.addIssue({ code: "custom", path: ["catalogTemplateId"], message: "Catalog and generated template identities must match." });
+  if (input.data.businessType === "personal" && !PersonalBuiltInTemplateIdSchema.safeParse(input.catalogTemplateId ?? input.templateId).success) {
+    context.addIssue({ code: "custom", path: ["catalogTemplateId"], message: "Choose a Personal template for a Personal website." });
+  }
+});
+
+export const CustomerWebsiteSchema = WebsiteRecordSchema.extend({
+  membershipRole: z.enum(["owner", "editor", "viewer"]),
+  catalogTemplateId: CatalogTemplateIdSchema.nullable().optional(),
+  hasOrders: z.boolean().optional(),
+  published: z.boolean(),
+  publishedAt: z.iso.datetime().nullable(),
+  access: z.object({
+    account: z.object({
+      status: z.enum(["paid_active", "paid_grace", "paid_expired", "trial_active", "trial_expired", "manually_deactivated", "account_suspended", "no_active_coverage", "owner_unavailable"]),
+      subscriptionExpiresAt: z.iso.datetime().nullable(),
+      graceEndsAt: z.iso.datetime().nullable(),
+      trialExpiresAt: z.iso.datetime().nullable(),
+    }).strict(),
+    website: z.object({
+      status: z.enum(["publicly_accessible", "unpublished", "administrator_suspended", "account_expiry_suspension", "website_expired", "account_restricted", "owner_unavailable"]),
+      expiresAt: z.iso.datetime().nullable(),
+    }).strict(),
+    editing: z.object({
+      available: z.boolean(),
+      reason: z.enum(["available", "account_suspended", "paid_grace", "membership_read_only", "subscription_inactive", "trial_expired", "owner_unavailable"]),
+    }).strict(),
+    publishing: z.object({
+      available: z.boolean(),
+      reason: z.enum(["available", "account_suspended", "paid_grace", "membership_not_owner", "subscription_inactive", "trial_expired", "owner_unavailable"]),
+    }).strict(),
+  }).strict(),
+}).strict();
+
+export const CustomerDashboardSchema = z.object({
+  customer: z.object({ displayName: z.string(), email: z.string().email(), subscriptionState: z.string().nullable().optional() }).strict(),
+  plan: z.object({ key: PlanKeySchema, name: z.string(), websiteLimit: z.number().int().positive().nullable() }).strict(),
+  websiteUsage: z.object({ used: z.number().int().nonnegative(), limit: z.number().int().positive().nullable(), canCreate: z.boolean() }).strict(),
+  onboardingComplete: z.boolean(),
+  websites: z.array(CustomerWebsiteSchema),
+}).strict();
+
+export type CustomerOnboardingData = z.infer<typeof CustomerOnboardingDataSchema>;
+export type CustomerOnboardingProgressInput = z.infer<typeof CustomerOnboardingProgressInputSchema>;
+export type CustomerWebsiteCreationInput = z.infer<typeof CustomerWebsiteCreationInputSchema>;
+export type CustomerDashboard = z.infer<typeof CustomerDashboardSchema>;

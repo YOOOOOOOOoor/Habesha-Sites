@@ -1,0 +1,564 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
+import { Link } from "react-router";
+import { ArrowLeft, Check, ChevronDown, ChevronUp, CircleMinus } from "lucide-react";
+import type { CustomerSubscriptionHistoryResponse, CustomerSubscriptionSummary, PaymentRequest, PlanChangeRequest, PlanKey, PublicPlanInformation } from "@habesha/contracts";
+import {
+  cancelCustomerPlanRequest,
+  cancelCustomerScheduledDowngrade,
+  fetchCustomerPaymentMethods,
+  fetchCustomerPaymentPrices,
+  fetchCustomerPayments,
+  fetchCustomerPlanRequests,
+  fetchCustomerSubscription,
+  activateCustomerTestPlan,
+  fetchCustomerSubscriptionHistory,
+  fetchPublicPlanInformation,
+  requestCustomerPlanChange,
+  reactivateCustomerSubscription,
+  scheduleCustomerDowngrade,
+  updateCustomerRenewalBillingPeriod,
+} from "@/features/customer/subscriptionApi";
+import { availableRenewalBillingPeriods, canCancelScheduledDowngrade, canReactivateSubscription, canScheduleDowngrade, eligibleDowngradePlanKeys, hasPendingScheduledDowngrade, renewalBillingPrice, runRenewalBillingPeriodAction, runScheduledDowngradeAction, runSingleFlightAction, runSubscriptionLifecycleAction, selectedRenewalBillingPeriod, type RenewalBillingPeriod } from "@/features/customer/subscriptionLifecycleControls";
+import { CustomerPaymentReceipt } from "@/features/customer/CustomerPaymentReceipt";
+import { TestPlanStatus } from "@/features/customer/TestPlanStatus";
+import { CustomerPaymentConfirmation, CustomerPaymentSubmission, PaymentQuoteSummary } from "@/features/customer/CustomerPaymentSubmission";
+import { customerBillingPeriodLabel, paymentMethodLabel, paymentStatusLabel, renewalApprovedMessage, renewalPendingMessage, safePlanOperationError } from "@/features/customer/paymentExperience";
+import { CustomerPortalButton, CustomerPortalCard, CustomerPortalPageHeader, CustomerPortalState, CustomerPortalStatusBadge } from "@/components/CustomerPortalUI";
+import { useCustomerPortal } from "@/app/providers/CustomerPortalContext";
+
+type BillingPeriodSelection = "monthly" | "yearly";
+const planNames: Record<PlanKey, string> = { legacy_free: "Unpaid draft", free: "Essential", basic: "Professional", premium: "Business Plus", test_plan: "Test Plan" };
+const statusLabel: Record<NonNullable<CustomerSubscriptionSummary["subscription"]>["status"], string> = {
+  awaiting_payment: "Awaiting payment", active: "Active", grace: "Grace period", expired: "Expired", cancelled: "Cancelled", manually_deactivated: "Manually deactivated",
+};
+const statusTone: Record<NonNullable<CustomerSubscriptionSummary["subscription"]>["status"], "success" | "warning" | "error" | "neutral" | "info"> = {
+  awaiting_payment: "info", active: "success", grace: "warning", expired: "error", cancelled: "neutral", manually_deactivated: "error",
+};
+
+function dateLabel(value: string) {
+  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(value));
+}
+
+function graceEndDateLabel(periodExpiry: string) {
+  // Paid grace is exactly 168 hours after the canonical paid-period expiry.
+  return dateLabel(new Date(new Date(periodExpiry).getTime() + 7 * 24 * 60 * 60 * 1000).toISOString());
+}
+
+function money(amount: number, currency: string) {
+  try { return new Intl.NumberFormat(undefined, { style: "currency", currency }).format(amount); }
+  catch { return `${amount.toFixed(2)} ${currency}`; }
+}
+
+export function pricesForBillingPeriod(information: PublicPlanInformation, planKey: PlanKey, period: BillingPeriodSelection) {
+  const catalogPeriod = period === "yearly" ? "annual" : "monthly";
+  return (information.pricing ?? []).filter((price) => price.planKey === planKey && price.billingPeriod === catalogPeriod);
+}
+
+function planRequestLabel(status: PlanChangeRequest["status"]) {
+  const labels: Record<PlanChangeRequest["status"], string> = { awaiting_payment: "Payment needed", approved: "Approved", rejected: "Rejected", cancelled: "Cancelled", closed: "Closed" };
+  return labels[status];
+}
+
+function toneForPayment(status: PaymentRequest["status"]): "success" | "warning" | "error" | "info" {
+  if (status === "approved") return "success";
+  if (status === "rejected") return "error";
+  return status === "pending" ? "info" : "warning";
+}
+
+function DetailsToggle({ expanded, onClick, controlsId }: { expanded: boolean; onClick(): void; controlsId: string }) {
+  const Chevron = expanded ? ChevronUp : ChevronDown;
+  return <button aria-controls={controlsId} aria-expanded={expanded} className="inline-flex min-h-8 items-center gap-1.5 text-sm font-semibold text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" onClick={onClick} type="button">
+    See {expanded ? "less" : "more"}<Chevron aria-hidden="true" size={15} />
+  </button>;
+}
+
+export function PlanChangeRequestHistory({ requests, busy, onCancel }: { requests: PlanChangeRequest[]; busy?: string; onCancel(id: string): void }) {
+  const activeRequest = requests.find((request) => request.status === "awaiting_payment");
+  return <CustomerPortalCard aria-labelledby="plan-requests-heading">
+    <div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-primary">Your account</p><h2 className="mt-1 text-lg font-semibold" id="plan-requests-heading">Plan-change requests</h2></div><span className="text-sm text-muted-foreground">{requests.length} {requests.length === 1 ? "request" : "requests"}</span></div>
+    {requests.length === 0 ? <p className="mt-4 rounded-lg bg-muted p-4 text-sm text-secondary-foreground">No plan-change requests yet.</p> : <ul className="mt-3 divide-y divide-border">{requests.map((request) => <li className="flex flex-wrap items-start justify-between gap-4 py-4" key={request.id}>
+      <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><p className="text-sm font-semibold">{planNames[request.currentPlanKey]} <span aria-label="to">→</span> {planNames[request.requestedPlanKey]}</p><CustomerPortalStatusBadge tone={request.status === "rejected" ? "error" : request.status === "awaiting_payment" ? "info" : "neutral"}>{planRequestLabel(request.status)}</CustomerPortalStatusBadge></div><p className="mt-1 text-xs text-muted-foreground">Submitted {dateLabel(request.createdAt)}</p>{request.status === "rejected" && request.decisionReason && <p className="mt-2 max-w-2xl rounded-lg bg-rose-50 p-3 text-sm text-rose-900 dark:bg-rose-950 dark:text-rose-100"><strong>Decision:</strong> {request.decisionReason}</p>}{request.status === "awaiting_payment" && <p className="mt-2 text-sm text-secondary-foreground">Payment is still required. Your plan and access change only after an administrator verifies the payment and approves this request.</p>}</div>
+      {request.status === "awaiting_payment" && <CustomerPortalButton disabled={Boolean(busy)} onClick={() => onCancel(request.id)} type="button" variant="outline">{busy === request.id ? "Cancelling…" : "Cancel request"}</CustomerPortalButton>}
+    </li>)}</ul>}
+    {activeRequest && <p className="mt-3 text-sm text-muted-foreground">You can submit another request after this request is completed or cancelled. Once payment is submitted, it must be reviewed by an administrator.</p>}
+  </CustomerPortalCard>;
+}
+
+export function PaymentHistory({ payments, requests = [], subscription, activeRequest = false, recoveringId, onRecover }: { payments: PaymentRequest[]; requests?: PlanChangeRequest[]; subscription?: CustomerSubscriptionSummary["subscription"]; activeRequest?: boolean; recoveringId?: string; onRecover?(request: PlanChangeRequest): void }) {
+  const [expandedPayments, setExpandedPayments] = useState<Set<string>>(() => new Set());
+  return <CustomerPortalCard aria-labelledby="payment-history-heading">
+    <div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-primary">Manual payment history</p><h2 className="mt-1 text-lg font-semibold" id="payment-history-heading">Payment requests</h2></div><span className="text-sm text-muted-foreground">{payments.length} {payments.length === 1 ? "request" : "requests"}</span></div>
+    {payments.length === 0 ? <p className="mt-4 rounded-lg bg-muted p-4 text-sm text-secondary-foreground">You have no payment requests. Payment is available for a plan change when payment is due.</p>
+      : <ul className="mt-3 divide-y divide-border">{payments.map((payment) => {
+        const originalRequest = requests.find((request) => request.id === payment.planChangeRequestId);
+        const expanded = expandedPayments.has(payment.id);
+        const detailsId = `payment-details-${payment.id}`;
+        const hasMore = Boolean(payment.transactionReference || payment.pricingSnapshot || payment.subscriptionPeriod || payment.reviewedAt || payment.rejectionReason || payment.receiptId || payment.status === "pending" || payment.status === "approved" || originalRequest?.decisionReason);
+        return <li className="py-3" key={payment.id}>
+          <div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">{planNames[payment.planKey]} plan · {money(payment.amount, payment.currency)}</h3><CustomerPortalStatusBadge tone={toneForPayment(payment.status)}>{paymentStatusLabel(payment.status)}</CustomerPortalStatusBadge></div>
+          <p className="mt-1 text-sm text-secondary-foreground">{customerBillingPeriodLabel(payment.billingPeriod)} billing <span className="text-muted-foreground">· Submitted {dateLabel(payment.submittedAt)}</span></p>
+          <div className="mt-3 space-y-3" hidden={!expanded} id={detailsId}>
+            <p className="break-all text-sm text-secondary-foreground">{paymentMethodLabel(payment.method)} · Reference <span className="font-medium">{payment.transactionReference}</span>{payment.reviewedAt ? ` · Reviewed ${dateLabel(payment.reviewedAt)}` : ""}</p>
+            <PaymentQuoteSummary payment={payment} />
+            {payment.subscriptionPeriod && <section aria-label="Subscription period created by this payment" className="rounded-xl border border-border bg-background p-4"><h4 className="text-sm font-semibold">Subscription period</h4><p className="mt-1 text-sm text-secondary-foreground">{planNames[payment.subscriptionPeriod.planKey]}{payment.subscriptionPeriod.billingPeriod ? ` · ${customerBillingPeriodLabel(payment.subscriptionPeriod.billingPeriod)} billing` : ""}</p><p className="mt-1 text-sm text-secondary-foreground">{dateLabel(payment.subscriptionPeriod.startedAt)} <span className="text-muted-foreground">to</span> {payment.subscriptionPeriod.endsAt ? dateLabel(payment.subscriptionPeriod.endsAt) : "No end date recorded"}</p></section>}
+            {payment.status === "pending" && (originalRequest?.requestType === "renewal" ? <p className="text-sm text-secondary-foreground">{renewalPendingMessage(payment.billingPeriod, subscription, subscription?.expiresAt ? dateLabel(subscription.expiresAt) : undefined)}</p> : <p className="text-sm text-secondary-foreground">An administrator will review and approve the payment. Your plan has not changed yet; submitting the receipt did not activate the subscription.</p>)}{payment.status === "approved" && <p className="rounded-lg border-l-2 border-primary bg-muted p-3 text-sm text-secondary-foreground">{originalRequest?.requestType === "renewal" ? renewalApprovedMessage(payment.billingPeriod, Boolean(payment.subscriptionPeriod)) : "An administrator approved this payment and updated the plan assignment."}</p>}{payment.status === "rejected" && <><p className="rounded-lg bg-rose-50 p-3 text-sm text-rose-900 dark:bg-rose-950 dark:text-rose-100"><strong>Reason:</strong> {payment.rejectionReason || originalRequest?.decisionReason || "No reason was provided."}</p>{originalRequest?.status === "rejected" && <div className="rounded-lg border border-border bg-background p-3"><p className="text-sm font-medium">Correct the issue above, then submit a new request and payment.</p><p className="mt-1 text-xs leading-5 text-muted-foreground">This rejected attempt and its saved quote remain in your history. A new request uses current plan availability, pricing and promotions; it does not activate your subscription until an administrator approves the new payment.</p><CustomerPortalButton className="mt-3" disabled={activeRequest || Boolean(recoveringId)} onClick={() => onRecover?.(originalRequest)} type="button" variant="outline">{recoveringId === payment.id ? "Starting new request..." : "Start a new payment request"}</CustomerPortalButton></div>}</>}
+            <CustomerPaymentReceipt receiptId={payment.receiptId} />
+          </div>
+          {hasMore && <div className="mt-1"><DetailsToggle controlsId={detailsId} expanded={expanded} onClick={() => setExpandedPayments((current) => { const next = new Set(current); if (next.has(payment.id)) next.delete(payment.id); else next.add(payment.id); return next; })} /></div>}
+        </li>;
+      })}</ul>}
+  </CustomerPortalCard>;
+}
+
+type SubscriptionHistoryEvent = CustomerSubscriptionHistoryResponse["events"][number];
+
+function historyDateTime(value: string) {
+  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+}
+
+function historyPlanName(key: PlanKey) { return planNames[key]; }
+
+export function CustomerSubscriptionHistoryTimeline({ events, loading = false, error, hasNext = false, onLoadMore, onRetry }: {
+  events: SubscriptionHistoryEvent[];
+  loading?: boolean;
+  error?: string;
+  hasNext?: boolean;
+  onLoadMore?(): void;
+  onRetry?(): void;
+}) {
+  const [olderExpanded, setOlderExpanded] = useState(false);
+  const [expandedEvents, setExpandedEvents] = useState<Set<string>>(() => new Set());
+  if (loading && events.length === 0) return <CustomerPortalState className="min-h-32" kind="loading" title="Loading subscription history">Loading recorded subscription, plan and trial activity...</CustomerPortalState>;
+  if (error && events.length === 0) return <CustomerPortalState kind="error" title="Subscription history is unavailable" actions={onRetry ? <CustomerPortalButton onClick={onRetry} type="button" variant="outline">Try again</CustomerPortalButton> : undefined}>{error}</CustomerPortalState>;
+  if (!loading && !error && events.length === 0) return <CustomerPortalState kind="empty" title="No subscription history yet">Recorded plan, subscription and trial activity will appear here. Payment requests are listed separately below.</CustomerPortalState>;
+
+  const renderEvent = (event: SubscriptionHistoryEvent) => {
+    const eventKey = `${event.source}-${event.id}`;
+    const expanded = expandedEvents.has(eventKey);
+    const detailsId = `subscription-event-details-${eventKey}`;
+    const tone = event.status === "completed" ? "success" : event.status === "scheduled" ? "warning" : "neutral";
+    const period = event.subscriptionPeriod;
+    const trial = event.trial;
+    const displayPlan = event.planName ?? (event.planKey ? historyPlanName(event.planKey) : null);
+    const periodBilling = period?.billingPeriod ?? event.billingPeriod;
+    const changedPlans = event.previousPlanKey && event.newPlanKey
+      ? `${historyPlanName(event.previousPlanKey)} to ${historyPlanName(event.newPlanKey)}`
+      : null;
+    const hasDetails = Boolean(periodBilling || event.effectiveAt || period || trial || event.detail);
+    return <li className="py-3 first:pt-0 last:pb-0" key={eventKey}>
+      <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><h3 className="font-semibold">{event.description}</h3><time className="mt-1 block text-xs text-muted-foreground" dateTime={event.occurredAt}>{historyDateTime(event.occurredAt)}</time>{changedPlans ? <p className="mt-1 text-sm text-secondary-foreground">Plan: {changedPlans}</p> : displayPlan && <p className="mt-1 text-sm text-secondary-foreground">Plan: {displayPlan}</p>}</div><CustomerPortalStatusBadge tone={tone}>{event.status === "completed" ? "Completed" : event.status === "scheduled" ? "Scheduled" : "Cancelled"}</CustomerPortalStatusBadge></div>
+      <div className="mt-2 space-y-1 text-sm text-secondary-foreground" hidden={!expanded} id={detailsId}>
+        {periodBilling && <p>Billing period: {customerBillingPeriodLabel(periodBilling)}</p>}
+        {event.effectiveAt && <p>Effective date: {historyDateTime(event.effectiveAt)}</p>}
+        {period && <><p>Period plan: {period.planName ?? historyPlanName(period.planKey)}</p><p>Subscription period: {historyDateTime(period.startedAt)} to {period.endsAt ? historyDateTime(period.endsAt) : "no end date recorded"}</p>{period.priceSnapshot && <p>Recorded price: {money(period.priceSnapshot.amount, period.priceSnapshot.currency)}{period.priceSnapshot.billingPeriod ? ` / ${customerBillingPeriodLabel(period.priceSnapshot.billingPeriod).toLowerCase()}` : ""}</p>}</>}
+        {trial && <><p>Trial period: {trial.startedAt ? historyDateTime(trial.startedAt) : "start date not recorded"} to {trial.expiresAt ? historyDateTime(trial.expiresAt) : "end date not recorded"}</p>{trial.endedAt && <p>Trial ended: {historyDateTime(trial.endedAt)}</p>}</>}
+        {event.detail && <p>{event.detail}</p>}
+      </div>
+      {hasDetails && <div className="mt-1"><DetailsToggle controlsId={detailsId} expanded={expanded} onClick={() => setExpandedEvents((current) => { const next = new Set(current); if (next.has(eventKey)) next.delete(eventKey); else next.add(eventKey); return next; })} /></div>}
+    </li>;
+  };
+
+  return <CustomerPortalCard aria-labelledby="subscription-history-heading">
+    <div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-primary">Account activity</p><h2 className="mt-1 text-lg font-semibold" id="subscription-history-heading">Subscription history</h2><p className="mt-1 text-sm text-muted-foreground">Recorded plan, subscription and trial changes. Payment requests are shown separately.</p></div><span className="text-sm text-muted-foreground">{events.length} recorded {events.length === 1 ? "event" : "events"}</span></div>
+    {error && <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-950 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-100" role="alert"><p>{error}</p>{onRetry && <CustomerPortalButton className="mt-2" onClick={onRetry} type="button" variant="outline">Retry history</CustomerPortalButton>}</div>}
+    <ol aria-label="Subscription events, newest first" className="mt-3 divide-y divide-border" id="subscription-history-events">{events.slice(0, olderExpanded ? undefined : 1).map(renderEvent)}</ol>
+    {(events.length > 1 || hasNext) && <div className="mt-2"><DetailsToggle controlsId="subscription-history-events" expanded={olderExpanded} onClick={() => setOlderExpanded((value) => !value)} /></div>}
+    {hasNext && olderExpanded && <div className="mt-3 border-t border-border pt-3"><CustomerPortalButton disabled={loading} onClick={onLoadMore} type="button" variant="outline">{loading ? "Loading older history..." : "Load older history"}</CustomerPortalButton></div>}
+  </CustomerPortalCard>;
+}
+
+function FeatureValue({ value, valueType }: { value: boolean | number | null | undefined; valueType: "boolean" | "limit" }) {
+  const text = valueType === "boolean" ? value === true ? "Included" : value === false ? "Not included" : "Not configured" : value === null ? "Unlimited" : typeof value === "number" ? value.toLocaleString() : "Not configured";
+  const included = valueType === "limit" ? value !== undefined : value === true;
+  return <span className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground">{included ? <Check aria-hidden="true" className="text-primary" size={15} /> : <CircleMinus aria-hidden="true" className="text-muted-foreground" size={15} />}{text}</span>;
+}
+
+export function PlanComparison({ information, currentPlanKey, currentEntitlements, period, onPeriodChange, activeRequest, busy, onChangePlan }: {
+  information: PublicPlanInformation;
+  currentPlanKey: PlanKey;
+  currentEntitlements?: CustomerSubscriptionSummary["entitlements"];
+  period: BillingPeriodSelection;
+  onPeriodChange(period: BillingPeriodSelection): void;
+  activeRequest: boolean;
+  busy: boolean;
+  onChangePlan(key: PlanKey, requestType?: "plan_change" | "renewal"): void;
+}) {
+  const [expandedPlans, setExpandedPlans] = useState<Set<PlanKey>>(() => new Set());
+  return <div className="space-y-4">
+    <div className="flex justify-end">
+      <fieldset className="w-fit rounded-xl border border-border bg-card p-1"><legend className="sr-only">Billing period</legend><div className="flex" role="group" aria-label="Choose a billing period">{(["monthly", "yearly"] as const).map((item) => <button aria-pressed={period === item} className={`min-h-10 rounded-lg px-4 text-sm font-semibold transition ${period === item ? "bg-primary text-primary-foreground" : "text-secondary-foreground hover:bg-muted"}`} key={item} onClick={() => onPeriodChange(item)} type="button">{item === "monthly" ? "Monthly" : "Yearly"}</button>)}</div></fieldset>
+    </div>
+    <div className="grid items-stretch gap-4 lg:grid-cols-3">{information.plans.map((plan) => {
+      const current = plan.planKey === currentPlanKey;
+      const expanded = expandedPlans.has(plan.planKey);
+      const featureDetailsId = `plan-features-${plan.planKey}`;
+      const selectedPrices = pricesForBillingPeriod(information, plan.planKey, period);
+      return <article className={`flex min-w-0 flex-col rounded-2xl border bg-card p-5 text-card-foreground shadow-sm sm:p-6 ${current ? "border-primary ring-1 ring-primary/30" : "border-border"}`} key={plan.planKey}>
+        <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="text-xs font-semibold uppercase tracking-wide text-primary">Website plan</p><h3 className="mt-1 text-xl font-semibold">{plan.displayName}</h3></div>{current && <CustomerPortalStatusBadge tone="accent">Current plan</CustomerPortalStatusBadge>}</div>
+        <div className="mt-4 min-h-24 border-b border-border pb-4">{selectedPrices.length ? <div className="space-y-3">{selectedPrices.map((price) => <div key={`${price.currency}-${price.billingPeriod}`}>
+          {price.promotion?.status === "active" ? <><p className="text-sm text-muted-foreground"><span className="sr-only">Base price </span><s>{money(price.amount, price.currency)}</s> / {period === "yearly" ? "year" : "month"}</p><p className="mt-1 text-2xl font-semibold">{money(price.promotion.finalAmount, price.currency)}<span className="ml-1 text-sm font-normal text-muted-foreground">/ {period === "yearly" ? "year" : "month"}</span></p><p className="mt-1 text-sm font-medium text-primary">{price.promotion.name} · {price.promotion.percentage}% off · save {money(price.promotion.discountAmount, price.currency)}</p><p className="mt-1 text-xs text-muted-foreground">Final price through {dateLabel(price.promotion.endsAt)}, while this offer is active.</p></> : <><p className="text-2xl font-semibold">{money(price.amount, price.currency)}<span className="ml-1 text-sm font-normal text-muted-foreground">/ {period === "yearly" ? "year" : "month"}</span></p><p className="mt-1 text-xs text-muted-foreground">{period === "yearly" ? "Annual plan price" : "Monthly plan price"}</p></>}
+          {price.upcomingPromotions?.map((promotion) => <p className="mt-2 rounded-lg border border-border bg-muted/60 p-2.5 text-xs leading-5 text-secondary-foreground" key={promotion.id}><span className="font-semibold">Upcoming: {promotion.name}</span> · {promotion.percentage}% off from {dateLabel(promotion.startsAt)}. The current price remains {money(price.amount, price.currency)} until then.</p>)}
+        </div>)}</div> : <div><p className="text-lg font-semibold">Price not available</p><p className="mt-1 text-sm leading-5 text-muted-foreground">No {period} price is currently configured for this plan.</p></div>}</div>
+        <ul className="divide-y divide-border" id={featureDetailsId}>{information.features.slice(0, expanded ? undefined : 5).map((feature) => {
+          const configured = current && currentEntitlements ? currentEntitlements.features.find((item) => item.key === feature.key)?.value : plan.features.find((item) => item.key === feature.key)?.value;
+          return <li className="flex items-start justify-between gap-3 py-2.5" key={feature.key}><span className="min-w-0"><span className="block text-sm font-medium">{feature.label}</span><span className="mt-0.5 block text-xs leading-5 text-muted-foreground">{feature.description}</span></span><span className="shrink-0 pt-0.5"><FeatureValue value={configured} valueType={feature.valueType} /></span></li>;
+        })}</ul>
+        {information.features.length > 5 && <div className="mt-2"><DetailsToggle controlsId={featureDetailsId} expanded={expanded} onClick={() => setExpandedPlans((currentPlans) => { const next = new Set(currentPlans); if (next.has(plan.planKey)) next.delete(plan.planKey); else next.add(plan.planKey); return next; })} /></div>}
+        {current && selectedPrices.length > 0 ? <CustomerPortalButton className="mt-5 w-full" disabled={!plan.isActive || activeRequest || busy} onClick={() => onChangePlan(plan.planKey, "renewal")} type="button" variant="outline">{busy ? "Sending request…" : `Request ${period === "yearly" ? "yearly" : "monthly"} renewal`}</CustomerPortalButton> : !current && plan.isActive ? <CustomerPortalButton className="mt-5 w-full" disabled={activeRequest || busy || selectedPrices.length === 0} onClick={() => onChangePlan(plan.planKey)} type="button">{busy ? "Sending request…" : `Request ${plan.planKey === "free" ? "Essential" : plan.displayName}`}</CustomerPortalButton> : !plan.isActive ? <p className="mt-5 rounded-lg bg-muted p-3 text-center text-sm text-muted-foreground" role="status">This plan is not currently available for requests.</p> : current && <p className="mt-5 rounded-lg bg-muted p-3 text-center text-sm text-secondary-foreground">No price is configured for the selected billing period.</p>}
+      </article>;
+    })}</div>
+  </div>;
+}
+
+export function SubscriptionLifecycleControls({ summary, information, busy = false, detailsExpanded = false, confirmingDowngrade = false, confirmingDowngradeCancellation = false, confirmingBillingPeriodChange = false, selectedDowngradePlanKey, selectedRenewalPeriod, onReactivate, onChooseDowngrade, onConfirmDowngrade, onDismissDowngrade, onBeginDowngradeCancellation, onConfirmDowngradeCancellation, onDismissDowngradeCancellation, onChooseRenewalPeriod, onConfirmRenewalPeriod, onDismissRenewalPeriod }: {
+  summary: CustomerSubscriptionSummary;
+  information?: PublicPlanInformation;
+  busy?: boolean;
+  detailsExpanded?: boolean;
+  confirmingDowngrade?: boolean;
+  confirmingDowngradeCancellation?: boolean;
+  confirmingBillingPeriodChange?: boolean;
+  selectedDowngradePlanKey?: "free" | "basic";
+  selectedRenewalPeriod?: RenewalBillingPeriod;
+  onReactivate?(): void;
+  onChooseDowngrade?(planKey: "free" | "basic"): void;
+  onConfirmDowngrade?(): void;
+  onDismissDowngrade?(): void;
+  onBeginDowngradeCancellation?(): void;
+  onConfirmDowngradeCancellation?(): void;
+  onDismissDowngradeCancellation?(): void;
+  onChooseRenewalPeriod?(period: RenewalBillingPeriod): void;
+  onConfirmRenewalPeriod?(): void;
+  onDismissRenewalPeriod?(): void;
+}) {
+  const subscription = summary.subscription;
+  if (!subscription) return null;
+  const downgradePending = hasPendingScheduledDowngrade(summary);
+  const downgradeChoices = information ? eligibleDowngradePlanKeys(information, summary.currentPlan.planKey) : [];
+  const reactivatable = canReactivateSubscription(summary) && onReactivate;
+  const canSchedule = canScheduleDowngrade(summary, downgradeChoices) && onChooseDowngrade && onConfirmDowngrade && onDismissDowngrade;
+  const canCancelDowngrade = canCancelScheduledDowngrade(summary) && onBeginDowngradeCancellation && onConfirmDowngradeCancellation && onDismissDowngradeCancellation;
+  const renewalPeriods = information ? availableRenewalBillingPeriods(summary, information) : [];
+  const currentRenewalPeriod = selectedRenewalBillingPeriod(summary);
+  const canChangeRenewalPeriod = renewalPeriods.length > 0 && Boolean(onChooseRenewalPeriod && onConfirmRenewalPeriod && onDismissRenewalPeriod);
+  if (!reactivatable && !canSchedule && !canCancelDowngrade && !canChangeRenewalPeriod) return null;
+  const renewalPeriod = subscription.renewalBillingPeriod === "yearly" ? "yearly" : subscription.renewalBillingPeriod === "monthly" ? "monthly" : undefined;
+  return <section aria-label="Subscription renewal controls" className="rounded-xl border border-border bg-background p-4 sm:col-span-2">
+    {canChangeRenewalPeriod && <div>
+      <h3 className="text-sm font-semibold">Next-renewal billing preference</h3>
+      {detailsExpanded && <p className="mt-1 text-sm leading-5 text-secondary-foreground">Current period: {subscription.billingPeriod ? customerBillingPeriodLabel(subscription.billingPeriod) : "not available"}. This preference applies immediately to your next renewal. It does not change your current expiry, current plan benefits, cancellation, or scheduled downgrade.</p>}
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">{renewalPeriods.map((period) => {
+        const price = renewalBillingPrice(information!, summary.currentPlan.planKey, period);
+        const active = period === currentRenewalPeriod;
+        return <div className="rounded-lg border border-border bg-card p-3" key={period}>
+          <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-semibold">{period === "monthly" ? "Monthly" : "Yearly"}</p>{active && <CustomerPortalStatusBadge tone="accent">Selected for next renewal</CustomerPortalStatusBadge>}</div>
+          {price && <p className="mt-1 text-sm text-secondary-foreground">{price.promotion ? <><span className="text-muted-foreground">Base {money(price.amount, price.currency)} · </span><span className="font-semibold">{money(price.promotion.finalAmount, price.currency)}</span><span> / {period === "yearly" ? "year" : "month"}</span><span className="block text-xs text-muted-foreground">{price.promotion.name} · {price.promotion.percentage}% off. Offer and price are subject to the terms in effect when renewal is requested.</span></> : <><span className="font-semibold">{money(price.amount, price.currency)}</span> / {period === "yearly" ? "year" : "month"}<span className="block text-xs text-muted-foreground">Current catalog price; the applicable price is confirmed when you request renewal.</span></>}</p>}
+          {!active && <CustomerPortalButton className="mt-3" disabled={busy} onClick={() => onChooseRenewalPeriod?.(period)} type="button" variant="outline">Choose {period} for next renewal</CustomerPortalButton>}
+        </div>;
+      })}</div>
+      {confirmingBillingPeriodChange && selectedRenewalPeriod && <div className="mt-3 rounded-lg border border-primary/30 bg-muted/60 p-3" role="group" aria-label="Confirm billing-period preference"><p className="text-sm font-semibold">Confirm {selectedRenewalPeriod} billing for your next renewal</p><p className="mt-1 text-sm text-secondary-foreground">The preference changes now. Your current expiry date and benefits stay the same, and any separately scheduled cancellation or downgrade remains unchanged.</p><div className="mt-3 flex flex-wrap gap-2"><CustomerPortalButton disabled={busy} onClick={onConfirmRenewalPeriod} type="button">{busy ? "Updating…" : `Confirm ${selectedRenewalPeriod}`}</CustomerPortalButton><CustomerPortalButton disabled={busy} onClick={onDismissRenewalPeriod} type="button" variant="outline">Keep current preference</CustomerPortalButton></div></div>}
+    </div>}
+    {reactivatable && <div>
+      <h3 className="text-sm font-semibold">Keep renewal enabled</h3>
+      {detailsExpanded && <p className="mt-1 text-sm leading-5 text-secondary-foreground">Reactivation clears the scheduled cancellation so you can renew manually using your {renewalPeriod ?? "current"} billing preference. It does not change the current expiry or trigger an automatic payment.{downgradePending ? " Your separately scheduled downgrade will remain in place; cancel it separately if you want to keep the current plan." : ""}</p>}
+      <CustomerPortalButton className="mt-3" disabled={busy} onClick={onReactivate} type="button" variant="outline">{busy ? "Reactivating…" : "Reactivate subscription"}</CustomerPortalButton>
+    </div>}
+    {canSchedule && <div className="mt-4 border-t border-border pt-4">
+      <h3 className="text-sm font-semibold">Schedule a downgrade</h3>
+      {detailsExpanded && <p className="mt-1 text-sm leading-5 text-secondary-foreground">A downgrade takes effect at the end of your current subscription period on {subscription.expiresAt ? dateLabel(subscription.expiresAt) : "the current period"}. Your current plan and benefits remain until then, subject to the normal expiry and grace rules. This creates no payment request and does not change your current period.{subscription.cancellationScheduled ? " It does not change your separately scheduled cancellation." : ""}</p>}
+      <div className="mt-3 flex flex-wrap gap-2">{downgradeChoices.map((planKey) => <CustomerPortalButton key={planKey} disabled={busy} onClick={() => onChooseDowngrade(planKey)} type="button" variant="outline">Choose {planNames[planKey]}</CustomerPortalButton>)}</div>
+      {confirmingDowngrade && selectedDowngradePlanKey && <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 dark:border-amber-900 dark:bg-amber-950" role="group" aria-label="Confirm scheduled downgrade"><p className="text-sm font-semibold">Confirm downgrade to {planNames[selectedDowngradePlanKey]}</p><p className="mt-1 text-sm">The change will take effect {subscription.expiresAt ? `on ${dateLabel(subscription.expiresAt)}` : "at the end of this period"}. No payment or current-period change will be made.</p><div className="mt-3 flex flex-wrap gap-2"><CustomerPortalButton disabled={busy} onClick={onConfirmDowngrade} type="button">{busy ? "Scheduling…" : "Confirm downgrade"}</CustomerPortalButton><CustomerPortalButton disabled={busy} onClick={onDismissDowngrade} type="button" variant="outline">Keep current plan</CustomerPortalButton></div></div>}
+    </div>}
+    {canCancelDowngrade && <div className="mt-4 border-t border-border pt-4">
+      <h3 className="text-sm font-semibold">Cancel scheduled downgrade</h3>
+      {detailsExpanded && <p className="mt-1 text-sm leading-5 text-secondary-foreground">Cancelling this downgrade leaves any separately scheduled subscription cancellation unchanged; it does not reactivate renewal.</p>}
+      {!confirmingDowngradeCancellation ? <CustomerPortalButton className="mt-3" disabled={busy} onClick={onBeginDowngradeCancellation} type="button" variant="outline">Cancel scheduled downgrade</CustomerPortalButton> : <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 dark:border-amber-900 dark:bg-amber-950" role="group" aria-label="Confirm downgrade cancellation"><p className="text-sm font-semibold">Confirm cancelling the downgrade?</p><div className="mt-3 flex flex-wrap gap-2"><CustomerPortalButton disabled={busy} onClick={onConfirmDowngradeCancellation} type="button" variant="destructive">{busy ? "Cancelling…" : "Confirm cancellation"}</CustomerPortalButton><CustomerPortalButton disabled={busy} onClick={onDismissDowngradeCancellation} type="button" variant="outline">Keep scheduled change</CustomerPortalButton></div></div>}
+    </div>}
+  </section>;
+}
+
+export function CustomerSubscriptionOverview({ summary, controls }: { summary: CustomerSubscriptionSummary; controls?: Omit<ComponentProps<typeof SubscriptionLifecycleControls>, "summary"> }) {
+  const [detailsExpanded, setDetailsExpanded] = useState(false);
+  const [usageExpanded, setUsageExpanded] = useState(false);
+  const subscription = summary.subscription;
+  const trialActive = summary.trial.state === "active";
+  const showTrialExpiry = trialActive && (!subscription || subscription.status === "manually_deactivated");
+  const status = subscription ? statusLabel[subscription.status] : trialActive ? "Trial" : summary.trial.state === "expired" ? "Trial ended" : "No paid subscription";
+  const tone = subscription ? statusTone[subscription.status] : trialActive ? "info" : summary.trial.state === "expired" ? "warning" : "neutral";
+  const websiteLimit = summary.entitlements.features.find((feature) => feature.key === "website_limit")?.value;
+  const activeTrialPlanName = summary.trial.planKey ? planNames[summary.trial.planKey] : "account";
+  const effectiveAccessPlanName = planNames[summary.entitlements.planKey];
+  const trialExpiryLabel = summary.trial.expiresAt ? dateLabel(summary.trial.expiresAt) : undefined;
+  const currentCadence = subscription?.billingPeriod && ["monthly", "yearly", "annual"].includes(subscription.billingPeriod) ? customerBillingPeriodLabel(subscription.billingPeriod).toLowerCase() : undefined;
+  const billingLabel = summary.currentPlan.planKey === "test_plan" ? "Free · one-time Test Plan" : currentCadence === "monthly" ? "Monthly billing" : currentCadence === "yearly" ? "Yearly billing" : subscription?.billingPeriod === "manual" ? "Legacy manual billing" : trialActive ? "Trial access" : summary.trial.state === "expired" ? "Trial ended" : "No active billing period";
+  const description = summary.currentPlan.planKey === "test_plan" ? subscription?.status === "active" ? "Your one-time Test Plan is active for exactly ten minutes from administrator activation. It has Business Plus features and limits, no payment or renewal, and no seven-day grace period after expiry." : "Your one-time Test Plan has expired. Test Plan access ends at its recorded expiry without a grace period; your websites and data are retained under the existing expired-subscription rules." : subscription?.status === "active" ? subscription.billingPeriod === "manual" ? "This is a historical manual billing record. Contact support for administrator handling; available recurring renewal options are shown below." : `Your ${currentCadence ?? "current"} subscription is active through the expiry date shown below. Renewal payment is submitted for administrator approval; no automatic charge is scheduled.` : subscription?.status === "grace" ? `Your paid subscription is in its seven-day grace period, ending ${subscription.expiresAt ? graceEndDateLabel(subscription.expiresAt) : "seven days after expiry"}. Public websites stay online, but editing and publishing are paused. Submit a renewal payment for administrator review; approval during grace extends from the original expiry. A pending payment does not extend access.` : subscription?.status === "expired" ? "Your paid subscription and seven-day grace period have ended. Public websites are suspended, but their data is retained. An approved renewal can restore subscription eligibility, subject to account and site restrictions; it does not automatically reactivate websites suspended by an administrator." : subscription?.status === "awaiting_payment" ? "This subscription is awaiting payment approval. Your plan changes only after an administrator verifies payment." : subscription?.status === "cancelled" ? "This subscription has been cancelled." : subscription?.status === "manually_deactivated" ? `Your previous Business Plus assignment remains in history, but an administrator manually deactivated it. Your assigned plan is Unpaid draft and paid Business Plus entitlements are inactive. ${trialActive ? `A separate ${activeTrialPlanName} trial is active${trialExpiryLabel ? ` through ${trialExpiryLabel}` : ""}; it currently provides ${effectiveAccessPlanName} features and limits.` : "An active subscription or eligible trial is required to regain access."}` : trialActive ? "Your account is on a trial. Trial dates and the paid conversion path are shown below." : summary.trial.state === "expired" ? "Your trial has ended. Trial expiry has no grace period; paid subscription options are shown below." : summary.currentPlan.planType === "free" ? "Your account is on the Essential plan. Compare available billing options below." : "Your account has a plan assignment but no current paid subscription period.";
+  const accountDetailsId = "subscription-secondary-details";
+  const usageDetailsId = "website-usage-details";
+
+  return <section aria-label="Current subscription and website usage" className="grid gap-4 xl:grid-cols-[1.1fr_0.9fr]">
+    <section className="overflow-hidden rounded-xl border border-border bg-card text-card-foreground">
+      <div className="border-b border-border bg-muted/50 p-4 sm:p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-primary">{subscription?.status === "manually_deactivated" ? "Assigned subscription" : "Account subscription"}</p><h2 className="mt-1 text-xl font-semibold tracking-tight">{summary.currentPlan.planName}</h2></div><CustomerPortalStatusBadge tone={tone}>{status}</CustomerPortalStatusBadge></div>
+        {subscription?.status === "manually_deactivated" && <p className="mt-3 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm leading-6 text-rose-950 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-100"><strong>Effective access: {trialActive ? "Trial access" : "Inactive"}.</strong> {description}</p>}
+        <div className="mt-3 rounded-lg border border-border bg-background p-3"><p className="text-xs font-medium text-muted-foreground">{showTrialExpiry || (!subscription && summary.trial.state !== "none") ? "Trial expiry" : "Account subscription expiry"}</p><p className="mt-1 text-sm font-semibold">{showTrialExpiry && summary.trial.expiresAt ? dateLabel(summary.trial.expiresAt) : subscription?.expiresAt ? dateLabel(subscription.expiresAt) : !subscription && summary.trial.state !== "none" && summary.trial.expiresAt ? dateLabel(summary.trial.expiresAt) : "No active expiry date"}</p></div>
+        {summary.currentPlan.planKey === "test_plan" && summary.testPlanGrant && <div className="mt-3 rounded-lg border border-primary/30 bg-background p-3"><TestPlanStatus startedAt={summary.testPlanGrant.grantedAt} expiresAt={summary.testPlanGrant.expiresAt}/></div>}
+      </div>
+      <div className="px-4 py-2 sm:px-5"><DetailsToggle controlsId={accountDetailsId} expanded={detailsExpanded} onClick={() => setDetailsExpanded((value) => !value)} /></div>
+      <div className="space-y-3 p-4 pt-0 sm:px-5 sm:pb-5" hidden={!detailsExpanded} id={accountDetailsId}>
+        <p className="text-sm leading-6 text-secondary-foreground">{description}</p>
+        <div className="grid gap-3 sm:grid-cols-2"><div className="rounded-lg border border-border bg-background p-3"><p className="text-xs font-medium text-muted-foreground">Billing model</p><p className="mt-1 text-sm font-semibold">{billingLabel}</p>{subscription?.billingPeriod === "manual" && <p className="mt-1 text-xs leading-5 text-muted-foreground">No recurring checkout price or automatic payment is implied.</p>}</div>
+          <div className="rounded-lg border border-border bg-background p-3"><p className="text-xs font-medium text-muted-foreground">{trialActive || summary.trial.state === "expired" ? "Trial period" : "Current period"}</p><p className="mt-1 text-sm font-semibold">{subscription?.startedAt ? dateLabel(subscription.startedAt) : summary.trial.state !== "none" && summary.trial.startedAt ? dateLabel(summary.trial.startedAt) : "Start date not available"} <span className="font-normal text-muted-foreground">to</span> {subscription?.expiresAt ? dateLabel(subscription.expiresAt) : summary.trial.state !== "none" && summary.trial.expiresAt ? dateLabel(summary.trial.expiresAt) : "No end date recorded"}</p></div>
+          {subscription?.cancellationScheduled && <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100 sm:col-span-2"><p className="font-semibold">Cancellation is scheduled</p><p className="mt-1">Effective {subscription.cancellationEffectiveAt ? dateLabel(subscription.cancellationEffectiveAt) : "at the end of the current period"}. Access continues through the paid expiry, then follows the seven-day grace rules above. Cancellation does not refund the current subscription.</p></div>}
+          {subscription?.scheduledDowngradePlanKey && subscription.scheduledDowngradeAppliedAt && <div className="rounded-lg border border-border bg-background p-3 text-sm sm:col-span-2"><p className="font-semibold">Downgrade applied</p><p className="mt-1 text-secondary-foreground">The scheduled change to {planNames[subscription.scheduledDowngradePlanKey]} was applied on {dateLabel(subscription.scheduledDowngradeAppliedAt)}.</p></div>}
+          {subscription?.scheduledDowngradePlanKey && !subscription.scheduledDowngradeAppliedAt && subscription.status === "active" && <div className="rounded-lg border border-border bg-background p-3 text-sm sm:col-span-2"><p className="font-semibold">Downgrade scheduled</p><p className="mt-1 text-secondary-foreground">{summary.currentPlan.planName} to {planNames[subscription.scheduledDowngradePlanKey]} on {subscription.scheduledDowngradeAt ? dateLabel(subscription.scheduledDowngradeAt) : "the end of the current period"}.</p><p className="mt-1 text-secondary-foreground">Your current plan benefits remain until that date, subject to the existing expiry and grace-period rules.</p></div>}
+          {summary.trial.state !== "none" && <div className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-950 dark:border-sky-900 dark:bg-sky-950 dark:text-sky-100 sm:col-span-2"><p className="font-semibold">{summary.trial.state === "expired" ? "Trial ended" : summary.trial.durationDays ? `${summary.trial.durationDays}-day trial` : "Trial access"}{summary.trial.planKey ? ` | ${planNames[summary.trial.planKey]}` : ""}</p><p className="mt-1">Your trial runs {summary.trial.startedAt ? dateLabel(summary.trial.startedAt) : "from its start date"} to {summary.trial.expiresAt ? dateLabel(summary.trial.expiresAt) : "the end of its configured term"}. {summary.trial.state === "active" ? "There is no seven-day grace period after trial expiry. To continue with paid access, request a paid plan and submit payment for administrator review. An approved payment can replace the trial with a paid subscription." : "This trial has ended and has no seven-day grace period. To continue with paid access, request an available plan and submit payment for administrator review; paid access depends on approval."}</p></div>}
+        </div>
+      </div>
+      {controls && <SubscriptionLifecycleControls summary={summary} detailsExpanded={detailsExpanded} {...controls} />}
+    </section>
+    <CustomerPortalCard aria-labelledby="website-usage-heading"><p className="text-xs font-semibold uppercase tracking-wide text-primary">Account allowance</p><h2 className="mt-1 text-lg font-semibold" id="website-usage-heading">Website usage</h2><p className="mt-1 text-sm text-muted-foreground">Website allowance applies across your account.</p>
+      <div className="mt-3 rounded-lg bg-muted p-3"><p className="text-xs text-muted-foreground">Websites used</p><p className="mt-1 text-xl font-semibold tabular-nums">{summary.usage.websites}<span className="text-base font-normal text-muted-foreground"> of {websiteLimit === null ? "Unlimited" : typeof websiteLimit === "number" ? websiteLimit : "Not configured"}</span></p></div>
+      {summary.usage.perWebsite.length === 0 ? <p className="mt-3 rounded-lg border border-dashed border-border p-3 text-sm text-muted-foreground">No owned websites yet.</p> : <><div className="mt-2"><DetailsToggle controlsId={usageDetailsId} expanded={usageExpanded} onClick={() => setUsageExpanded((value) => !value)} /></div><div className="mt-2 max-h-80 space-y-3 overflow-y-auto pr-1" hidden={!usageExpanded} id={usageDetailsId}><h3 className="text-sm font-semibold">Content by website</h3>{summary.usage.perWebsite.map((site) => <article className="rounded-xl border border-border p-3" key={site.websiteId}><h4 className="break-all text-sm font-semibold">/site/{site.slug}</h4><dl className="mt-2 grid grid-cols-2 gap-2">{([ ["Menu items", site.menuItems, "menu_item_limit"], ["Menu categories", site.menuCategories, "menu_category_limit"], ["Gallery images", site.galleryImages, "gallery_image_limit"] ] as const).map(([label, used, key]) => { const limit = summary.entitlements.features.find((feature) => feature.key === key)?.value; return <div className="rounded-lg bg-muted/70 p-2" key={key}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 text-sm font-medium">{used} / {limit === null ? "Unlimited" : typeof limit === "number" ? limit : "Not configured"}</dd></div>; })}<div className="rounded-lg bg-muted/70 p-2"><dt className="text-xs text-muted-foreground">Team members</dt><dd className="mt-1 text-sm font-medium">{site.teamMembers.used} / {site.teamMembers.limit === null ? "Unlimited" : site.teamMembers.limit}</dd><dd className="mt-1 text-xs text-muted-foreground">{site.teamMembers.members} active / {site.teamMembers.pendingInvitations} invited</dd></div></dl></article>)}</div></>}
+    </CustomerPortalCard>
+  </section>;
+}
+
+export function CustomerSubscriptionLoadState({ loading, error, onRetry }: { loading: boolean; error?: string; onRetry(): void }) {
+  return loading
+    ? <CustomerPortalState className="min-h-40" kind="loading" title="Loading Plans & Billing">Loading your current plan, available options and payment information…</CustomerPortalState>
+    : <CustomerPortalState kind="error" title="Plan information is unavailable" actions={<CustomerPortalButton onClick={onRetry} type="button" variant="outline">Try again</CustomerPortalButton>}>{error || "Your plan information could not be loaded."}</CustomerPortalState>;
+}
+
+export function CustomerSubscriptionPage() {
+  const portal = useCustomerPortal();
+  const [summary, setSummary] = useState<CustomerSubscriptionSummary>();
+  const [plans, setPlans] = useState<PublicPlanInformation>();
+  const [requests, setRequests] = useState<PlanChangeRequest[]>([]);
+  const [payments, setPayments] = useState<PaymentRequest[]>([]);
+  const [paymentMethods, setPaymentMethods] = useState<Awaited<ReturnType<typeof fetchCustomerPaymentMethods>>["accounts"]>([]);
+  const [paymentPrices, setPaymentPrices] = useState<Awaited<ReturnType<typeof fetchCustomerPaymentPrices>>["prices"]>([]);
+  const [paymentHistoryAvailable, setPaymentHistoryAvailable] = useState(true);
+  const [subscriptionHistory, setSubscriptionHistory] = useState<SubscriptionHistoryEvent[]>([]);
+  const [subscriptionHistoryLoading, setSubscriptionHistoryLoading] = useState(true);
+  const [subscriptionHistoryError, setSubscriptionHistoryError] = useState("");
+  const [subscriptionHistoryHasNext, setSubscriptionHistoryHasNext] = useState(false);
+  const [subscriptionHistoryOffset, setSubscriptionHistoryOffset] = useState(0);
+  const [paymentOptionsAvailable, setPaymentOptionsAvailable] = useState(true);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState("");
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [period, setPeriod] = useState<BillingPeriodSelection>("monthly");
+  const [selectedDowngradePlanKey, setSelectedDowngradePlanKey] = useState<"free" | "basic">();
+  const [confirmingDowngrade, setConfirmingDowngrade] = useState(false);
+  const [confirmingDowngradeCancellation, setConfirmingDowngradeCancellation] = useState(false);
+  const [selectedRenewalPeriod, setSelectedRenewalPeriod] = useState<RenewalBillingPeriod>();
+  const [confirmingBillingPeriodChange, setConfirmingBillingPeriodChange] = useState(false);
+  const lifecycleActionLock = useRef(false);
+
+  const loadSubscriptionHistory = useCallback(async (offset = 0, append = false) => {
+    setSubscriptionHistoryLoading(true);
+    setSubscriptionHistoryError("");
+    try {
+      const page = await fetchCustomerSubscriptionHistory({ limit: 25, offset });
+      setSubscriptionHistory((current) => append ? [...current, ...page.events] : page.events);
+      setSubscriptionHistoryHasNext(page.hasNext);
+      setSubscriptionHistoryOffset(page.offset + page.events.length);
+    } catch (cause) {
+      setSubscriptionHistoryError(safePlanOperationError(cause, "Subscription history is temporarily unavailable. Try again later."));
+    } finally {
+      setSubscriptionHistoryLoading(false);
+    }
+  }, []);
+
+  const load = useCallback(async () => {
+    setLoading(true); setError("");
+    try {
+      const [subscription, publicPlans, planRequests] = await Promise.all([fetchCustomerSubscription(), fetchPublicPlanInformation(), fetchCustomerPlanRequests()]);
+      setSummary(subscription); setPlans(publicPlans); setRequests(planRequests.requests);
+      void loadSubscriptionHistory(0, false);
+      const [historyResult, methodsResult, pricesResult] = await Promise.allSettled([fetchCustomerPayments(), fetchCustomerPaymentMethods(), fetchCustomerPaymentPrices()]);
+      setPaymentHistoryAvailable(historyResult.status === "fulfilled"); if (historyResult.status === "fulfilled") setPayments(historyResult.value.requests);
+      setPaymentOptionsAvailable(methodsResult.status === "fulfilled" && pricesResult.status === "fulfilled"); if (methodsResult.status === "fulfilled") setPaymentMethods(methodsResult.value.accounts); if (pricesResult.status === "fulfilled") setPaymentPrices(pricesResult.value.prices);
+    } catch (cause) { setError(safePlanOperationError(cause, "Plan information is temporarily unavailable. Your current plan is unchanged. Try again later.")); }
+    finally { setLoading(false); }
+  }, [loadSubscriptionHistory]);
+
+  useEffect(() => { void load(); }, [load, portal.dashboard?.customer.subscriptionState]);
+  const activeRequest = useMemo(() => requests.some((request) => request.status === "awaiting_payment"), [requests]);
+  const awaitingPaymentRequests = useMemo(() => requests.filter((request) => request.status === "awaiting_payment"), [requests]);
+
+  const activateTestPlan = async () => {
+    if (busy || summary.testPlanGrant) return;
+    setBusy("test-plan"); setError(""); setMessage("");
+    try {
+      const activated = await activateCustomerTestPlan();
+      setMessage(`Test Plan activated at ${new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"medium"}).format(new Date(activated.grantedAt))}. Your ten-minute access period has started.`);
+      await load();
+    } catch (cause) {
+      setError(safePlanOperationError(cause,"Test Plan could not be activated. Your current subscription and access were not changed."));
+    } finally { setBusy(""); }
+  };
+
+  const changePlan = async (key: PlanKey, requestType: "plan_change" | "renewal" = "plan_change") => {
+    if (activeRequest || busy) return;
+    setBusy(key); setError(""); setMessage("");
+    try {
+      await requestCustomerPlanChange(key, undefined, requestType);
+      setMessage(requestType === "renewal" ? `Your ${planNames[key]} renewal request was sent for administrator review. Your current access remains unchanged until payment is verified.` : `Your request for ${planNames[key]} was sent. Your plan and access change only after payment is verified and the request is approved.`);
+      await load();
+    } catch (cause) { setError(safePlanOperationError(cause, "We couldn't submit your plan-change request right now. Your current plan is unchanged. Refresh your request history before trying again.")); }
+    finally { setBusy(""); }
+  };
+
+  const cancelRequest = async (id: string) => {
+    if (busy) return;
+    setBusy(id); setError(""); setMessage("");
+    try { await cancelCustomerPlanRequest(id); setMessage("Your pending plan-change request was cancelled."); await load(); }
+    catch (cause) { setError(safePlanOperationError(cause, "We couldn't update your plan-change request right now. Your current plan is unchanged. Refresh your request history before trying again.")); }
+    finally { setBusy(""); }
+  };
+
+  const runReactivateAction = async () => {
+    if (busy || lifecycleActionLock.current) return;
+    if (!canReactivateSubscription(summary!)) return;
+    await runSingleFlightAction(lifecycleActionLock, async () => {
+      setBusy("subscription-lifecycle"); setError(""); setMessage("");
+      try {
+        await runSubscriptionLifecycleAction("reactivate", {
+          reactivate: reactivateCustomerSubscription,
+          refresh: load,
+        });
+        setMessage("Cancellation was cleared. Your current period, billing preference, and any scheduled downgrade remain unchanged.");
+      } catch (cause) {
+        setError(safePlanOperationError(cause, "We couldn't reactivate renewal. Your subscription is unchanged; refresh the page and try again if reactivation is still available."));
+      } finally { setBusy(""); }
+    });
+  };
+
+  const runDowngradeAction = async (action: "schedule" | "cancel") => {
+    if (busy || lifecycleActionLock.current) return;
+    const choices = eligibleDowngradePlanKeys(plans!, summary!.currentPlan.planKey);
+    if (action === "schedule" ? !selectedDowngradePlanKey || !canScheduleDowngrade(summary!, choices) || !choices.includes(selectedDowngradePlanKey) : !canCancelScheduledDowngrade(summary!)) return;
+    const targetPlanKey = selectedDowngradePlanKey;
+    await runSingleFlightAction(lifecycleActionLock, async () => {
+      setBusy("subscription-lifecycle"); setError(""); setMessage("");
+      try {
+        await runScheduledDowngradeAction(action, {
+          schedule: scheduleCustomerDowngrade,
+          cancel: cancelCustomerScheduledDowngrade,
+          refresh: load,
+        }, targetPlanKey);
+        setConfirmingDowngrade(false); setConfirmingDowngradeCancellation(false); setSelectedDowngradePlanKey(undefined);
+        setMessage(action === "schedule"
+          ? `A downgrade to ${planNames[targetPlanKey!]} is scheduled for the end of your current period. Your current plan and expiry remain unchanged until then.`
+          : "The scheduled downgrade was cancelled. Any separately scheduled subscription cancellation remains unchanged.");
+      } catch (cause) {
+        setError(safePlanOperationError(cause, action === "schedule"
+          ? "We couldn't schedule this downgrade. Your current subscription is unchanged; refresh the plan options and try again if it is still available."
+          : "We couldn't cancel this scheduled downgrade. Your subscription controls are unchanged; refresh and try again if cancellation is still available."));
+      } finally { setBusy(""); }
+    });
+  };
+
+  const runBillingPeriodAction = async () => {
+    if (busy || lifecycleActionLock.current || !selectedRenewalPeriod || !summary || !plans) return;
+    const available = availableRenewalBillingPeriods(summary, plans);
+    if (!available.includes(selectedRenewalPeriod) || selectedRenewalPeriod === selectedRenewalBillingPeriod(summary)) return;
+    await runSingleFlightAction(lifecycleActionLock, async () => {
+      setBusy("billing-period"); setError(""); setMessage("");
+      try {
+        await runRenewalBillingPeriodAction(selectedRenewalPeriod, selectedRenewalBillingPeriod(summary), {
+          update: updateCustomerRenewalBillingPeriod,
+          refresh: load,
+        });
+        setConfirmingBillingPeriodChange(false); setSelectedRenewalPeriod(undefined);
+        setMessage(`Your ${selectedRenewalPeriod} billing preference is now set for the next renewal. Your current expiry, plan benefits, cancellation, and scheduled downgrade were not changed.`);
+      } catch (cause) {
+        setError(safePlanOperationError(cause, "We couldn't update your next-renewal billing preference. Your current subscription and scheduled changes are unchanged; refresh and try again if the option is still available."));
+      } finally { setBusy(""); }
+    });
+  };
+
+  const recoverRejectedPayment = async (payment: PaymentRequest, request: PlanChangeRequest) => {
+    if (activeRequest || busy || payment.status !== "rejected" || request.status !== "rejected") return;
+    setBusy(payment.id); setError(""); setMessage("");
+    try {
+      await requestCustomerPlanChange(request.requestedPlanKey, undefined, request.requestType);
+      setMessage("A new request is ready for payment. Review the current price and promotion, then submit corrected payment information. The rejected attempt remains unchanged in your history.");
+      await load();
+    } catch (cause) {
+      setError(safePlanOperationError(cause, "We couldn't start a new payment request. Your plan or current pricing may have changed; review the available plans and request again. The rejected payment remains unchanged."));
+    } finally { setBusy(""); }
+  };
+
+  if (loading && !summary) return <CustomerSubscriptionLoadState loading onRetry={() => void load()} />;
+  if (!summary || !plans) return <CustomerSubscriptionLoadState error={error} loading={false} onRetry={() => void load()} />;
+  const activeTrialPlanName = summary.trial.planKey ? planNames[summary.trial.planKey] : "account";
+  const trialExpiryLabel = summary.trial.expiresAt ? dateLabel(summary.trial.expiresAt) : undefined;
+  const effectiveAccessPlanName = planNames[summary.entitlements.planKey];
+
+  return <div className="space-y-8">
+    <CustomerPortalPageHeader eyebrow="Workspace" title="Plans & Billing" description="Review your account-wide subscription, compare plans and follow payment requests." actions={<Link className="inline-flex min-h-10 items-center gap-2 whitespace-nowrap rounded-lg border border-border bg-card px-4 text-sm font-semibold text-foreground hover:bg-muted" to="/customer/dashboard"><ArrowLeft aria-hidden="true" size={15}/>Overview</Link>} />
+    {error && <CustomerPortalState kind="error" title="Some billing information needs attention">{error}</CustomerPortalState>}
+    {message && <p className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-950 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-100" role="status">{message}</p>}
+
+    <section aria-labelledby="choose-plan-heading" className="space-y-4">
+      <div><h2 className="text-xl font-semibold" id="choose-plan-heading">Choose your plan</h2><p className="mt-1 text-sm text-muted-foreground">Compare configured prices, billing periods, features, and usage limits. Your checkout price and saved payment quote are confirmed separately.</p></div>
+      <CustomerPortalCard aria-label="Free one-time Test Plan">
+        <div className="flex flex-wrap items-center justify-between gap-4"><div><h3 className="font-semibold">Test Plan · Free · 10 minutes</h3><p className="mt-1 max-w-3xl text-sm leading-6 text-muted-foreground">Try the platform with Business Plus features and website limits. Activation starts immediately, requires no payment or approval, and can only be used once per customer account.</p></div>
+          {summary.testPlanGrant ? <CustomerPortalStatusBadge tone="neutral">Already used</CustomerPortalStatusBadge> : <CustomerPortalButton disabled={Boolean(busy) || activeRequest || summary.subscription?.status === "active" || summary.subscription?.status === "grace" || summary.trial.state === "active"} onClick={() => void activateTestPlan()} type="button">{busy === "test-plan" ? "Activating…" : "Activate Test Plan"}</CustomerPortalButton>}
+        </div>
+        {summary.testPlanGrant && <div className="mt-3"><p className="mb-2 text-sm text-muted-foreground">This account’s one-time access has already been used.</p><TestPlanStatus startedAt={summary.testPlanGrant.grantedAt} expiresAt={summary.testPlanGrant.expiresAt}/></div>}
+        {!summary.testPlanGrant && (summary.subscription?.status === "active" || summary.subscription?.status === "grace") && <p className="mt-3 text-sm text-amber-800">Test Plan is unavailable while your subscription is active. Your current plan and access will remain unchanged.</p>}
+        {!summary.testPlanGrant && summary.trial.state === "active" && <p className="mt-3 text-sm text-muted-foreground">Test Plan is unavailable while your administrator-granted {summary.trial.durationDays ? `${summary.trial.durationDays}-day ` : ""}{activeTrialPlanName} trial is active{trialExpiryLabel ? ` through ${trialExpiryLabel}` : ""}. The trial currently provides {effectiveAccessPlanName} access.</p>}
+        {!summary.testPlanGrant && activeRequest && <p className="mt-3 text-sm text-muted-foreground">Complete or cancel your outstanding payment request before activating Test Plan.</p>}
+      </CustomerPortalCard>
+      {!(summary.currentPlan.planKey === "test_plan" && summary.subscription?.status === "active") && <PlanComparison information={plans} currentPlanKey={summary.currentPlan.planKey} currentEntitlements={summary.entitlements} period={period} onPeriodChange={setPeriod} activeRequest={activeRequest} busy={Boolean(busy)} onChangePlan={(key, requestType) => void changePlan(key, requestType)} />}
+    </section>
+
+    <section aria-labelledby="payment-section-heading" className="space-y-4">
+      <div><h2 className="text-xl font-semibold" id="payment-section-heading">Payment</h2><p className="mt-1 text-sm text-muted-foreground">Follow the configured payment instructions, submit your receipt, and track administrator review.</p></div>
+      <CustomerPortalCard aria-labelledby="payment-process-heading">
+        <h3 className="text-base font-semibold" id="payment-process-heading">How payment and activation work</h3><p className="mt-1 text-sm text-muted-foreground">Renewal and plan payments are submitted manually and reviewed by an administrator.</p>
+        <ol className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">{[["1. Request", "Choose a plan or request a renewal."], ["2. Pay", "Follow the configured payment instructions."], ["3. Submit", "Enter the transaction reference and upload the receipt."], ["4. Review", "An administrator verifies the submitted payment."], ["5. Update", "Subscription changes follow approval; a receipt alone does not verify payment."]].map(([title, description]) => <li className="rounded-lg bg-muted/70 p-3 text-sm" key={title}><span className="font-semibold">{title}</span><span className="mt-1 block leading-5 text-secondary-foreground">{description}</span></li>)}</ol>
+      </CustomerPortalCard>
+      <PlanChangeRequestHistory busy={busy} onCancel={(id) => void cancelRequest(id)} requests={requests} />
+      {awaitingPaymentRequests.map((request) => <section aria-label={`Payment submission for ${planNames[request.requestedPlanKey]}`} className="space-y-3" key={request.id}>
+        {payments.filter((payment) => payment.planChangeRequestId === request.id && payment.status === "pending").map((payment) => <CustomerPaymentConfirmation key={payment.id} payment={payment} requestType={request.requestType} subscription={summary.subscription} />)}
+        {!paymentHistoryAvailable && !payments.some((payment) => payment.planChangeRequestId === request.id && payment.status === "pending") && <CustomerPortalState kind="empty" title="Payment submission temporarily unavailable">Payment history could not be loaded, so we cannot confirm whether a payment is already pending. Refresh before submitting.</CustomerPortalState>}
+        {paymentHistoryAvailable && !payments.some((payment) => payment.planChangeRequestId === request.id && payment.status === "pending") && !paymentOptionsAvailable && <CustomerPortalState kind="empty" title="Payment options are unavailable">Your request is still awaiting payment. Try refreshing in a moment.</CustomerPortalState>}
+        {paymentHistoryAvailable && paymentOptionsAvailable && !payments.some((payment) => payment.planChangeRequestId === request.id && payment.status === "pending") && <CustomerPaymentSubmission methods={paymentMethods} onSubmitted={async (payment) => { setMessage("Payment submitted for verification. Your plan has not changed yet."); setPayments((current) => [payment, ...current.filter((item) => item.id !== payment.id)]); await load(); }} prices={paymentPrices} preferredBillingPeriod={period === "yearly" ? "annual" : "monthly"} request={request} subscription={summary.subscription} />}
+      </section>)}
+    </section>
+
+    <section aria-labelledby="subscription-history-section-heading" className="space-y-4">
+      <div><h2 className="text-xl font-semibold" id="subscription-history-section-heading">Subscription &amp; payment history</h2><p className="mt-1 text-sm text-muted-foreground">Review your account subscription, scheduled changes, and recorded activity.</p></div>
+      <CustomerSubscriptionOverview summary={summary} controls={{
+      information: plans,
+      busy: Boolean(busy),
+      confirmingDowngrade,
+      confirmingDowngradeCancellation,
+      confirmingBillingPeriodChange,
+      selectedDowngradePlanKey,
+      selectedRenewalPeriod,
+      onChooseRenewalPeriod: (period) => {
+        const available = availableRenewalBillingPeriods(summary, plans);
+        if (!busy && available.includes(period) && period !== selectedRenewalBillingPeriod(summary)) {
+          setSelectedRenewalPeriod(period); setConfirmingBillingPeriodChange(true); setError(""); setMessage("");
+        }
+      },
+      onConfirmRenewalPeriod: () => void runBillingPeriodAction(),
+      onDismissRenewalPeriod: () => { if (!busy) { setConfirmingBillingPeriodChange(false); setSelectedRenewalPeriod(undefined); } },
+      onReactivate: () => void runReactivateAction(),
+      onChooseDowngrade: (planKey) => { if (!busy && canScheduleDowngrade(summary, eligibleDowngradePlanKeys(plans, summary.currentPlan.planKey))) { setSelectedDowngradePlanKey(planKey); setConfirmingDowngrade(true); } },
+      onConfirmDowngrade: () => void runDowngradeAction("schedule"),
+      onDismissDowngrade: () => { if (!busy) { setConfirmingDowngrade(false); setSelectedDowngradePlanKey(undefined); } },
+      onBeginDowngradeCancellation: () => { if (!busy && canCancelScheduledDowngrade(summary)) setConfirmingDowngradeCancellation(true); },
+      onConfirmDowngradeCancellation: () => void runDowngradeAction("cancel"),
+      onDismissDowngradeCancellation: () => { if (!busy) setConfirmingDowngradeCancellation(false); },
+      }} />
+      {!paymentHistoryAvailable ? <CustomerPortalCard aria-label="Payment history unavailable"><h3 className="text-lg font-semibold">Payment requests</h3><p className="mt-2 text-sm text-muted-foreground" role="status">Payment history is temporarily unavailable. Your plan and request data are still shown above.</p><CustomerPortalButton className="mt-3" onClick={() => void load()} type="button" variant="outline">Refresh payment history</CustomerPortalButton></CustomerPortalCard> : <PaymentHistory activeRequest={activeRequest} onRecover={(request) => { const payment = payments.find((item) => item.planChangeRequestId === request.id && item.status === "rejected"); if (payment) void recoverRejectedPayment(payment, request); }} payments={payments} recoveringId={busy} requests={requests} subscription={summary.subscription} />}
+      <CustomerSubscriptionHistoryTimeline events={subscriptionHistory} loading={subscriptionHistoryLoading} error={subscriptionHistoryError} hasNext={subscriptionHistoryHasNext} onLoadMore={() => void loadSubscriptionHistory(subscriptionHistoryOffset, true)} onRetry={() => void loadSubscriptionHistory(subscriptionHistory.length ? subscriptionHistoryOffset : 0, subscriptionHistory.length > 0)} />
+    </section>
+  </div>;
+}

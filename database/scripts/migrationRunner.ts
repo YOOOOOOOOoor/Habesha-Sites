@@ -1,7 +1,16 @@
 import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { parseIntoClientConfig } from "pg-connection-string";
+import {
+  assertDatabaseTargetClass,
+  assertConfirmedDatabaseTarget,
+  createPoolAfterTargetValidation,
+  databaseTargetIdentifier,
+  type DatabaseTargetClass,
+} from "../../apps/api/src/database/targetAuthorization.js";
+
+export { assertDatabaseTargetClass, assertConfirmedDatabaseTarget, createPoolAfterTargetValidation, databaseTargetIdentifier };
+export type { DatabaseTargetClass };
 
 export interface MigrationFile {
   version: string;
@@ -17,6 +26,7 @@ export interface MigrationQueryResult {
 
 export interface MigrationClient {
   query(sql: string, values?: unknown[]): Promise<MigrationQueryResult>;
+  /** Passing an error discards the client instead of returning it to the pool. */
   release(error?: Error): void;
 }
 
@@ -35,9 +45,8 @@ export interface MigrationCommandOptions {
   command: "up" | "status";
   confirmTarget?: string;
   allowProduction: boolean;
+  throughVersion?: string;
 }
-
-export type DatabaseTargetClass = "development" | "test" | "production";
 
 interface AppliedMigration {
   version: string;
@@ -57,6 +66,7 @@ export function parseMigrationCommand(args: string[]): MigrationCommandOptions {
   }
 
   let confirmTarget: string | undefined;
+  let throughVersion: string | undefined;
   let allowProduction = false;
   for (let index = 1; index < args.length; index += 1) {
     if (args[index] === "--confirm-target") {
@@ -65,6 +75,15 @@ export function parseMigrationCommand(args: string[]): MigrationCommandOptions {
       }
       confirmTarget = args[index + 1];
       index += 1;
+    } else if (args[index] === "--through") {
+      if (throughVersion !== undefined || !args[index + 1] || args[index + 1].startsWith("--")) {
+        throw new Error("--through must be provided exactly once with a four-digit migration version.");
+      }
+      throughVersion = args[index + 1];
+      if (!/^\d{4}$/u.test(throughVersion)) {
+        throw new Error("--through must be a four-digit migration version.");
+      }
+      index += 1;
     } else if (args[index] === "--allow-production") {
       if (allowProduction) throw new Error("--allow-production may only be provided once.");
       allowProduction = true;
@@ -72,88 +91,71 @@ export function parseMigrationCommand(args: string[]): MigrationCommandOptions {
       throw new Error(`Unknown migration option: ${args[index]}`);
     }
   }
-  return { command, confirmTarget, allowProduction };
+  if (throughVersion !== undefined && command !== "up") {
+    throw new Error("--through may only be used with the up command.");
+  }
+  return {
+    command,
+    confirmTarget,
+    allowProduction,
+    ...(throughVersion === undefined ? {} : { throughVersion }),
+  };
 }
 
-export function databaseTargetIdentifier(connectionString: string): string {
-  let url: URL;
-  let config: ReturnType<typeof parseIntoClientConfig>;
-  try {
-    url = new URL(connectionString);
-    config = parseIntoClientConfig(connectionString);
-  } catch {
-    throw new Error("DATABASE_URL must be a valid PostgreSQL URL with an unambiguous target.");
+/** Validate a requested target and return only migrations through it, inclusive. */
+export function selectMigrationsThrough(
+  migrations: MigrationFile[],
+  version: string | undefined,
+): MigrationFile[] {
+  if (version === undefined) return migrations;
+  if (!/^\d{4}$/u.test(version)) {
+    throw new Error("--through must be a four-digit migration version.");
   }
-
-  if (url.protocol !== "postgres:" && url.protocol !== "postgresql:") {
-    throw new Error("DATABASE_URL must use the postgres or postgresql protocol.");
+  if (!migrations.some((migration) => migration.version === version)) {
+    throw new Error(`Unknown migration version for --through: ${version}.`);
   }
-
-  for (const key of ["host", "port", "db", "database", "hostaddr"]) {
-    if (url.searchParams.getAll(key).length > 1) {
-      throw new Error(`DATABASE_URL contains repeated ${key} target options.`);
-    }
-  }
-  if (url.searchParams.has("db") || url.searchParams.has("database") || url.searchParams.has("hostaddr")) {
-    throw new Error("DATABASE_URL must identify its database in the path and must not use hostaddr/db overrides.");
-  }
-
-  const authorityHost = normalizeTargetHost(url.hostname);
-  const configuredHost = normalizeTargetHost(String(config.host ?? ""));
-  const queryHost = normalizeTargetHost(url.searchParams.get("host") ?? "");
-  if (!authorityHost || !configuredHost || !url.pathname || url.pathname === "/") {
-    throw new Error("DATABASE_URL must identify a host and database.");
-  }
-  if (queryHost && queryHost !== authorityHost) {
-    throw new Error("DATABASE_URL host query option conflicts with its URL host; use one host only.");
-  }
-  if (configuredHost !== authorityHost) {
-    throw new Error("DATABASE_URL effective host does not match its URL host.");
-  }
-  if (configuredHost.includes(",") || configuredHost.startsWith("/")) {
-    throw new Error("DATABASE_URL must identify one TCP host; host lists and socket paths are not supported.");
-  }
-
-  const queryPorts = url.searchParams.getAll("port");
-  if (queryPorts.length > 1) throw new Error("DATABASE_URL contains repeated port target options.");
-  const urlPort = url.port ? Number(url.port) : undefined;
-  const queryPort = queryPorts[0] ? Number(queryPorts[0]) : undefined;
-  if (urlPort && queryPort && urlPort !== queryPort) {
-    throw new Error("DATABASE_URL port query option conflicts with its URL port; use one port only.");
-  }
-  const effectivePort = Number(config.port);
-  if (!Number.isInteger(effectivePort) || effectivePort < 1 || effectivePort > 65535) {
-    throw new Error("DATABASE_URL must specify an explicit valid port to confirm its target safely.");
-  }
-
-  const database = String(config.database ?? "");
-  if (!database || /[\u0000-\u001f\u007f]/.test(database)) {
-    throw new Error("DATABASE_URL must identify a valid database name.");
-  }
-  const displayHost = configuredHost.includes(":") ? `[${configuredHost}]` : configuredHost;
-  return `${displayHost}:${effectivePort}/${encodeURIComponent(database)}`;
-}
-
-function normalizeTargetHost(host: string): string {
-  return host.trim().replace(/^\[(.*)\]$/, "$1").toLowerCase();
+  return migrations.filter((migration) => migration.version <= version);
 }
 
 export function assertMigrationTargetClass(
   targetClass: string | undefined,
   allowProduction: boolean,
 ): asserts targetClass is DatabaseTargetClass {
-  if (targetClass !== "development" && targetClass !== "test" && targetClass !== "production") {
-    throw new Error("Set DATABASE_TARGET_CLASS explicitly to development, test, or production before migration writes.");
-  }
-  if (targetClass === "production" && !allowProduction) {
-    throw new Error("Production migrations require the additional --allow-production flag.");
-  }
+  assertDatabaseTargetClass(targetClass, allowProduction);
 }
 
 export class MigrationExecutionError extends Error {
-  constructor(migrationName: string) {
-    super(`Migration ${migrationName} failed; its transaction was rolled back.`);
+  readonly rollbackFailed: boolean;
+  readonly rollbackError?: unknown;
+
+  constructor(
+    migrationName: string,
+    migrationError: unknown,
+    rollbackFailed = false,
+    rollbackError?: unknown,
+  ) {
+    super(
+      rollbackFailed
+        ? `Migration ${migrationName} failed and rollback also failed; the database connection was discarded.`
+        : `Migration ${migrationName} failed; its transaction was rolled back.`,
+      { cause: migrationError },
+    );
     this.name = "MigrationExecutionError";
+    this.rollbackFailed = rollbackFailed;
+    this.rollbackError = rollbackError;
+  }
+}
+
+export class HistoryTableInitializationError extends Error {
+  readonly rollbackFailed = true;
+  readonly rollbackError: unknown;
+
+  constructor(initializationError: unknown, rollbackError: unknown) {
+    super("Migration history-table initialization and rollback both failed; the database connection was discarded.", {
+      cause: initializationError,
+    });
+    this.name = "HistoryTableInitializationError";
+    this.rollbackError = rollbackError;
   }
 }
 
@@ -267,22 +269,44 @@ export async function runMigrations(
   pool: MigrationPool,
   migrations: MigrationFile[],
   onApplying: (migration: MigrationFile) => void = () => undefined,
+  beforeApply?: (pending: readonly MigrationFile[]) => Promise<void>,
 ): Promise<number> {
   const client = await pool.connect();
   let lockAcquired = false;
   let migrationError: unknown;
   let hasMigrationError = false;
+  let discardConnectionError: Error | undefined;
   let appliedCount = 0;
   try {
     await client.query("SELECT pg_advisory_lock($1, $2)", [...MIGRATION_LOCK_KEYS]);
     lockAcquired = true;
+
+    let initialPending: MigrationFile[] | undefined;
+    if (beforeApply) {
+      // Read the complete pending set while holding the advisory lock before
+      // QA asks for approval. This avoids initializing migration history until
+      // the operator has seen and confirmed the exact pending set.
+      const initialStatuses = await getMigrationStatuses(client, migrations);
+      assertHistoryIsConsistent(initialStatuses);
+      initialPending = migrations.filter((migration) =>
+        initialStatuses.some((status) => status.version === migration.version && status.status === "pending"),
+      );
+      await beforeApply(initialPending);
+    }
 
     await client.query("BEGIN");
     try {
       await ensureHistoryTable(client);
       await client.query("COMMIT");
     } catch (error) {
-      await client.query("ROLLBACK").catch(() => undefined);
+      try {
+        await client.query("ROLLBACK");
+      } catch (rollbackError) {
+        discardConnectionError = rollbackError instanceof Error
+          ? rollbackError
+          : new Error("History-table initialization rollback failed.", { cause: rollbackError });
+        throw new HistoryTableInitializationError(error, rollbackError);
+      }
       throw error;
     }
 
@@ -291,8 +315,11 @@ export async function runMigrations(
     const pendingVersions = new Set(
       statuses.filter((status) => status.status === "pending").map((status) => status.version),
     );
-    for (const migration of migrations) {
-      if (!pendingVersions.has(migration.version)) continue;
+    const pendingMigrations = migrations.filter((migration) => pendingVersions.has(migration.version));
+    if (beforeApply && pendingMigrations.map((entry) => entry.version).join(",") !== initialPending?.map((entry) => entry.version).join(",")) {
+      throw new Error("Migration history changed after QA confirmation; re-check status before applying any migrations.");
+    }
+    for (const migration of pendingMigrations) {
       onApplying(migration);
       await client.query("BEGIN");
       try {
@@ -304,9 +331,19 @@ export async function runMigrations(
         );
         await client.query("COMMIT");
         appliedCount += 1;
-      } catch {
-        await client.query("ROLLBACK").catch(() => undefined);
-        throw new MigrationExecutionError(migration.name);
+      } catch (error) {
+        let rollbackFailed = false;
+        let rollbackError: unknown;
+        try {
+          await client.query("ROLLBACK");
+        } catch (failure) {
+          rollbackFailed = true;
+          rollbackError = failure;
+          discardConnectionError = failure instanceof Error
+            ? failure
+            : new Error("Migration rollback failed.", { cause: failure });
+        }
+        throw new MigrationExecutionError(migration.name, error, rollbackFailed, rollbackError);
       }
     }
 
@@ -326,7 +363,10 @@ export async function runMigrations(
       }
     }
     try {
-      client.release(cleanupError);
+      const releaseError = discardConnectionError && cleanupError
+        ? new AggregateError([discardConnectionError, cleanupError], "Database client cleanup failed.")
+        : discardConnectionError ?? cleanupError;
+      client.release(releaseError);
     } catch (error) {
       cleanupError ??= error instanceof Error ? error : new Error("Database client release failed.");
     }

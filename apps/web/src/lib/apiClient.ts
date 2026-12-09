@@ -28,8 +28,18 @@ export class ApiError extends Error {
   }
 }
 
+const csrfTokens: { admin?: string; customer?: string } = {};
+let activeCsrfPrincipal: "admin" | "customer" = "admin";
+
+/** Kept only in this module's memory; never persisted to browser storage. */
+export function setApiCsrfToken(token: string | undefined, principal: "admin" | "customer" = "admin"): void {
+  csrfTokens[principal] = token;
+  if (token) activeCsrfPrincipal = principal;
+  else if (activeCsrfPrincipal === principal) activeCsrfPrincipal = "admin";
+}
+
 export const apiClient = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || "/api/v1",
+  baseURL: import.meta.env?.VITE_API_BASE_URL || "/api/v1",
   withCredentials: true,
   headers: {
     Accept: "application/json",
@@ -61,3 +71,13 @@ apiClient.interceptors.response.use(
     return Promise.reject(apiError);
   },
 );
+
+apiClient.interceptors.request.use((config) => {
+  const method = (config.method ?? "get").toUpperCase();
+  const principal = config.url?.replace(/^\//u, "").startsWith("customer/") ? "customer" : activeCsrfPrincipal;
+  const csrfToken = csrfTokens[principal];
+  if (csrfToken && !["GET", "HEAD", "OPTIONS"].includes(method)) {
+    config.headers.set("X-CSRF-Token", csrfToken);
+  }
+  return config;
+});

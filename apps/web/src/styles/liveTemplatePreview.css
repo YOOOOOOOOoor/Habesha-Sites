@@ -1,0 +1,19 @@
+.template-live-preview-frame {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #F1F1EF;
+  pointer-events: none;
+}
+
+.template-live-preview-stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1200px;
+  height: 1200px;
+  overflow: hidden;
+  transform-origin: top left;
+  pointer-events: none;
+}

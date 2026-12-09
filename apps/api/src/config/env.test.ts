@@ -5,6 +5,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { env, parseEnvironment, rootEnvPath } from "./env.js";
 
+
 function findRepositoryRoot(startDirectory: string): string {
   let directory = startDirectory;
   while (true) {
@@ -27,9 +28,100 @@ test("loads the root .env location from the API config directory", () => {
 
 test("uses documented development defaults and validates supplied values", () => {
   const config = parseEnvironment({ NODE_ENV: "development" });
+  assert.equal(config.HABESHA_RUNTIME_MODE, "standard");
   assert.equal(config.CORS_ORIGIN, "http://localhost:5173");
   assert.equal(config.PORT, 3001);
   assert.equal(config.SHUTDOWN_GRACE_PERIOD_MS, 10_000);
+  assert.equal(config.ENTITLEMENT_OVERRIDE_EXPIRY_INTERVAL_MS, 60_000);
+  assert.equal(config.ENTITLEMENT_OVERRIDE_EXPIRY_BATCH_SIZE, 100);
+  assert.equal(config.MEDIA_STORAGE_DIR, resolve(dirname(rootEnvPath), "var/media"));
+  assert.equal(config.GOOGLE_CLOUD_PROJECT_ID, undefined);
+  assert.equal(config.GOOGLE_CLOUD_PROJECT_NUMBER, undefined);
+  assert.equal(parseEnvironment({ NODE_ENV: "development", MEDIA_STORAGE_DIR: "private/media" }).MEDIA_STORAGE_DIR,
+    resolve(dirname(rootEnvPath), "private/media"));
+});
+
+test("Google Cloud quota identifiers are optional, validated, and configured as a pair", () => {
+  const configured = parseEnvironment({ NODE_ENV: "development", GOOGLE_CLOUD_PROJECT_ID: "unit-test-project", GOOGLE_CLOUD_PROJECT_NUMBER: "123456789012" });
+  assert.equal(configured.GOOGLE_CLOUD_PROJECT_ID, "unit-test-project");
+  assert.equal(configured.GOOGLE_CLOUD_PROJECT_NUMBER, "123456789012");
+  assert.throws(() => parseEnvironment({ NODE_ENV: "development", GOOGLE_CLOUD_PROJECT_ID: "unit-test-project" }), /must be configured together/u);
+  assert.throws(() => parseEnvironment({ NODE_ENV: "development", GOOGLE_CLOUD_PROJECT_NUMBER: "not-a-number" }), /numeric Google Cloud project number/u);
+});
+
+test("QA mode requires an explicitly process-supplied approved QA URL and uses it instead of DATABASE_URL", () => {
+  const qaUrl = "postgresql://habesha_migration_test@127.0.0.1:55432/habesha_sites_qa_20261127";
+  assert.throws(() => parseEnvironment({
+    NODE_ENV: "development",
+    HABESHA_RUNTIME_MODE: "qa",
+    QA_DATABASE_URL: qaUrl,
+  }, {}), /process-supplied runtime mode, QA database URL, and password/u);
+
+  const config = parseEnvironment({
+    NODE_ENV: "development",
+    HABESHA_RUNTIME_MODE: "qa",
+    QA_DATABASE_URL: qaUrl,
+    DATABASE_URL: "postgresql://dev-user@localhost:5432/habesha_sites_dev",
+  }, { HABESHA_RUNTIME_MODE: "qa", QA_DATABASE_URL: qaUrl, PGPASSWORD: "test-only-password" });
+  assert.equal(config.HABESHA_RUNTIME_MODE, "qa");
+  assert.equal(config.DATABASE_URL, qaUrl);
+});
+
+test("QA mode rejects missing, malformed, wrong-target, or credential-bearing QA URLs without echoing them", () => {
+  const qaUrl = "postgresql://habesha_migration_test@127.0.0.1:55432/habesha_sites_qa_20261127";
+  const explicitMode = { HABESHA_RUNTIME_MODE: "qa", PGPASSWORD: "test-only-password" };
+  assert.throws(() => parseEnvironment({ NODE_ENV: "development", HABESHA_RUNTIME_MODE: "qa" }, explicitMode), /process-supplied/u);
+  assert.throws(() => parseEnvironment({
+    NODE_ENV: "development",
+    HABESHA_RUNTIME_MODE: "qa",
+    QA_DATABASE_URL: qaUrl,
+  }, { HABESHA_RUNTIME_MODE: "qa", QA_DATABASE_URL: qaUrl }), /password configuration/u);
+  for (const badUrl of [
+    "not-a-url",
+    "postgresql://habesha_migration_test@localhost:55432/habesha_sites_qa_20261127",
+    "postgresql://habesha_migration_test@127.0.0.1:5432/habesha_sites_qa_20261127",
+    "postgresql://habesha_migration_test@127.0.0.1:55432/habesha_sites_dev",
+    "postgresql://private-user:private-password@127.0.0.1:55432/habesha_sites_qa_20261127",
+  ]) {
+    assert.throws(() => parseEnvironment({
+      NODE_ENV: "development",
+      HABESHA_RUNTIME_MODE: "qa",
+      QA_DATABASE_URL: badUrl,
+    }, { ...explicitMode, QA_DATABASE_URL: badUrl }), (error: unknown) => {
+      assert.ok(error instanceof Error);
+      assert.match(error.message, /QA database configuration is invalid/u);
+      assert.equal(error.message.includes("private-user"), false);
+      assert.equal(error.message.includes("private-password"), false);
+      return true;
+    });
+  }
+});
+
+test("DATABASE_TARGET_CLASS=test does not activate QA mode", () => {
+  const config = parseEnvironment({
+    NODE_ENV: "development",
+    DATABASE_TARGET_CLASS: "test",
+    DATABASE_URL: "postgresql://test-user@127.0.0.1:55432/some_test_database",
+  });
+  assert.equal(config.HABESHA_RUNTIME_MODE, "standard");
+  assert.equal(config.DATABASE_URL, "postgresql://test-user@127.0.0.1:55432/some_test_database");
+});
+
+test("QA ignores root SMTP and media overrides, selecting isolated QA media storage", () => {
+  const qaUrl = "postgresql://habesha_migration_test@127.0.0.1:55432/habesha_sites_qa_20261127";
+  const config = parseEnvironment({
+    NODE_ENV: "development",
+    HABESHA_RUNTIME_MODE: "qa",
+    QA_DATABASE_URL: qaUrl,
+    MAIL_HOST: "smtp.example.test",
+    MAIL_USER: "qa-mail-user",
+    MAIL_PASSWORD: "qa-mail-password",
+    MAIL_FROM: "qa@example.test",
+    MEDIA_STORAGE_DIR: "shared-media",
+  }, { HABESHA_RUNTIME_MODE: "qa", QA_DATABASE_URL: qaUrl, PGPASSWORD: "test-only-password" });
+  assert.equal(config.MAIL, undefined);
+  assert.equal(config.MEDIA_STORAGE_DIR, resolve(dirname(rootEnvPath), "var/qa-media"));
+  assert.equal(config.STANDARD_MEDIA_STORAGE_DIR, resolve(dirname(rootEnvPath), "shared-media"));
 });
 
 test("requires an explicit valid CORS origin in production", () => {
@@ -39,9 +131,37 @@ test("requires an explicit valid CORS origin in production", () => {
     /CORS_ORIGIN must be/,
   );
   assert.equal(
-    parseEnvironment({ NODE_ENV: "production", CORS_ORIGIN: "https://sites.example.com" }).CORS_ORIGIN,
+    parseEnvironment({
+      NODE_ENV: "production",
+      CORS_ORIGIN: "https://sites.example.com",
+      AUTH_COOKIE_SAME_SITE: "lax",
+      SESSION_SECRET: "production-session-secret-at-least-32-bytes-long",
+    }).CORS_ORIGIN,
     "https://sites.example.com",
   );
+});
+
+test("requires explicit production cookie policy and a strong session secret", () => {
+  assert.throws(() => parseEnvironment({
+    NODE_ENV: "production", CORS_ORIGIN: "https://sites.example.com",
+  }), /AUTH_COOKIE_SAME_SITE must be explicitly set/);
+  assert.throws(() => parseEnvironment({
+    NODE_ENV: "production",
+    CORS_ORIGIN: "https://sites.example.com",
+    AUTH_COOKIE_SAME_SITE: "lax",
+  }), /SESSION_SECRET is required/);
+  assert.throws(() => parseEnvironment({
+    NODE_ENV: "production",
+    CORS_ORIGIN: "https://sites.example.com",
+    AUTH_COOKIE_SAME_SITE: "lax",
+    SESSION_SECRET: "short",
+  }), /at least 32 UTF-8 bytes/);
+  assert.equal(parseEnvironment({
+    NODE_ENV: "production",
+    CORS_ORIGIN: "https://sites.example.com",
+    AUTH_COOKIE_SAME_SITE: "none",
+    SESSION_SECRET: "production-session-secret-at-least-32-bytes-long",
+  }).AUTH_COOKIE_SAME_SITE, "none");
 });
 
 test("requires tests to provide their explicit test origin", () => {
@@ -53,8 +173,42 @@ test("requires tests to provide their explicit test origin", () => {
 test("rejects invalid environment configuration", () => {
   assert.throws(() => parseEnvironment({ NODE_ENV: "staging" }), /NODE_ENV must be/);
   assert.throws(() => parseEnvironment({ NODE_ENV: "development", PORT: "0" }), /PORT must be/);
+  assert.throws(() => parseEnvironment({ NODE_ENV: "development", ENTITLEMENT_OVERRIDE_EXPIRY_INTERVAL_MS: "999" }), /ENTITLEMENT_OVERRIDE_EXPIRY_INTERVAL_MS/u);
+  assert.throws(() => parseEnvironment({ NODE_ENV: "development", ENTITLEMENT_OVERRIDE_EXPIRY_BATCH_SIZE: "1001" }), /ENTITLEMENT_OVERRIDE_EXPIRY_BATCH_SIZE/u);
   assert.throws(
     () => parseEnvironment({ NODE_ENV: "development", CORS_ORIGIN: "https://example.com/path" }),
     /CORS_ORIGIN must contain only one HTTP or HTTPS origin/,
   );
+  assert.throws(
+    () => parseEnvironment({ NODE_ENV: "development", TRUSTED_PROXY_CIDRS: "proxy.internal" }),
+    /valid IPv4 or IPv6/,
+  );
+  assert.throws(
+    () => parseEnvironment({ NODE_ENV: "development", AUTH_COOKIE_SAME_SITE: "none" }),
+    /supported only in production/,
+  );
+  assert.deepEqual(parseEnvironment({ NODE_ENV: "development", TRUSTED_PROXY_CIDRS: "127.0.0.1, 10.0.0.0/8" }).TRUSTED_PROXY_CIDRS,
+    ["127.0.0.1", "10.0.0.0/8"]);
+});
+
+test("validates optional SMTP configuration as a complete tuple", () => {
+  assert.equal(parseEnvironment({ NODE_ENV: "development" }).MAIL, undefined);
+  assert.throws(() => parseEnvironment({ NODE_ENV: "development", MAIL_HOST: "smtp.example.test" }), /must be configured together/u);
+  const config = parseEnvironment({ NODE_ENV: "development", MAIL_HOST: "smtp.example.test", MAIL_USER: "sender", MAIL_PASSWORD: "secret", MAIL_FROM: "Habesha <no-reply@example.test>" });
+  assert.equal(config.MAIL?.port, 587);
+  assert.equal(config.MAIL?.secure, false);
+  assert.throws(() => parseEnvironment({ NODE_ENV: "development", MAIL_HOST: "smtp.example.test", MAIL_USER: "sender", MAIL_PASSWORD: "secret", MAIL_FROM: "no-reply@example.test", MAIL_PORT: "70000" }), /MAIL_PORT/u);
+});
+
+test("Gemini configuration is optional at startup and has a validated model default", () => {
+  const config = parseEnvironment({ NODE_ENV: "development" });
+  assert.equal(config.GEMINI_API_KEY, undefined);
+  assert.equal(config.GEMINI_MODEL, "gemini-3.8-flash");
+  assert.equal(config.GEMINI_REQUEST_TIMEOUT_MS, 90_000);
+  const override = parseEnvironment({ NODE_ENV: "development", GEMINI_API_KEY: "  server-secret  ", GEMINI_MODEL: "gemini-custom-flash" });
+  assert.equal(override.GEMINI_API_KEY, "server-secret");
+  assert.equal(override.GEMINI_MODEL, "gemini-custom-flash");
+  assert.equal(parseEnvironment({ NODE_ENV: "development", GEMINI_REQUEST_TIMEOUT_MS: "60000" }).GEMINI_REQUEST_TIMEOUT_MS, 60_000);
+  assert.throws(() => parseEnvironment({ NODE_ENV: "development", GEMINI_REQUEST_TIMEOUT_MS: "999999" }), /GEMINI_REQUEST_TIMEOUT_MS/u);
+  assert.throws(() => parseEnvironment({ NODE_ENV: "development", GEMINI_MODEL: "invalid model;" }), /GEMINI_MODEL/u);
 });
