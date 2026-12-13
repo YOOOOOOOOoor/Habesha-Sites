@@ -9,7 +9,7 @@ function executor(options: { planKey?: string; values?: Partial<Record<PlanEntit
   const values = PLAN_ENTITLEMENT_FEATURES.map(({ key, valueType }) => ({ feature_key: key, value: options.values?.[key] ?? (valueType === "boolean" ? true : null) }));
   return {
     async query<Row extends Record<string, unknown> = Record<string, unknown>>(sql: string, params?: unknown[]) {
-      const rows = sql.includes("customer_subscriptions subscription") ? options.canonicalSnapshot ? [{benefit_snapshot:options.canonicalSnapshot,plan_display_name:"Purchase-time Essential"}] : []
+      const rows = sql.includes("customer_subscriptions subscription") ? options.canonicalSnapshot ? [{status:"active",plan_key:"free",period_ends_at:null,test_plan_expired:false,benefit_snapshot:options.canonicalSnapshot,plan_display_name:"Purchase-time Essential"}] : []
         : sql.includes("customer_plan_assignments") ? options.missingAssignment ? [] : [{ plan_key: options.planKey ?? "free", display_name: options.planKey ?? "Free" }]
         : sql.includes("customer_plan_entitlement_overrides") ? (options.overrides ?? []).filter((row) => row.customer_user_id === undefined || row.customer_user_id === null || row.customer_user_id === params?.[1]) : values;
       return { rows, rowCount: rows.length } as unknown as Awaited<ReturnType<DatabaseQueryExecutor["query"]>>;
@@ -320,7 +320,7 @@ test("the finalized three-plan matrix is published as configuration versions and
   const preserved = await resolveCustomerEntitlements("existing-customer", {
     async query<Row extends Record<string, unknown> = Record<string, unknown>>(sql: string, values?: unknown[]) {
       if (sql.includes("customer_plan_assignments")) return { rows: [{ plan_key: "free", display_name: "Essential" }], rowCount: 1 } as unknown as Awaited<ReturnType<DatabaseQueryExecutor["query"]>>;
-      if (sql.includes("customer_subscriptions subscription")) return { rows: [{ benefit_snapshot: existingPeriodSnapshot, plan_display_name: "Purchase-time Essential" }], rowCount: 1 } as unknown as Awaited<ReturnType<DatabaseQueryExecutor["query"]>>;
+      if (sql.includes("customer_subscriptions subscription")) return { rows: [{ status: "active", plan_key: "free", period_ends_at: null, test_plan_expired: false, benefit_snapshot: existingPeriodSnapshot, plan_display_name: "Purchase-time Essential" }], rowCount: 1 } as unknown as Awaited<ReturnType<DatabaseQueryExecutor["query"]>>;
       if (sql.includes("customer_plan_entitlement_overrides")) return { rows: [], rowCount: 0 } as unknown as Awaited<ReturnType<DatabaseQueryExecutor["query"]>>;
       return client.query<Row>(sql, values);
     },

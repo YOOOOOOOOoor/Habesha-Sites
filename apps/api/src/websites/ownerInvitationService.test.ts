@@ -20,7 +20,7 @@ function poolFor(options: { assigned?: boolean; account?: boolean } = {}) {
       calls.push({ sql: sql.trim(), values });
       let rows: Record<string, unknown>[] = [];
       let rowCount = 0;
-      if (sql.startsWith("SELECT site.id,site.slug,draft.content->>'businessName' business_name")) {
+      if (sql.startsWith("SELECT site.id,site.slug,COALESCE(draft.content->>'businessName',draft.content->'identity'->>'name') business_name")) {
         rows = [{ id: websiteId, slug: "luna-cafe", business_name: "Luna Cafe", status: "active", accepting_invites: true }];
       } else if (sql.includes("SELECT user_id FROM public.website_memberships WHERE website_id=$1 AND role='owner'")) {
         rows = options.assigned ? [{ user_id: adminId }] : [];
@@ -28,7 +28,7 @@ function poolFor(options: { assigned?: boolean; account?: boolean } = {}) {
         rows = [];
       } else if (sql.startsWith("SELECT platform_role,is_active FROM public.users")) {
         rows = options.account ? [{ platform_role: "client", is_active: true }] : [];
-      } else if (sql.startsWith("INSERT INTO public.website_owner_invitations")) {
+      } else if (sql.includes("INSERT INTO public.website_owner_invitations")) {
         rows = [{ id: invitationId, website_id: websiteId, email_normalized: values?.[3], invited_display_name: values?.[2], status: "pending", created_at: instant, expires_at: new Date(instant.getTime() + 7 * 86400000), accepted_at: null, accepted_by_user_id: null }];
         rowCount = 1;
       }
@@ -48,7 +48,7 @@ function ownershipListPool() {
       calls.push({ sql: sql.trim(), values });
       let rows: Record<string, unknown>[] = [];
       let rowCount = 0;
-      if (sql.startsWith("SELECT site.id,site.slug,draft.content->>'businessName' business_name")) rows = [{ id: websiteId, slug: "luna-cafe", business_name: "Luna Cafe", status: "active", accepting_invites: true }];
+      if (sql.startsWith("SELECT site.id,site.slug,COALESCE(draft.content->>'businessName',draft.content->'identity'->>'name') business_name")) rows = [{ id: websiteId, slug: "luna-cafe", business_name: "Luna Cafe", status: "active", accepting_invites: true }];
       else if (sql.startsWith("SELECT member.user_id customer_id")) rows = [{ customer_id: customerId, display_name: "Luna Owner", email: "owner@example.test", assigned_at: instant }];
       else if (sql.startsWith("SELECT id,email_normalized,invited_display_name,status,created_at,expires_at,accepted_at,accepted_by_user_id")) rows = [];
       if (sql === "COMMIT") rowCount = 1;
@@ -68,7 +68,7 @@ function acceptancePool(options: { email?: string; status?: string; unexpired?: 
       let rows: Record<string, unknown>[] = [];
       let rowCount = 0;
       if (sql.startsWith("SELECT website_id FROM public.website_owner_invitations WHERE token_hash=$1")) rows = [{ website_id: websiteId }];
-      else if (sql.startsWith("SELECT site.id,site.slug,draft.content->>'businessName' business_name")) rows = [{ id: websiteId, slug: "luna-cafe", business_name: "Luna Cafe", status: "active", accepting_invites: true }];
+      else if (sql.startsWith("SELECT site.id,site.slug,COALESCE(draft.content->>'businessName',draft.content->'identity'->>'name') business_name")) rows = [{ id: websiteId, slug: "luna-cafe", business_name: "Luna Cafe", status: "active", accepting_invites: true }];
       else if (sql.includes("SELECT id,website_id,email_normalized,invited_display_name,token_hash,status,created_at,expires_at,accepted_at,accepted_by_user_id")) rows = [{ id: invitationId, website_id: websiteId, email_normalized: "owner@example.test", invited_display_name: "Luna Owner", token_hash: "0".repeat(64), status: options.status ?? "pending", created_at: instant, expires_at: new Date(instant.getTime() + 7 * 86400000), accepted_at: null, accepted_by_user_id: null, unexpired: options.unexpired ?? true }];
       else if (sql.includes("SELECT user_id FROM public.website_memberships WHERE website_id=$1 AND role='owner'")) rows = options.assigned ? [{ user_id: customerId }] : [];
       else if (sql.startsWith("SELECT id,email,platform_role,is_active FROM public.users WHERE id=$1")) rows = [{ id: customerId, email: options.email ?? "owner@example.test", platform_role: options.role ?? "client", is_active: true }];
@@ -88,7 +88,7 @@ function acceptancePool(options: { email?: string; status?: string; unexpired?: 
   return { getPool: () => pool, calls };
 }
 
-test("admin invite creates a seven-day hashed invitation without creating an account or Owner membership", async () => {
+test("admin invite creates a 72-hour hashed invitation without creating an account or Owner membership", async () => {
   const fake = poolFor();
   const mailer: OwnerInvitationMailer = { configured: false, async sendInvitation() { assert.fail("Unconfigured mailer must not send."); } };
   const result = await createWebsiteOwnerInvitation(websiteId, { displayName: "  Luna Owner  ", email: " Owner@Example.Test " }, adminId, mailer, "https://habesha.test", fake.getPool);
@@ -99,11 +99,13 @@ test("admin invite creates a seven-day hashed invitation without creating an acc
   assert.equal(result.invitationUrl, `https://habesha.test/customer/owner-invitations#${new URL(result.invitationUrl!).hash.slice(1)}`);
   const token = new URL(result.invitationUrl!).hash.slice(1);
   assert.match(token, /^[A-Za-z0-9_-]{43}$/u);
-  const insert = fake.calls.find(call => call.sql.startsWith("INSERT INTO public.website_owner_invitations"));
+  const insert = fake.calls.find(call => call.sql.includes("INSERT INTO public.website_owner_invitations"));
   assert.equal(insert?.values?.[3], "owner@example.test");
   assert.equal(insert?.values?.[4], createHash("sha256").update(token).digest("hex"));
   assert.notEqual(insert?.values?.[4], token);
-  assert.equal(insert?.values?.[6], 7);
+  // Since 0083 the link is recoverable: only AES-GCM ciphertext is stored beside the hash, and the lifetime is 72 hours.
+  assert.ok(Buffer.isBuffer(insert?.values?.[5]) && !(insert?.values?.[5] as Buffer).toString("utf8").includes(token));
+  assert.equal(insert?.values?.[9], 72);
   assert.equal(fake.calls.some(call => call.sql.startsWith("INSERT INTO public.users")), false);
   assert.equal(fake.calls.some(call => call.sql.startsWith("INSERT INTO public.website_memberships")), false);
   const event = fake.calls.find(call => call.sql.startsWith("INSERT INTO public.activity_events"));

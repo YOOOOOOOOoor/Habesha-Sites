@@ -108,7 +108,7 @@ test("generation applies administrator design controls over contradictory Gemini
 test("refinement requests and validates only design configuration and preserves selected controls", async () => {
   let request: Parameters<GeneratedDesignProvider["generate"]>[0] | undefined;
   const service = createGeneratedTemplateService({ apiKey: "test", provider: providerWith(JSON.stringify(validConfig), input => { request = input; }), now: fixedTime });
-  const result = await service.refineDesign(validConfig, "Make the header more elegant", "gemini-3.1-pro-preview", designControls);
+  const result = await service.refineDesign(validConfig, "Make the header more elegant", "gemini-3.6-flash", designControls);
   assert.deepEqual(result.designConfig.palette, designControls.palette);
   assert.equal(result.designConfig.menu.presentation, "editorial");
   assert.equal(result.generationMetadata?.compatibilityInstructionsVersion, "1.2.0");
@@ -116,7 +116,7 @@ test("refinement requests and validates only design configuration and preserves 
   assert.match(request?.prompt ?? "", /Current validated configuration JSON:/u);
   assert.match(request?.prompt ?? "", /Administrator refinement JSON string:\n"Make the header more elegant"/u);
   const explicitMenu = createGeneratedTemplateService({ apiKey: "test", provider: providerWith(JSON.stringify(validConfig)) });
-  const menuChange = await explicitMenu.refineDesign(validConfig, "Change the menu to image cards", "gemini-3.1-pro-preview", designControls);
+  const menuChange = await explicitMenu.refineDesign(validConfig, "Change the menu to image cards", "gemini-3.6-flash", designControls);
   assert.equal(menuChange.designConfig.menu.presentation, "image-card");
   assert.equal(menuChange.designConfig.menu.imagePlacement, "left");
   const invalid = createGeneratedTemplateService({ apiKey: "test", provider: providerWith(JSON.stringify({ palette: {} })) });

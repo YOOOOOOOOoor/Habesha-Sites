@@ -32,7 +32,7 @@ test("template visibility and Featured state are persisted for built-in and gene
         if (sql.includes("SELECT unnest")) return { rows, rowCount: 0 } as unknown as QueryResult<Row>;
         const templateId = String(values?.[0]);
         const current = visibility.get(templateId) ?? { isVisible: true, isFeatured: false, featuredAt: null };
-        if (sql.includes("is_featured,featured_at")) {
+        if (sql.includes("platform_template_visibility(template_id,is_featured,featured_at")) {
           const isFeatured = Boolean(values?.[1]);
           const featuredAt = isFeatured ? current.featuredAt ?? new Date().toISOString() : null;
           const next = { ...current, isFeatured, featuredAt };

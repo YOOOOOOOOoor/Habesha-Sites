@@ -40,12 +40,15 @@ async function withServer(app: Express, run: (url: string) => Promise<void>) {
 }
 
 test("public homepage settings expose only the selected registered demo template", async()=>{
-  const client:DatabaseClient={async query<Row extends Record<string,unknown>=Record<string,unknown>>(sql:string){ assert.match(sql,/platform_homepage_settings/u); return {rows:[{setting_value:"ethiopian-heritage"}],rowCount:1} as unknown as QueryResult<Row>; },release(){}};
+  // Only selectable Café & Bakery designs can be the homepage demo; a retired stored value falls back to the default.
+  for (const [settingValue,expected] of [["cafe-heritage","cafe-heritage"],["ethiopian-heritage","modern-editorial"]] as const) {
+  const client:DatabaseClient={async query<Row extends Record<string,unknown>=Record<string,unknown>>(sql:string){ assert.match(sql,/platform_homepage_settings/u); return {rows:[{setting_value:settingValue}],rowCount:1} as unknown as QueryResult<Row>; },release(){}};
   const pool:ManagedDatabasePool={async connect(){return client;},async end(){}};
   await withServer(createApp({databasePoolProvider:()=>pool}),async url=>{
     const response=await fetch(`${url}/api/v1/public/homepage/demo-template`); assert.equal(response.status,200);
-    assert.deepEqual(await response.json(),{success:true,data:{templateId:"ethiopian-heritage"}});
+    assert.deepEqual(await response.json(),{success:true,data:{templateId:expected}});
   });
+  }
 });
 
 test("public homepage content returns the seeded public fields and omits internal admin data",async()=>{
@@ -54,7 +57,7 @@ test("public homepage content returns the seeded public fields and omits interna
   await withServer(createApp({databasePoolProvider:()=>pool}),async url=>{
     const response=await fetch(`${url}/api/v1/public/homepage/content`);assert.equal(response.status,200);
     const body=await response.json() as {success:boolean;data:Record<string,unknown>};assert.equal(body.success,true);
-    assert.deepEqual(Object.keys(body.data).sort(),["contact","demo","examples","faq","features","footer","hero","pricing","steps"]);
+    assert.deepEqual(Object.keys(body.data).sort(),["contact","demo","examples","faq","features","footer","hero","pricing","sections","steps"]);
     assert.equal(body.data.demo&&typeof body.data.demo,"object");
     assert.equal("audit" in body.data,false);assert.equal("overrides" in body.data,false);
   });
@@ -202,14 +205,17 @@ test("homepage demo switching stores exactly one active built-in or generated re
     const select = async (selection: object) => fetch(`${url}/api/v1/admin/homepage/demo-template`, { method: "PUT", headers, body: JSON.stringify({ ...selection, reason: "Switch demo design" }) });
     for (const choice of [
       { generatedTemplateId: "generated-demo-roastery" },
-      { templateId: "ethiopian-heritage" },
+      { templateId: "cafe-heritage" },
       { generatedTemplateId: "generated-demo-roastery" },
-      { templateId: "premium-coffee" },
+      { templateId: "butter-crumb" },
     ]) {
       const response = await select(choice); assert.equal(response.status, 200);
       if ("generatedTemplateId" in choice) { assert.equal(settingValue, null); assert.equal(generatedTemplateId, choice.generatedTemplateId); }
       else { assert.equal(settingValue, choice.templateId); assert.equal(generatedTemplateId, null); }
     }
+    // Retired Café & Bakery designs are no longer selectable as the homepage demo.
+    const retired = await select({ templateId: "ethiopian-heritage" }); assert.equal(retired.status, 400);
+    assert.equal(settingValue, "butter-crumb");
     const sectionResponse = await fetch(`${url}/api/v1/admin/homepage/content/demo`, { method: "PUT", headers, body: JSON.stringify({ content: { templateId: "modern-editorial", generatedTemplateId: "generated-demo-roastery" }, reason: "Select generated demo from content editor" }) });
     assert.equal(sectionResponse.status, 200);
     assert.equal(settingValue, null);
@@ -276,11 +282,11 @@ test("saved demo selection round-trips through admin and public reads with gener
     assert.deepEqual(publicSelection.renderer.designConfig, normalizeGeneratedTemplateDesignConfig(designConfig));
 
     visibility = true;
-    await save({ templateId: "ethiopian-heritage" });
-    assert.deepEqual(await readAdmin(), { templateId: "ethiopian-heritage" });
+    await save({ templateId: "cafe-heritage" });
+    assert.deepEqual(await readAdmin(), { templateId: "cafe-heritage" });
     publicSelection = await readPublic();
-    assert.deepEqual(publicSelection.content, { templateId: "ethiopian-heritage" });
-    assert.deepEqual(publicSelection.renderer, { templateId: "ethiopian-heritage" });
+    assert.deepEqual(publicSelection.content, { templateId: "cafe-heritage" });
+    assert.deepEqual(publicSelection.renderer, { templateId: "cafe-heritage" });
 
     await save({ templateId: "modern-editorial", generatedTemplateId: "generated-demo-roastery" });
     publicSelection = await readPublic();

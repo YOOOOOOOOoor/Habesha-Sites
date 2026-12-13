@@ -196,13 +196,13 @@ test("refinement validates and returns a temporary validated configuration", asy
   const observedModels: string[] = [];
   const { server, url } = await listen(adminPool(), observedModels);
   context.after(() => new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())));
-  const response = await fetch(`${url}/refine`, { method: "POST", headers: { origin: env.CORS_ORIGIN, cookie: `habesha_session=${secret}`, "x-csrf-token": csrf, "content-type": "application/json" }, body: JSON.stringify({ currentConfig: config, prompt: "Make the menu warmer", model: "gemini-3.1-pro-preview" }) });
+  const response = await fetch(`${url}/refine`, { method: "POST", headers: { origin: env.CORS_ORIGIN, cookie: `habesha_session=${secret}`, "x-csrf-token": csrf, "content-type": "application/json" }, body: JSON.stringify({ currentConfig: config, prompt: "Make the menu warmer", model: "gemini-3.6-flash" }) });
   assert.equal(response.status, 200);
   const body = await response.json() as { data: { designConfig: typeof config; generationMetadata: { compatibilityInstructionsVersion: string; model: string } } };
   assert.deepEqual(body.data.designConfig, config);
   assert.equal(body.data.generationMetadata.compatibilityInstructionsVersion, "1.2.0");
-  assert.equal(body.data.generationMetadata.model, "gemini-3.1-pro-preview");
-  assert.deepEqual(observedModels, ["gemini-3.1-pro-preview"]);
+  assert.equal(body.data.generationMetadata.model, "gemini-3.6-flash");
+  assert.deepEqual(observedModels, ["gemini-3.6-flash"]);
 });
 
 test("model catalog is centralized and arbitrary browser models are rejected", async context => {

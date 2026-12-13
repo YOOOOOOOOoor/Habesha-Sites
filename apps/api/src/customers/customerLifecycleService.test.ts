@@ -218,7 +218,7 @@ test("scheduled downgrade applies at expiry while grace history stays linked to 
   assert.ok(f.statements.some(sql=>sql.includes("scheduled_downgrade_applied_at=clock_timestamp")));
   assert.equal(f.statements.filter(sql=>sql.includes("'downgraded'")).length,1);
   assert.equal(downgradeEvents,1);
-  assert.ok(f.statements.some(sql=>sql.includes("SELECT $1,period.plan_key,'grace_started'")));
+  assert.ok(f.statements.some(sql=>sql.includes("SELECT $1::uuid,period.plan_key,'grace_started'")));
   assert.ok(f.statements.some(sql=>sql.includes("SELECT $1,period.id,$2,period.plan_key")));
 });
 

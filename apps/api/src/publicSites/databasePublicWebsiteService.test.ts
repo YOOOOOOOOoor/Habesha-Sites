@@ -34,7 +34,7 @@ function serviceFor(row?: Record<string, unknown>, options: { customerReviews?: 
 test("public resolver returns only the current published immutable snapshot and never queries draft content", async () => {
   const fixture = serviceFor({ status: "active", is_expired: false, lifecycle_accessible: true, owner_id: "b7d9e515-e03e-4eaf-a273-e29590a6fa91", version_id: "f389cc64-fab3-4fb2-9774-cd34e3cb9554", content_snapshot: snapshot });
   const result = await fixture.service.resolveBySlug("luna-cafe");
-  assert.deepEqual(result, { state: "published", data: { ...CafeWebsiteContentSchema.parse(snapshot), platformBrandingEnabled: true } });
+  assert.deepEqual(result, { state: "published", data: { ...CafeWebsiteContentSchema.parse(snapshot), catalogTemplateId: null, platformBrandingEnabled: true } });
   assert.deepEqual(result.state === "published" && result.data.featuredMenu, {
     enabled: true,
     title: "Featured menu items",

@@ -3,7 +3,8 @@ import type { ManagedDatabasePool } from "../database/pool.js";
 import { withTransaction } from "../database/transaction.js";
 import { ApiError } from "../errors/apiError.js";
 import { enforceCustomerLifecycle } from "../customers/customerLifecycleService.js";
-import { customerCanWriteWebsite } from "../customers/customerAccessPolicy.js";
+import { customerCanWriteWebsite, customerHasRestrictedTrialWrites } from "../customers/customerAccessPolicy.js";
+import { getAdminBusinessPlusGrantStatus, isAdminBusinessPlusGrantInPaidWindow } from "../subscriptions/adminBusinessPlusGrant.js";
 import { resolveCustomerEntitlements, featureValue, requireEnabledFeature } from "../entitlements/entitlementService.js";
 import { env } from "../config/env.js";
 import { enforceEngagementRateLimit } from "../customers/engagementService.js";
@@ -305,6 +306,10 @@ export async function moderateReview(actorId:string,websiteId:string,reviewId:st
     ON owner_account.id=membership.user_id AND owner_account.is_active=true
     WHERE membership.website_id=$1 AND membership.user_id=$2 AND membership.role='owner'`,[websiteId,actorId]);if(!site.rows.length)throw new ApiError(404,"WEBSITE_NOT_FOUND","The requested website was not found.");
   const lifecycle=await enforceCustomerLifecycle(actorId,tx);if(!customerCanWriteWebsite(lifecycle,"content"))throw new ApiError(403,"CUSTOMER_EDITING_UNAVAILABLE","Review moderation is unavailable in the current account state.");
+  // Ordinary trials only receive the temporary content/media/catalog/publish permissions enforced by the website route
+  // gate; keep owner-only review moderation outside the trial here as well, independent of router mount order.
+  const grant=lifecycle.trialState==="active"?await getAdminBusinessPlusGrantStatus(tx,actorId):null;
+  if(customerHasRestrictedTrialWrites({trialState:lifecycle.trialState,subscriptionPlanKey:lifecycle.subscriptionPlanKey??null,subscriptionState:lifecycle.subscriptionState,currentPeriodIsAdminBusinessPlusGrant:lifecycle.subscriptionState==="active"&&isAdminBusinessPlusGrantInPaidWindow(grant)}))throw new ApiError(403,"CUSTOMER_EDITING_UNAVAILABLE","Review moderation is unavailable during a trial.");
   await requireEnabledFeature(tx,actorId,"customer_reviews");
   const r=await tx.query("UPDATE public.website_reviews SET status=$3,visible=($3='approved'),moderated_by_user_id=$4,moderated_at=clock_timestamp() WHERE website_id=$1 AND id=$2 RETURNING id",[websiteId,reviewId,status,actorId]);if(!r.rows.length)throw new ApiError(404,"REVIEW_NOT_FOUND","The review was not found.");
   await tx.query("INSERT INTO public.activity_events(id,website_id,actor_user_id,action_type,target_type,target_id) VALUES($1,$2,$3,$4,'customer_review',$5)",[randomUUID(),websiteId,actorId,`review.${status}`,reviewId]);

@@ -1,9 +1,19 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { env } from "../config/env.js";
+import { ApiError } from "../errors/apiError.js";
+
+export const ACTIVATION_TOKEN_ENCRYPTION_UNAVAILABLE = "ACTIVATION_TOKEN_ENCRYPTION_UNAVAILABLE";
 
 function key() {
   const value = env.CUSTOMER_ACTIVATION_TOKEN_ENCRYPTION_KEY;
-  if (!value) throw new Error("CUSTOMER_ACTIVATION_TOKEN_ENCRYPTION_KEY is not configured.");
+  // Production startup refuses to run without this key (config/env.ts); other environments report a clear 503.
+  if (!value) {
+    throw new ApiError(
+      503,
+      ACTIVATION_TOKEN_ENCRYPTION_UNAVAILABLE,
+      "Activation and invitation links are unavailable because CUSTOMER_ACTIVATION_TOKEN_ENCRYPTION_KEY is not configured.",
+    );
+  }
   return Buffer.from(value, "base64");
 }
 

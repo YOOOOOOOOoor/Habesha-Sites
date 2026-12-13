@@ -14,6 +14,8 @@ import {
   GeneratedTemplateIdSchema,
   isSelectableBuiltInTemplateId,
   PersonalBuiltInTemplateIdSchema,
+  PlatformBuiltInTemplateIdSchema,
+  type PlatformBuiltInTemplateId,
   SharedWebsiteContentV1Schema,
   PersonalWebsiteContentV1Schema,
   createInitialPersonalWebsiteContent,
@@ -298,6 +300,10 @@ export async function createWebsite(
     throw new ApiError(422, "TEMPLATE_NOT_READY", "This catalog template is not available for website editing yet.");
   }
   const designId = cafeSelection.success ? cafeSelection.data : "modern-editorial";
+  // Built-in defaults are read only for non-generated selections, which the allowlist check above has already
+  // restricted to platform built-ins; generated selections use their own content configuration instead.
+  const platformBuiltInSelection = PlatformBuiltInTemplateIdSchema.safeParse(selectedCatalogId);
+  const builtInDefaultsTemplateId: PlatformBuiltInTemplateId = platformBuiltInSelection.success ? platformBuiltInSelection.data : "modern-editorial";
   const ecommerceTemplateId = selectedCatalogId === "ecommerce-brutalist" ? "ecommerce-brutalist" : undefined;
   const restaurantTemplateId = selectedCatalogId === "restaurant-heritage" || selectedCatalogId === "restaurant-modern" ? selectedCatalogId : undefined;
   const personalTemplateId = PersonalBuiltInTemplateIdSchema.safeParse(selectedCatalogId).success ? selectedCatalogId as PersonalBuiltInTemplateId : undefined;
@@ -367,7 +373,7 @@ export async function createWebsite(
       );
       const website = inserted.rows[0];
       if (!website) throw new Error("Website insert did not return the created website.");
-      const master = generatedDesignConfig ? generatedContentConfig : await readTemplateDefaultsSnapshot(transaction, personalTemplateId ?? restaurantTemplateId ?? ecommerceTemplateId ?? designId);
+      const master = generatedDesignConfig ? generatedContentConfig : await readTemplateDefaultsSnapshot(transaction, builtInDefaultsTemplateId);
       const initialContent = personalTemplateId
         ? master ?? createInitialPersonalWebsiteContent(personalTemplateId)
         : restaurantTemplateId
@@ -676,7 +682,7 @@ export async function updateWebsiteStatus(
       );
       updated = website;
     }
-    const draftResult = await transaction.query<{ revision: number | string; content: unknown }>(
+    const draftResult = await transaction.query<{ revision: number | string; content: unknown; catalog_template_id: string | null }>(
       "SELECT revision, content, catalog_template_id FROM public.website_drafts WHERE website_id = $1",
       [websiteId],
     );

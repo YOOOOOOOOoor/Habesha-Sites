@@ -41,7 +41,7 @@ function fixture(options: { customerState?: CustomerState; templateReference?: b
         assert.match(sql, /JOIN public\.customer_lifecycles lifecycle/u);
         if (options.templateReference && ["active-paid", "active-trial", "template-only"].includes(customerState)) rows = [{ storage_key: "template-image.png", media_type: "image/jpeg" }];
       } else if (sql.includes("FROM public.platform_template_media WHERE template_id=$1 AND id=$2")) {
-        assert.ok(["generated-private-1234", "contemporary-bistro"].includes(String(values?.[0])));
+        assert.ok(["generated-private-1234", "cafe-heritage"].includes(String(values?.[0])));
         assert.equal(values?.[1], assetId);
         rows = [{ storage_key: "template-image.png", media_type: "image/jpeg" }];
       }
@@ -120,7 +120,7 @@ test("template media is private by default and remains available through authent
   await withServer(data.app, async (url) => {
     const publicResponse = await fetch(`${url}/media/${assetId}`);
     assert.equal(publicResponse.status, 404);
-    for (const path of [`/api/v1/admin/generated-templates/generated-private-1234/media/${assetId}`, `/api/v1/admin/template-defaults/contemporary-bistro/media/${assetId}`]) {
+    for (const path of [`/api/v1/admin/generated-templates/generated-private-1234/media/${assetId}`, `/api/v1/admin/template-defaults/cafe-heritage/media/${assetId}`]) {
       const unauthorized = await fetch(`${url}${path}`);
       assert.equal(unauthorized.status, 401);
       const authorized = await fetch(`${url}${path}`, { headers: { cookie: `habesha_session=${sessionSecret}` } });

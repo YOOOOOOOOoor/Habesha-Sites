@@ -5,6 +5,9 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { env, parseEnvironment, rootEnvPath } from "./env.js";
 
+// Test-only 32-byte key (base64); never used outside tests.
+const TEST_ACTIVATION_KEY = Buffer.alloc(32, 7).toString("base64");
+
 
 function findRepositoryRoot(startDirectory: string): string {
   let directory = startDirectory;
@@ -136,6 +139,7 @@ test("requires an explicit valid CORS origin in production", () => {
       CORS_ORIGIN: "https://sites.example.com",
       AUTH_COOKIE_SAME_SITE: "lax",
       SESSION_SECRET: "production-session-secret-at-least-32-bytes-long",
+      CUSTOMER_ACTIVATION_TOKEN_ENCRYPTION_KEY: TEST_ACTIVATION_KEY,
     }).CORS_ORIGIN,
     "https://sites.example.com",
   );
@@ -161,7 +165,28 @@ test("requires explicit production cookie policy and a strong session secret", (
     CORS_ORIGIN: "https://sites.example.com",
     AUTH_COOKIE_SAME_SITE: "none",
     SESSION_SECRET: "production-session-secret-at-least-32-bytes-long",
+    CUSTOMER_ACTIVATION_TOKEN_ENCRYPTION_KEY: TEST_ACTIVATION_KEY,
   }).AUTH_COOKIE_SAME_SITE, "none");
+});
+
+test("requires a valid customer activation token encryption key in production only", () => {
+  const production = {
+    NODE_ENV: "production",
+    CORS_ORIGIN: "https://sites.example.com",
+    AUTH_COOKIE_SAME_SITE: "lax",
+    SESSION_SECRET: "production-session-secret-at-least-32-bytes-long",
+  };
+  assert.throws(() => parseEnvironment(production), /CUSTOMER_ACTIVATION_TOKEN_ENCRYPTION_KEY is required in production/);
+  assert.throws(() => parseEnvironment({ ...production, CUSTOMER_ACTIVATION_TOKEN_ENCRYPTION_KEY: "   " }), /required in production/);
+  assert.throws(
+    () => parseEnvironment({ ...production, CUSTOMER_ACTIVATION_TOKEN_ENCRYPTION_KEY: Buffer.alloc(16, 1).toString("base64") }),
+    /base64-encoded 32-byte key/,
+  );
+  assert.equal(
+    parseEnvironment({ ...production, CUSTOMER_ACTIVATION_TOKEN_ENCRYPTION_KEY: TEST_ACTIVATION_KEY }).CUSTOMER_ACTIVATION_TOKEN_ENCRYPTION_KEY,
+    TEST_ACTIVATION_KEY,
+  );
+  assert.equal(parseEnvironment({ NODE_ENV: "development" }).CUSTOMER_ACTIVATION_TOKEN_ENCRYPTION_KEY, undefined);
 });
 
 test("requires tests to provide their explicit test origin", () => {

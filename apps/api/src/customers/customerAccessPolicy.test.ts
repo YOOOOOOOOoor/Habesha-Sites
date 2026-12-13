@@ -7,28 +7,28 @@ test("paid grace blocks editing even when a trial or admin editing override exis
   assert.equal(customerCanWriteWebsite({ acquisitionType: "admin_created", subscriptionState: "grace", trialState: "none", editingAccessEnabled: true }, "products"), false);
 });
 
-test("active subscriptions, valid trials, and scoped admin editing grants retain their existing write rules", () => {
-  assert.equal(customerCanWriteWebsite({ acquisitionType: "self_service", subscriptionState: "active", trialState: "none", editingAccessEnabled: false }, "settings"), true);
-  assert.equal(customerCanWriteWebsite({ acquisitionType: "admin_created", subscriptionState: "awaiting_payment", trialState: "active", editingAccessEnabled: false }, "content"), true);
-  assert.equal(customerCanWriteWebsite({ acquisitionType: "admin_created", subscriptionState: "awaiting_payment", trialState: "none", editingAccessEnabled: true }, "content"), true);
-  assert.equal(customerCanWriteWebsite({ acquisitionType: "admin_created", subscriptionState: "awaiting_payment", trialState: "none", editingAccessEnabled: true }, "publish"), false);
+test("active subscriptions and live trials allow writes on every website path", () => {
+  for (const path of ["content", "publish", "settings", "media", "products"]) {
+    assert.equal(customerCanWriteWebsite({ subscriptionState: "active", trialState: "none" }, path), true);
+    assert.equal(customerCanWriteWebsite({ subscriptionState: "awaiting_payment", trialState: "active" }, path), true);
+  }
 });
 
-test("unpaid and post-grace customers retain only the existing-draft content save path", () => {
+test("without an active subscription or live trial every website write is blocked", () => {
+  // Current rule (customerAccessPolicy.ts): writes need active paid coverage or a live trial. There is no unpaid
+  // draft-save path, and the legacy editing_access_enabled grant no longer confers write access.
   for (const state of [
-    { acquisitionType: "self_service", subscriptionState: "awaiting_payment", trialState: "none", editingAccessEnabled: false },
-    { acquisitionType: "self_service", subscriptionState: "expired", trialState: "expired", editingAccessEnabled: false },
+    { subscriptionState: "awaiting_payment", trialState: "none" },
+    { subscriptionState: "expired", trialState: "expired" },
+    { subscriptionState: "awaiting_payment", trialState: "expired" },
+    { subscriptionState: "grace", trialState: "none" },
+    { subscriptionState: "manually_deactivated", trialState: "active" },
   ]) {
-    assert.equal(customerCanWriteWebsite(state, "content"), true, `${state.subscriptionState} customers can save their draft`);
-    assert.equal(customerCanWriteWebsite(state, "publish"), false);
-    assert.equal(customerCanWriteWebsite(state, "settings"), false);
-    assert.equal(customerCanWriteWebsite(state, "media"), false);
-    assert.equal(customerCanWriteWebsite(state, "products"), false);
+    for (const path of ["content", "publish", "settings", "media", "products"]) {
+      assert.equal(customerCanWriteWebsite(state, path), false, `${state.subscriptionState}/${state.trialState} must not write ${path}`);
+    }
   }
-  assert.equal(customerCanWriteWebsite({ acquisitionType: "self_service", subscriptionState: "grace", trialState: "none", editingAccessEnabled: false }, "content"), false,
-    "the existing paid grace editing block remains in force");
-  assert.equal(customerCanWriteWebsite({ acquisitionType: "admin_created", subscriptionState: "awaiting_payment", trialState: "expired", editingAccessEnabled: false }, "content"), false,
-    "administrator-created accounts remain view-only after an expired trial unless they have a paid subscription");
+  assert.equal(customerCanWriteWebsite({ subscriptionState: "active", trialState: "none", accountActive: false }, "content"), false, "inactive accounts never write");
 });
 
 test("only active canonical Test Plan and provenance-verified admin Business Plus bypass trial write restrictions", () => {

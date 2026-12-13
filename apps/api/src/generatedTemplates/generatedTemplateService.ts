@@ -388,7 +388,7 @@ export function createGeneratedTemplateService(options: { apiKey?: string; provi
     try {
     const result = await requestConfiguration(prompt, current, model, controls, usage, recorder);
     const timestamp = now().toISOString();
-    const refined = {
+    const refined: { designConfig: GeneratedTemplateDesignConfig; generationMetadata: GeneratedTemplate["generationMetadata"] } = {
       designConfig: result.config,
       generationMetadata: { provider: "gemini", model: result.model, compatibilityInstructionsVersion: result.instructionsVersion, promptSha256: createHash("sha256").update(prompt).digest("hex"), generatedAt: timestamp },
     };

@@ -10,11 +10,11 @@ function fixture() {
     async query<Row extends Record<string, unknown> = Record<string, unknown>>(sql: string, values?: unknown[]) {
       calls.push({ sql, values });
       let rows: Record<string, unknown>[] = [];
-      if (sql.includes("AS bucket FROM bounds")) rows = [{ start: new Date("2026-01-01T00:00:00Z"), now: new Date("2026-06-20T12:00:00Z"), end: new Date("2026-06-21T00:00:00Z"), bucket: values?.[0] === "all" ? "month" : "day" }];
+      if (sql.includes("AS bucket FROM bounds")) rows = [{ start: new Date("2026-01-01T00:00:00Z"), now: new Date("2026-06-20T12:00:00Z"), end_at: new Date("2026-06-21T00:00:00Z"), bucket: values?.[0] === "all" ? "month" : "day" }];
       else if (sql.includes("created_websites")) rows = [{ customers: "8", active: "5", invited: "2", new_customers: "3", websites: "7", published: "3", unpublished: "3", suspended: "1", created_websites: "2" }];
       else if (sql.includes("WITH bounds AS (SELECT $1::timestamptz start_at")) rows = [{ date: "2026-06-20", customers: 3, websites: 2, revenue: [{ currency: "ETB", amount: 200 }] }];
       else if (sql.includes("expired_annual")) rows = [{ essential: "1", professional: "2", business_plus: "1", in_grace: "3", expired_annual: "1", deactivated_plus: "1", approaching: "1", pending_changes: "2", activations: "1", renewals: "2" }];
-      else if (sql.includes("WITH verified AS")) rows = [{ payments: "2", averages: [{ currency: "ETB", amount: 150 }], totals: [{ currency: "ETB", amount: 300 }], by_plan: [{ plan: "free", currency: "ETB", amount: 100, payments: 1 }], by_method: [{ method: "cash", currency: "ETB", amount: 200, payments: 1 }] }];
+      else if (sql.includes("verified AS (SELECT id,plan_key,method")) rows = [{ payments: "2", averages: [{ currency: "ETB", amount: 150 }], totals: [{ currency: "ETB", amount: 300 }], by_plan: [{ plan: "free", currency: "ETB", amount: 100, payments: 1 }], by_method: [{ method: "cash", currency: "ETB", amount: 200, payments: 1 }] }];
       else if (sql.includes("FROM public.activity_events")) rows = [{ id: "event-1", actor: "Customer", action: "website.owner_invitation_accepted", resource: "website", resource_id: "site-1", occurred_at: new Date("2026-06-20T10:00:00Z"), reason: null }];
       return { rows, rowCount: rows.length } as unknown as QueryResult<Row>;
     }, release() {},
@@ -44,7 +44,7 @@ test("platform analytics uses lifecycle expiry, verified payment snapshots, curr
   const f = fixture();
   const result = await getPlatformAnalytics("all", f.pool);
   const subscriptionSql = f.calls.find((call) => call.sql.includes("expired_annual"))!.sql;
-  const revenueSql = f.calls.find((call) => call.sql.includes("WITH verified AS"))!.sql;
+  const revenueSql = f.calls.find((call) => call.sql.includes("verified AS (SELECT id,plan_key,method"))!.sql;
   assert.match(subscriptionSql, /subscription_expires_at>transaction_timestamp\(\)/u);
   assert.match(subscriptionSql, /subscription_state='manually_deactivated'/u);
   assert.match(subscriptionSql, /subscription_state='grace'[\s\S]*interval '168 hours'/u);

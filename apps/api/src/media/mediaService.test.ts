@@ -181,6 +181,7 @@ function editorFixture(revision = 1, generatedDesignConfig?: unknown) {
       if (statement.startsWith("UPDATE public.websites")) return { rows: [{ id: "d5f16f7b-5cae-41ba-9e8e-cdcf0a41128b", slug: "luna-cafe", status: "active", expires_at: null, updated_at: new Date(), revision: null, draft_content: null, lifecycle_state: "active" }], rowCount: 1 } as unknown as QueryResult<Row>;
       if (statement.startsWith("UPDATE public.website_drafts")) { updateArgs.push(values ?? []); return { rows: [{ revision: revision + 1 }], rowCount: 1 } as unknown as QueryResult<Row>; }
       if (statement.startsWith("INSERT INTO public.activity_events")) { actors.push(String(values?.[2])); return { rows: [], rowCount: 1 } as unknown as QueryResult<Row>; }
+      if (statement.startsWith("SELECT is_visible FROM public.platform_template_visibility WHERE template_id=$1")) return { rows: [{ is_visible: true }], rowCount: 1 } as unknown as QueryResult<Row>;
       throw new Error(`Unexpected editor SQL: ${statement}`);
     },
     release() {},
@@ -260,12 +261,24 @@ test("content save response retains the generated design snapshot without writin
 test("explicit v2 save upgrades the draft template identity in the same transaction", async () => {
   const fixture = editorFixture();
   const upgraded = upgradeCafeWebsiteContent(fixture.content);
-  upgraded.presentation.design = "ethiopian-heritage";
+  upgraded.presentation.design = "cafe-urban";
   const saved = await updateWebsiteEditorContent("d5f16f7b-5cae-41ba-9e8e-cdcf0a41128b", { expectedRevision: 1, expiresAt: null, content: upgraded }, "2f0ddf12-79e1-4b79-b18e-f4bcd937b8df", fixture.getPool);
   assert.equal(saved.content.templateVersion, "2");
-  assert.deepEqual(fixture.updateArgs[0]?.slice(4), ["cafe", "2", null]);
+  // Since 0070 the draft also records the selected catalog template identity.
+  assert.deepEqual(fixture.updateArgs[0]?.slice(4), ["cafe", "2", null, "cafe-urban"]);
   assert.match(fixture.statements.find((statement) => statement.startsWith("UPDATE public.website_drafts"))!, /template_key = \$5, template_revision = \$6/u);
   assert.equal(fixture.statements.at(-1), "COMMIT");
+});
+
+test("retired Café & Bakery designs cannot be newly selected", async () => {
+  const fixture = editorFixture();
+  const upgraded = upgradeCafeWebsiteContent(fixture.content);
+  upgraded.presentation.design = "ethiopian-heritage";
+  await assert.rejects(
+    updateWebsiteEditorContent("d5f16f7b-5cae-41ba-9e8e-cdcf0a41128b", { expectedRevision: 1, expiresAt: null, content: upgraded }, "2f0ddf12-79e1-4b79-b18e-f4bcd937b8df", fixture.getPool),
+    (error: unknown) => error instanceof ApiError && error.code === "TEMPLATE_NOT_SELECTABLE",
+  );
+  assert.equal(fixture.updateArgs.length, 0);
 });
 
 test("stale editor revisions and cross-site media references roll back without updating or recording activity", async () => {
@@ -315,7 +328,7 @@ test("customer editor saves enforce custom-page and gallery entitlements without
   await assert.rejects(save(withPage, null).then(({ result }) => result), (error) => error instanceof ApiError && error.code === "PLAN_FEATURE_DISABLED");
 
   const withDesignChange = structuredClone(base);
-  withDesignChange.presentation.design = "premium-coffee";
+  withDesignChange.presentation.design = "cafe-urban";
   await assert.rejects(save(withDesignChange, null, false).then(({ result }) => result), (error) => error instanceof ApiError && error.code === "PLAN_FEATURE_DISABLED");
 
   const withGalleryImage = structuredClone(base);

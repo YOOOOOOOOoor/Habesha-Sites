@@ -127,9 +127,13 @@ function readSessionSecret(value: string | undefined, nodeEnvironment: NodeEnvir
   return secret;
 }
 
-function readActivationTokenEncryptionKey(value: string | undefined): string | undefined {
+function readActivationTokenEncryptionKey(value: string | undefined, nodeEnvironment: NodeEnvironment): string | undefined {
   const key = value?.trim();
-  if (!key) return undefined;
+  if (!key) {
+    // Activation, Owner invitation, and team invitation links cannot be issued or recovered without this key.
+    if (nodeEnvironment === "production") throw new Error("CUSTOMER_ACTIVATION_TOKEN_ENCRYPTION_KEY is required in production.");
+    return undefined;
+  }
   let decoded: Buffer;
   try { decoded = Buffer.from(key, "base64"); } catch { throw new Error("CUSTOMER_ACTIVATION_TOKEN_ENCRYPTION_KEY must be a base64-encoded 32-byte key."); }
   if (decoded.length !== 32 || decoded.toString("base64") !== key) throw new Error("CUSTOMER_ACTIVATION_TOKEN_ENCRYPTION_KEY must be a base64-encoded 32-byte key.");
@@ -271,7 +275,7 @@ export function parseEnvironment(
     CORS_ORIGIN: readCorsOrigin(source.CORS_ORIGIN, NODE_ENV),
     AUTH_COOKIE_SAME_SITE: readCookieSameSite(source.AUTH_COOKIE_SAME_SITE, NODE_ENV),
     SESSION_SECRET: readSessionSecret(source.SESSION_SECRET, NODE_ENV),
-    CUSTOMER_ACTIVATION_TOKEN_ENCRYPTION_KEY: readActivationTokenEncryptionKey(source.CUSTOMER_ACTIVATION_TOKEN_ENCRYPTION_KEY),
+    CUSTOMER_ACTIVATION_TOKEN_ENCRYPTION_KEY: readActivationTokenEncryptionKey(source.CUSTOMER_ACTIVATION_TOKEN_ENCRYPTION_KEY, NODE_ENV),
     TRUSTED_PROXY_CIDRS: readTrustedProxyCidrs(source.TRUSTED_PROXY_CIDRS),
     DATABASE_URL,
     DATABASE_TARGET_CLASS: readDatabaseTargetClass(source.DATABASE_TARGET_CLASS),

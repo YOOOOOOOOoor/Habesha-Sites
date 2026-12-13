@@ -140,7 +140,7 @@ test("administrator-created customers may publish during an active trial without
   const fake=fakeDatabase({lifecycle:{acquisition_type:"admin_created",subscription_state:"awaiting_payment",trial_state:"active"}});
   const result=await publishWebsite(websiteId,{expectedRevision:7},actorId,()=>fake.pool,unusedStorage);
   assert.equal(result.publishedVersionId,versionId);
-  assert.ok(fake.calls.some(call=>call.sql.startsWith("SELECT acquisition_type,subscription_state,subscription_started_at")));
+  assert.ok(fake.calls.some(call=>call.sql.startsWith("SELECT acquisition_type,subscription_state,subscription.plan_key AS subscription_plan_key,subscription_started_at")));
   assert.equal(fake.calls.some(call=>call.sql.includes("UPDATE public.customer_plan_assignments")),false);
 });
 

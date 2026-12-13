@@ -194,7 +194,7 @@ test("dashboard returns membership roles and server-sourced owner usage/publicat
   assert.deepEqual(listQuery.values, [customerId]);
 });
 
-test("website access projection preserves the grace block and limits post-grace access to editing", () => {
+test("website access projection preserves the grace block and makes post-grace access read-only", () => {
   const active = buildCustomerWebsiteAccess(accessFixture({ owner_subscription_expires_at: new Date("2026-12-01T00:00:00.000Z") }));
   assert.equal(active.account.status, "paid_active"); assert.equal(active.website.status, "publicly_accessible");
   assert.deepEqual(active.editing, { available: true, reason: "available" }); assert.deepEqual(active.publishing, { available: true, reason: "available" });
@@ -206,7 +206,8 @@ test("website access projection preserves the grace block and limits post-grace 
 
   const expired = buildCustomerWebsiteAccess(accessFixture({ owner_subscription_state: "expired", owner_subscription_expires_at: new Date("2026-11-01T00:00:00.000Z"), owner_paid_active: false, owner_public_lifecycle_accessible: false, status: "active", website_lifecycle_suspended: false }));
   assert.equal(expired.account.status, "paid_expired"); assert.equal(expired.website.status, "account_restricted");
-  assert.deepEqual(expired.editing, { available: true, reason: "available" });
+  // Current rule: writes need an active paid subscription or a live trial, so an expired paid account is read-only.
+  assert.deepEqual(expired.editing, { available: false, reason: "subscription_inactive" });
   assert.deepEqual(expired.publishing, { available: false, reason: "subscription_inactive" });
 });
 
@@ -220,11 +221,11 @@ test("website access projection distinguishes active and expired trial without p
   assert.equal(expired.publishing.available, false, "unpaid draft editing does not enable publication");
   assert.equal(expired.publishing.reason, "trial_expired");
   const unpaidSelfService = buildCustomerWebsiteAccess(accessFixture({ owner_acquisition_type: "self_service", owner_subscription_state: "awaiting_payment", owner_paid_active: false, owner_trial_state: "none", owner_trial_active: false, owner_public_lifecycle_accessible: false }));
-  assert.equal(unpaidSelfService.editing.available, true, "self-service customers retain the unpaid draft workflow");
+  assert.equal(unpaidSelfService.editing.available, false, "unpaid self-service customers need a paid subscription or a trial to edit");
   assert.equal(unpaidSelfService.publishing.available, false);
   const paidExpired = buildCustomerWebsiteAccess(accessFixture({ owner_acquisition_type: "self_service", owner_subscription_state: "expired", owner_paid_active: false, owner_trial_state: "none", owner_trial_active: false, owner_public_lifecycle_accessible: false }));
   assert.equal(paidExpired.account.status, "paid_expired");
-  assert.equal(paidExpired.editing.available, true, "paid customers retain draft access after their lifecycle expires");
+  assert.equal(paidExpired.editing.available, false, "expired paid customers are read-only until they renew");
   assert.equal(paidExpired.publishing.available, false);
 });
 

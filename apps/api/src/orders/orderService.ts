@@ -84,18 +84,24 @@ export async function createStoreOrder(slug: string, rawInput: unknown, getPool:
     const deliveryFee = deliveryFeeConfigured ? cents(settings.deliveryFee!) : 0n;
     const publishedProducts = new Map(content.productCatalog.products.filter((product) => product.publicationStatus === "published").map((product) => [product.id, product]));
     const productIds = input.items.map((item) => item.productId).sort();
-    const loaded = await tx.query<{ id: string; name: string; price: string | number; sale_price: string | number | null; availability: string; publication_status: string }>(
-      `SELECT id,name,price,sale_price,availability,publication_status FROM public.website_products
+    const loaded = await tx.query<{ id: string; availability: string; publication_status: string }>(
+      `SELECT id,availability,publication_status FROM public.website_products
        WHERE website_id=$1 AND id=ANY($2::uuid[]) ORDER BY id FOR SHARE`, [site.id, productIds]);
     const databaseProducts = new Map(loaded.rows.map((product) => [product.id, product]));
     if (databaseProducts.size !== productIds.length) throw new ApiError(409, "ORDER_PRODUCT_UNAVAILABLE", "One or more products no longer belong to this store.");
     const selected = input.items.map((item) => {
       const publishedProduct = publishedProducts.get(item.productId);
       const databaseProduct = databaseProducts.get(item.productId);
-      if (!publishedProduct || !databaseProduct || databaseProduct.publication_status !== "published" || databaseProduct.availability === "unavailable") {
+      // The published snapshot is what shoppers see, so it is the only source of the charged price and name.
+      // Live product rows may only withhold a sale (product deleted, unpublished, or marked unavailable since
+      // publication); unpublished draft edits never change what a shopper is charged.
+      if (
+        !publishedProduct || publishedProduct.availability === "unavailable"
+        || !databaseProduct || databaseProduct.publication_status !== "published" || databaseProduct.availability === "unavailable"
+      ) {
         throw new ApiError(409, "ORDER_PRODUCT_UNAVAILABLE", "One or more products are no longer available. Refresh the store and review your cart.");
       }
-      const unitPrice = cents(databaseProduct.sale_price ?? databaseProduct.price);
+      const unitPrice = cents(publishedProduct.salePrice ?? publishedProduct.price);
       return { ...item, productName: publishedProduct.name, unitPrice, lineSubtotal: unitPrice * BigInt(item.quantity) };
     });
     const subtotal = selected.reduce((sum, item) => sum + item.lineSubtotal, 0n);

@@ -125,7 +125,13 @@ export async function getCustomerActivationLink(customerId:string,getPool:GetPoo
     if(row.revoked_at)return {status:"revoked" as const,expiresAt,invitationUrl:null};
     if(row.is_expired)return {status:"expired" as const,expiresAt,invitationUrl:null};
     if(!row.token_ciphertext||!row.token_iv||!row.token_auth_tag)return {status:"unavailable" as const,expiresAt,invitationUrl:null};
-    const token=decryptCustomerActivationToken(row.token_ciphertext,row.token_iv,row.token_auth_tag);
+    let token:string;
+    try{token=decryptCustomerActivationToken(row.token_ciphertext,row.token_iv,row.token_auth_tag);}
+    catch(error){
+      // A missing key surfaces as a clear 503; a link sealed with a different key cannot be recovered, so report it unavailable.
+      if(error instanceof ApiError)throw error;
+      return {status:"unavailable" as const,expiresAt,invitationUrl:null};
+    }
     const recoveredHash=createHash("sha256").update(token).digest();
     if(!row.token_hash||row.token_hash.length!==recoveredHash.length||!timingSafeEqual(recoveredHash,row.token_hash))return {status:"unavailable" as const,expiresAt,invitationUrl:null};
     return {status:"active" as const,expiresAt,invitationUrl:`${baseUrl.replace(/\/$/u,"")}/customer/activate#token=${token}`};

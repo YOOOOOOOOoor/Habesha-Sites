@@ -62,9 +62,9 @@ test("admin customer list searches all memberships, filters server-side, and ret
   assert.deepEqual({ total: body.data.total, limit: body.data.limit, offset: body.data.offset }, { total: 1, limit: 10, offset: 5 });
   const rowQuery = fake.queries.find(query => query.sql.includes("member_website_count"));
   assert.ok(rowQuery?.sql.includes("WHERE m.user_id=u.id AND (w.slug"), "search should include matching customer memberships");
-  assert.ok(rowQuery?.sql.includes("WHEN $6='active' THEN u.is_active AND COALESCE(lc.activation_state,'')<>'invited'"));
+  assert.ok(rowQuery?.sql.includes("WHEN $5='active' THEN u.is_active AND COALESCE(lc.activation_state,'')<>'invited'"));
   assert.deepEqual(rowQuery?.values?.slice(-2), [10, 5]);
-  assert.equal(rowQuery?.values?.[5], "invited");
+  assert.equal(rowQuery?.values?.[4], "invited");
   assert.equal(rowQuery?.values?.[2], "awaiting_payment");
   assert.equal(rowQuery?.values?.[0], "owner@example.test");
   assert.equal(rowQuery?.values?.[3], "active");
