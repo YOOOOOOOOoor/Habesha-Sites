@@ -56,3 +56,7 @@ Thumbs.db
 /apps/web/public/assets/menu_dabo_breakfast_1794267012585.jpg
 /apps/web/public/assets/menu_jebena_buna_1794267011333.jpg
 /apps/web/public/assets/menu_macchiato_spiced_1794267012393.jpg
+
+# Local screenshots and private business documents
+screenshots/
+docs/business/

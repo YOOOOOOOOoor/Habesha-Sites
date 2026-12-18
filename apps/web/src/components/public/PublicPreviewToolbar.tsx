@@ -24,7 +24,7 @@ export interface PublicPreviewToolbarProps {
 
 function PreviewActionControl({ action, children, variant }: { action: PublicPreviewAction; children: ReactNode; variant: "ghost" | "primary" }) {
   const className = variant === "primary"
-    ? "inline-flex min-h-10 shrink-0 items-center justify-center rounded-full bg-[var(--public-primary)] px-4 text-sm font-semibold text-white transition hover:bg-[var(--public-primary-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--public-focus-ring)]"
+    ? "inline-flex min-h-10 shrink-0 items-center justify-center rounded-full bg-[var(--public-primary)] px-4 text-sm font-semibold text-primary-foreground transition hover:bg-[var(--public-primary-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--public-focus-ring)]"
     : "inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-full px-3 text-sm font-medium text-[var(--public-text)] transition hover:bg-[var(--public-secondary-surface)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--public-focus-ring)]";
 
   if ("href" in action && action.href) {

@@ -16,10 +16,10 @@ export const adminSupportStatusLabels: Record<AdminSupportStatus, string> = {
   open: "Open", in_progress: "In progress", waiting_for_customer: "Waiting for customer", resolved: "Resolved", closed: "Closed",
 };
 export const adminSupportStatusStyles: Record<AdminSupportStatus, string> = {
-  open: "bg-amber-100 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200",
+  open: "bg-warning-soft text-warning",
   in_progress: "bg-primary/10 text-primary",
-  waiting_for_customer: "bg-amber-100 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200",
-  resolved: "bg-emerald-100 text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200",
+  waiting_for_customer: "bg-warning-soft text-warning",
+  resolved: "bg-success-soft text-success",
   closed: "bg-muted text-muted-foreground",
 };
 

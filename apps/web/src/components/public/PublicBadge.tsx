@@ -9,7 +9,7 @@ export interface PublicBadgeProps extends HTMLAttributes<HTMLSpanElement> {
 const toneClasses: Record<PublicBadgeTone, string> = {
   category: "border-[var(--public-border)] bg-[var(--public-secondary-surface)] text-[var(--public-text)]",
   neutral: "border-[var(--public-border)] bg-[var(--public-surface)] text-[var(--public-muted-text)]",
-  accent: "border-transparent bg-[var(--public-accent-soft)] text-[#4A321D]",
+  accent: "border-transparent bg-[var(--public-accent-soft)] text-[var(--public-text)]",
 };
 
 export function PublicBadge({ tone = "neutral", className = "", ...props }: PublicBadgeProps) {

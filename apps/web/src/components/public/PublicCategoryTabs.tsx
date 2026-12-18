@@ -53,7 +53,7 @@ export function PublicCategoryTabs({
           <button
             aria-pressed={selected}
             className={`min-h-10 shrink-0 rounded-full border px-4 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--public-focus-ring)] ${selected
-              ? "border-[var(--public-primary)] bg-[var(--public-primary)] text-white"
+              ? "border-[var(--public-primary)] bg-[var(--public-primary)] text-primary-foreground"
               : "border-[var(--public-border)] bg-[var(--public-surface)] text-[var(--public-muted-text)] hover:border-[var(--public-primary)] hover:text-[var(--public-primary)]"}`}
             key={category.value}
             onClick={() => onValueChange(category.value)}

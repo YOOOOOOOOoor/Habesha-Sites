@@ -7,3 +7,9 @@ try {
 } catch {
   // Keep the light default when browser preference storage is unavailable.
 }
+try {
+  // Portal sidebar state (admin and customer), applied before paint.
+  document.documentElement.dataset.sidebar = localStorage.getItem("ethio-sidebar") === "collapsed" ? "collapsed" : "expanded";
+} catch {
+  document.documentElement.dataset.sidebar = "expanded";
+}

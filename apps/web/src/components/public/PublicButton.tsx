@@ -12,7 +12,7 @@ export interface PublicButtonProps extends ButtonHTMLAttributes<HTMLButtonElemen
 }
 
 const variantClasses: Record<PublicButtonVariant, string> = {
-  primary: "border-transparent bg-[var(--public-primary)] text-white hover:bg-[var(--public-primary-hover)]",
+  primary: "border-transparent bg-[var(--public-primary)] text-primary-foreground hover:bg-[var(--public-primary-hover)]",
   secondary: "border-transparent bg-[var(--public-accent-soft)] text-[var(--public-text)] hover:bg-[var(--public-accent)]",
   outline: "border-[var(--public-border)] bg-[var(--public-surface)] text-[var(--public-text)] hover:border-[var(--public-primary)] hover:text-[var(--public-primary)]",
   ghost: "border-transparent bg-transparent text-[var(--public-text)] hover:bg-[var(--public-secondary-surface)]",
