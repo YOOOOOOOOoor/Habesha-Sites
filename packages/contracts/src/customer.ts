@@ -5,6 +5,7 @@ import { PlanKeySchema } from "./entitlements.js";
 import { CafeTemplateDesignIdSchema } from "./templateDesign.js";
 import { GeneratedTemplateIdSchema } from "./generatedTemplate.js";
 import { CatalogTemplateIdSchema, PersonalBuiltInTemplateIdSchema } from "./templateCatalog.js";
+import { AccountCategoryKeySchema } from "./accountCategory.js";
 
 const OptionalText = (max: number) => z.string().trim().max(max).refine((value) => !value.includes("\u0000"));
 
@@ -39,6 +40,8 @@ export const CustomerWebsiteCreationInputSchema = z.object({
   templateId: CafeTemplateDesignIdSchema.optional(),
   generatedTemplateId: GeneratedTemplateIdSchema.optional(),
   catalogTemplateId: CatalogTemplateIdSchema.optional(),
+  /** The account category the customer confirmed for their first website. Must match the template's category. */
+  accountCategory: AccountCategoryKeySchema.optional(),
 }).strict().superRefine((input, context) => {
   if (input.templateId && input.generatedTemplateId) context.addIssue({ code: "custom", path: ["generatedTemplateId"], message: "Choose either a built-in or generated template." });
   if (input.catalogTemplateId && input.templateId && input.catalogTemplateId !== input.templateId) context.addIssue({ code: "custom", path: ["catalogTemplateId"], message: "Catalog and legacy template identities must match." });

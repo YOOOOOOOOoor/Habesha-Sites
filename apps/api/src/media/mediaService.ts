@@ -7,6 +7,7 @@ import { inspectImage, MAX_MEDIA_FILE_BYTES, type InspectedImage } from "./image
 import type { MediaStorage } from "./mediaStorage.js";
 import { enforceAdditionalLimit, requireEnabledFeature } from "../entitlements/entitlementService.js";
 import { upgradeCafeWebsiteContent } from "@habesha/contracts";
+import { accountCategoryOfTemplate, assertTemplateCategoryForTemplateChange } from "../subscriptions/accountCategoryService.js";
 import { PUBLIC_WEBSITE_ACCESS_SQL } from "../publicSites/publicWebsiteLifecycle.js";
 
 type GetPool = () => Pick<ManagedDatabasePool, "connect">;
@@ -183,6 +184,7 @@ export async function updateWebsiteEditorContent(
       if (requested !== "restaurant-heritage" && requested !== "restaurant-modern") throw new ApiError(422, "TEMPLATE_IDENTITY_MISMATCH", "Restaurant content must use a registered Restaurant template identity.");
       const visible = await transaction.query<{ is_visible: boolean }>("SELECT is_visible FROM public.platform_template_visibility WHERE template_id=$1", [requested]);
       if (visible.rows[0]?.is_visible === false && current.catalog_template_id !== requested) throw new ApiError(422, "TEMPLATE_NOT_SELECTABLE", "The selected website template is not available for customer websites.");
+      if (current.catalog_template_id !== requested) await assertTemplateCategoryForTemplateChange(transaction, { websiteId, currentCategory: "restaurant", requestedCategory: accountCategoryOfTemplate(requested) });
       const ids = [...referencedMediaIds(sharedIncoming.data)];
       if (ids.length) {
         const owned = await transaction.query<{ id: string }>("SELECT id FROM public.media_assets WHERE website_id=$1 AND id=ANY($2::uuid[]) FOR KEY SHARE", [websiteId, ids]);
@@ -230,6 +232,7 @@ export async function updateWebsiteEditorContent(
         : builtInSelectionChanged ? contentDesign : undefined);
     let catalogTemplateId = current.catalog_template_id ?? null;
     let generatedDesignConfig = current.generated_design_config;
+    let requestedGeneratedCategory: string | null = null;
     if (requestedTemplateId !== undefined) {
       const parsedCatalogId = CatalogTemplateIdSchema.safeParse(requestedTemplateId);
       if (!parsedCatalogId.success) throw new ApiError(422, "TEMPLATE_NOT_SELECTABLE", "The selected website template is not available for customer websites.");
@@ -238,8 +241,8 @@ export async function updateWebsiteEditorContent(
         if (input.generatedTemplateId && input.generatedTemplateId !== generatedId.data) {
           throw new ApiError(422, "TEMPLATE_IDENTITY_MISMATCH", "The catalog and generated template selections must match.");
         }
-        const generated = await transaction.query<{ design_config: unknown; status: string; is_visible: boolean }>(
-          `SELECT template.design_config, template.status, COALESCE(visibility.is_visible, true) AS is_visible
+        const generated = await transaction.query<{ design_config: unknown; status: string; is_visible: boolean; category?: string | null }>(
+          `SELECT template.design_config, template.status, COALESCE(visibility.is_visible, true) AS is_visible, template.category
            FROM public.generated_cafe_templates AS template
            LEFT JOIN public.platform_template_visibility AS visibility ON visibility.template_id = template.template_id
            WHERE template.template_id = $1`,
@@ -250,6 +253,7 @@ export async function updateWebsiteEditorContent(
         if ((!selected.is_visible || selected.status === "archived") && current.catalog_template_id !== generatedId.data) throw new ApiError(422, "TEMPLATE_NOT_SELECTABLE", "The selected website template is not available for customer websites.");
         generatedDesignConfig = GeneratedTemplateDesignConfigSchema.parse(selected.design_config);
         catalogTemplateId = generatedId.data;
+        requestedGeneratedCategory = selected.category ?? null;
       } else {
         const cafeId = CafeTemplateDesignIdSchema.safeParse(requestedTemplateId);
         if (!cafeId.success) throw new ApiError(422, "TEMPLATE_NOT_READY", "This catalog template is not available for website editing yet.");
@@ -262,6 +266,14 @@ export async function updateWebsiteEditorContent(
         if (visibility.rows[0]?.is_visible === false && current.catalog_template_id !== cafeId.data) throw new ApiError(422, "TEMPLATE_NOT_SELECTABLE", "The selected website template is not available for customer websites.");
         generatedDesignConfig = null;
         catalogTemplateId = cafeId.data;
+      }
+      // Template changes stay inside the account's category (switching within it is free).
+      if (catalogTemplateId !== (current.catalog_template_id ?? null)) {
+        await assertTemplateCategoryForTemplateChange(transaction, {
+          websiteId,
+          currentCategory: accountCategoryOfTemplate(current.catalog_template_id) ?? "cafe-bakery",
+          requestedCategory: accountCategoryOfTemplate(catalogTemplateId, requestedGeneratedCategory),
+        });
       }
     }
 

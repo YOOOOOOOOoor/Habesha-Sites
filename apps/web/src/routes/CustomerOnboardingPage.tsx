@@ -29,6 +29,10 @@ import {
 import { TemplatePicker } from "@/features/websites/TemplatePicker";
 import { useCustomerPortal } from "@/app/providers/CustomerPortalContext";
 import { parsePublicTemplateSelection } from "@/templates/templatePreviewCatalog";
+import { fetchPublicTemplateVisibility } from "@/features/admin/templateVisibilityApi";
+import { businessTypeForCategory, categoryForBusinessType, designCountsByType, fetchCustomerWebsiteTypes, reconcileTemplateSelection, websiteTypeLabel, websiteTypeState } from "@/features/customer/websiteTypes";
+import { LockedWebsiteType, WebsiteTypeChooser, WebsiteTypeConfirmation } from "@/features/customer/WebsiteTypeChooser";
+import { AccountCategoryKeySchema, type CustomerWebsiteTypes } from "@habesha/contracts";
 
 const emptyData: Partial<CustomerOnboardingData> = { businessType: "cafe" };
 const businessTypeOptions = [
@@ -43,7 +47,7 @@ class TemplatePickerErrorBoundary extends Component<{ children: ReactNode }, { f
   static getDerivedStateFromError() { return { failed: true }; }
   componentDidCatch(_error: Error, _info: ErrorInfo) { /* Keep onboarding controls available if a preview renderer fails. */ }
   render() {
-    if (this.state.failed) return <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900" role="alert"><p className="font-semibold">Template previews could not be displayed.</p><p className="mt-1">Your business details are still saved. You can try the template chooser again or return to the previous step.</p><button className="mt-3 min-h-10 rounded-lg border border-rose-300 bg-white px-3 font-semibold" onClick={() => this.setState({ failed: false })} type="button">Retry template chooser</button></div>;
+    if (this.state.failed) return <div className="rounded-xl border border-danger/30 bg-danger-soft p-4 text-sm text-danger" role="alert"><p className="font-semibold">Template previews could not be displayed.</p><p className="mt-1">Your business details are still saved. You can try the template chooser again or return to the previous step.</p><button className="mt-3 min-h-10 rounded-lg border border-danger/30 bg-card px-3 font-semibold" onClick={() => this.setState({ failed: false })} type="button">Retry template chooser</button></div>;
     return this.props.children;
   }
 }
@@ -53,7 +57,7 @@ class CustomerOnboardingErrorBoundary extends Component<{ children: ReactNode },
   static getDerivedStateFromError() { return { failed: true }; }
   componentDidCatch(_error: Error, _info: ErrorInfo) { /* Keep the customer portal available after an unexpected wizard render failure. */ }
   render() {
-    if (this.state.failed) return <main className="platform-auth flex min-h-screen items-center justify-center bg-background px-5 text-foreground"><section className="max-w-lg rounded-2xl border border-border bg-card p-7" role="alert"><h1 className="text-xl font-semibold">Your setup could not be displayed</h1><p className="mt-2 text-sm text-muted-foreground">Your saved progress is still available. Reload this page to try again, or return to your dashboard.</p><div className="mt-5 flex gap-3"><button className="min-h-10 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground" onClick={() => window.location.reload()} type="button">Reload setup</button><Link className="inline-flex min-h-10 items-center rounded-lg border border-border px-4 text-sm font-semibold" to="/customer/dashboard">Return to dashboard</Link></div></section></main>;
+    if (this.state.failed) return <main className="platform-auth flex min-h-screen items-center justify-center bg-background px-5 text-foreground"><section className="max-w-lg rounded-card border border-border bg-card p-7" role="alert"><h1 className="text-xl font-semibold">Your setup could not be displayed</h1><p className="mt-2 text-sm text-muted-foreground">Your saved progress is still available. Reload this page to try again, or return to your dashboard.</p><div className="mt-5 flex gap-3"><button className="min-h-10 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground" onClick={() => window.location.reload()} type="button">Reload setup</button><Link className="inline-flex min-h-10 items-center rounded-lg border border-border px-4 text-sm font-semibold" to="/customer/dashboard">Return to dashboard</Link></div></section></main>;
     return this.props.children;
   }
 }
@@ -67,6 +71,8 @@ function CustomerOnboardingWizard() {
   const location = useLocation();
   const navigate = useNavigate();
   const templateSelection = parsePublicTemplateSelection(location.state);
+  // A website type picked in homepage pricing. It only preselects the card; the customer still confirms it.
+  const requestedType = AccountCategoryKeySchema.safeParse((location.state as { websiteType?: unknown } | null)?.websiteType).data;
   const [searchParams] = useSearchParams();
   const createAnother = searchParams.get("create") === "1";
   const [step, setStep] = useState(1);
@@ -80,6 +86,12 @@ function CustomerOnboardingWizard() {
   const [catalogTemplateId, setCatalogTemplateId] = useState<string>();
   const [generatedTemplateId, setGeneratedTemplateId] = useState<string>();
   const [generatedTemplates, setGeneratedTemplates] = useState<GeneratedTemplate[]>([]);
+  const [websiteTypes, setWebsiteTypes] = useState<CustomerWebsiteTypes>();
+  const [typeConfirmed, setTypeConfirmed] = useState(false);
+  const [selectionNotice, setSelectionNotice] = useState<string>();
+  const [publicTemplateIds, setPublicTemplateIds] = useState<Set<string>>();
+  const typeState = websiteTypeState(websiteTypes);
+  const designCounts = useMemo(() => designCountsByType(publicTemplateIds, generatedTemplates), [publicTemplateIds, generatedTemplates]);
   const submitLock = useRef(false);
   const continueLock = useRef(false);
   const slugState = currentCustomerSlugStatus(data.slug, slugAvailability);
@@ -95,22 +107,35 @@ function CustomerOnboardingWizard() {
   useEffect(() => {
     const controller = new AbortController();
     void fetchPublicGeneratedTemplates(controller.signal).then(setGeneratedTemplates).catch(() => undefined);
+    void fetchPublicTemplateVisibility(controller.signal).then((entries) => setPublicTemplateIds(new Set(entries.map((entry) => entry.templateId)))).catch(() => undefined);
     return () => controller.abort();
   }, []);
 
   useEffect(() => {
     let active = true;
-    void Promise.all([getOnboarding ? getOnboarding() : fetchCustomerOnboarding(), createAnother ? fetchCustomerDashboard() : Promise.resolve(undefined)]).then(([onboarding, dashboard]) => {
+    void Promise.all([getOnboarding ? getOnboarding() : fetchCustomerOnboarding(), createAnother ? fetchCustomerDashboard() : Promise.resolve(undefined), fetchCustomerWebsiteTypes().catch(() => undefined)]).then(([onboarding, dashboard, types]) => {
       if (!active) return;
       if (createAnother && !dashboard?.websiteUsage.canCreate) { navigate("/customer/dashboard", { replace: true }); return; }
       if (!createAnother && (onboarding.complete || onboarding.hasWebsite)) { navigate("/customer/dashboard", { replace: true }); return; }
+      const state = websiteTypeState(types);
+      const selectedCategory = templateSelection ? categoryForBusinessType(templateSelection.category === "restaurant" || templateSelection.category === "personal" || templateSelection.category === "e-commerce" ? templateSelection.category : "cafe") : undefined;
+      const selection = reconcileTemplateSelection(state, selectedCategory);
+      const keepSelection = Boolean(templateSelection) && selection.keep;
+      // The account's website type decides the business type; a type the account can't use falls back to one it can.
+      const withAccountType = (value: Partial<CustomerOnboardingData>): Partial<CustomerOnboardingData> => {
+        const fallback = state.locked ?? state.allowed[0];
+        return fallback && (state.locked || !state.allowed.includes(categoryForBusinessType(value.businessType))) ? { ...value, businessType: businessTypeForCategory(fallback) } : value;
+      };
+      setWebsiteTypes(types);
+      setSelectionNotice(selection.notice);
       const restoredData = { ...emptyData, ...onboarding.data };
-      if (templateSelection) restoredData.businessType = templateSelection.category === "restaurant" ? "restaurant" : templateSelection.category === "personal" ? "personal" : templateSelection.category === "e-commerce" ? "e-commerce" : "cafe";
+      if (!keepSelection && requestedType && state.needsConfirmation && state.allowed.includes(requestedType)) restoredData.businessType = businessTypeForCategory(requestedType);
+      if (keepSelection && templateSelection) restoredData.businessType = templateSelection.category === "restaurant" ? "restaurant" : templateSelection.category === "personal" ? "personal" : templateSelection.category === "e-commerce" ? "e-commerce" : "cafe";
       const restoredSlug = onboarding.data.slug || normalizeWebsiteSlug(onboarding.data.businessName || "");
       if (restoredSlug) restoredData.slug = restoredSlug;
       else delete restoredData.slug;
-      setData(createAnother ? { ...emptyData, ...(templateSelection ? { businessType: templateSelection.category === "restaurant" ? "restaurant" as const : templateSelection.category === "personal" ? "personal" as const : templateSelection.category === "e-commerce" ? "e-commerce" as const : "cafe" as const } : {}) } : restoredData);
-      if (templateSelection) {
+      setData(withAccountType(createAnother ? { ...emptyData, ...(keepSelection && templateSelection ? { businessType: templateSelection.category === "restaurant" ? "restaurant" as const : templateSelection.category === "personal" ? "personal" as const : templateSelection.category === "e-commerce" ? "e-commerce" as const : "cafe" as const } : {}) } : restoredData));
+      if (keepSelection && templateSelection) {
         setCatalogTemplateId(templateSelection.catalogTemplateId);
         setTemplateId("modern-editorial");
         setGeneratedTemplateId(undefined);
@@ -122,7 +147,7 @@ function CustomerOnboardingWizard() {
       if (active) { setError("We couldn’t load your saved setup. Please refresh to try again."); setLoaded(true); }
     });
     return () => { active = false; };
-  }, [createAnother, getOnboarding, navigate, templateSelection?.category, templateSelection?.catalogTemplateId]);
+  }, [createAnother, getOnboarding, navigate, requestedType, templateSelection?.category, templateSelection?.catalogTemplateId]);
 
   useEffect(() => {
     if (!loaded || createAnother || step === 1) return;
@@ -199,6 +224,11 @@ function CustomerOnboardingWizard() {
   };
 
   const submit = () => {
+    const websiteType = categoryForBusinessType(data.businessType);
+    if (typeState.needsConfirmation && !typeConfirmed) {
+      setError(`Confirm that your account will be a ${websiteTypeLabel(websiteType)} account before creating your website.`);
+      return;
+    }
     if (data.businessType === "personal" && !PersonalBuiltInTemplateIdSchema.safeParse(catalogTemplateId).success) {
       setError("Choose a Personal template before creating your website.");
       return;
@@ -208,6 +238,7 @@ function CustomerOnboardingWizard() {
       templateId: generatedTemplateId || catalogTemplateId ? undefined : templateId,
       catalogTemplateId: generatedTemplateId ? undefined : catalogTemplateId,
       generatedTemplateId,
+      ...(typeState.needsConfirmation ? { accountCategory: websiteType } : {}),
       slug: data.slug,
       availability: slugAvailability,
       lock: submitLock,
@@ -223,15 +254,15 @@ function CustomerOnboardingWizard() {
     });
   };
 
-  if (!loaded) return <div className="flex min-h-screen items-center justify-center bg-[#faf8f2] text-sm text-[#657168]">Loading your saved setup…</div>;
+  if (!loaded) return <div className="flex min-h-screen items-center justify-center bg-background text-sm text-muted-foreground">Loading your saved setup…</div>;
 
   const labels = ["Welcome", "Business", "Website address", "Review", "Create"];
 
   return (
     <div className="platform-auth min-h-screen bg-background px-5 pb-14 text-foreground sm:px-8">
       <header className="mx-auto flex h-[76px] max-w-4xl items-center justify-between">
-        <Link className="inline-flex items-center gap-3 font-semibold" to="/customer/dashboard"><span className="flex size-10 items-center justify-center rounded-xl bg-[#e7efe8] text-[#176b4e]"><Coffee size={20} /></span>Habesha Sites</Link>
-        <button className="text-sm font-medium text-[#657168] hover:text-[#176b4e] disabled:opacity-50" disabled={busy} onClick={() => void saveAndLeave()} type="button">Save and leave</button>
+        <Link className="inline-flex items-center gap-3 font-semibold" to="/customer/dashboard"><span className="flex size-10 items-center justify-center rounded-xl bg-muted text-primary"><Coffee size={20} /></span>Ethio Sites</Link>
+        <button className="text-sm font-medium text-muted-foreground hover:text-primary disabled:opacity-50" disabled={busy} onClick={() => void saveAndLeave()} type="button">Save and leave</button>
       </header>
 
       <main className="mx-auto max-w-3xl pt-7 sm:pt-12">
@@ -239,61 +270,63 @@ function CustomerOnboardingWizard() {
           {labels.map((label, index) => {
             const number = index + 1;
             const active = number <= step || (busy && step === 4 && number === 5);
-            return <li className="min-w-0" key={label}><div className={`mb-2 h-1 rounded-full ${active ? "bg-[#176b4e]" : "bg-[#e0e5dc]"}`} /><span className={`text-[10px] font-semibold sm:text-xs ${active && number === (busy && step === 4 ? 5 : step) ? "text-[#176b4e]" : "text-[#849087]"}`}>{label}</span></li>;
+            return <li className="min-w-0" key={label}><div className={`mb-2 h-1 rounded-full ${active ? "bg-primary" : "bg-muted"}`} /><span className={`text-xs font-semibold ${active && number === (busy && step === 4 ? 5 : step) ? "text-primary" : "text-muted-foreground"}`}>{label}</span></li>;
           })}
         </ol>
 
-        <section className="rounded-[26px] border border-[#e5e6dc] bg-white p-6 shadow-[0_24px_60px_-44px_rgba(30,54,39,.35)] sm:p-10" aria-live="polite">
+        <section className="rounded-sheet border border-border bg-card p-6 shadow-overlay sm:p-10" aria-live="polite">
+          {selectionNotice && <p className="mb-6 rounded-xl border border-info/30 bg-info-soft px-4 py-3 text-sm text-info" role="status">{selectionNotice}</p>}
           {step === 1 && <>
-            <p className="text-sm font-semibold text-[#28724f]">A warm welcome</p>
+            <p className="text-sm font-semibold text-primary">A warm welcome</p>
             <h1 className="mt-3 text-3xl font-semibold tracking-[-0.04em] sm:text-4xl">Let’s bring your business online.</h1>
-            <p className="mt-5 max-w-xl text-base leading-7 text-[#647067]">We’ll help you put together a welcoming website for your café or restaurant. First, tell us a little about your business; you can review everything before your draft is created.</p>
+            <p className="mt-5 max-w-xl text-base leading-7 text-muted-foreground">We’ll help you put together a welcoming website for your café or restaurant. First, tell us a little about your business; you can review everything before your draft is created.</p>
           </>}
 
           {step === 2 && <>
-            <p className="text-sm font-semibold text-[#28724f]">Step 1 of 3 · Your business</p>
+            <p className="text-sm font-semibold text-primary">Step 1 of 3 · Your business</p>
             <h1 className="mt-3 text-3xl font-semibold tracking-[-0.04em]">Tell us about your business</h1>
-            <p className="mt-2 text-sm leading-6 text-[#69746c]">You can update these details later.</p>
+            <p className="mt-2 text-sm leading-6 text-muted-foreground">You can update these details later.</p>
             <div className="mt-7 grid gap-5 sm:grid-cols-2">
-              <label className="space-y-2 text-sm font-semibold sm:col-span-2">Business name<input autoComplete="organization" className="w-full rounded-xl border border-[#dfe4dc] bg-[#fffefa] px-4 py-3 font-normal outline-none focus:border-[#57916d] focus:ring-4 focus:ring-[#176b4e]/10" maxLength={200} onChange={(event) => {
+              <label className="space-y-2 text-sm font-semibold sm:col-span-2">Business name<input autoComplete="organization" className="w-full rounded-xl border border-border bg-card px-4 py-3 font-normal outline-none focus:border-ring focus:ring-4 focus:ring-ring/15" maxLength={200} onChange={(event) => {
                 const businessName = event.target.value;
                 update({ businessName, ...(!slugEdited ? { slug: normalizeWebsiteSlug(businessName) } : {}) });
               }} value={data.businessName || ""} /></label>
-              <label className="space-y-2 text-sm font-semibold sm:col-span-2">Business type<BaseSelect ariaLabel="Business type" className="rounded-xl border-[#dfe4dc] bg-[#fffefa] focus:border-[#57916d]" onValueChange={(value) => { const businessType = value as CustomerOnboardingData["businessType"]; update({ businessType }); setCatalogTemplateId(undefined); setGeneratedTemplateId(undefined); setTemplateId("modern-editorial"); }} options={businessTypeOptions} value={data.businessType || "cafe"} /></label>
-              <label className="space-y-2 text-sm font-semibold sm:col-span-2">Short description<textarea className="min-h-28 w-full rounded-xl border border-[#dfe4dc] bg-[#fffefa] px-4 py-3 font-normal outline-none focus:border-[#57916d] focus:ring-4 focus:ring-[#176b4e]/10" maxLength={5000} onChange={(event) => update({ description: event.target.value })} placeholder="What makes your café or restaurant special?" value={data.description || ""} /></label>
-              <label className="space-y-2 text-sm font-semibold">Business phone <span className="font-normal text-[#849087]">(optional)</span><input autoComplete="tel" className="w-full rounded-xl border border-[#dfe4dc] bg-[#fffefa] px-4 py-3 font-normal outline-none focus:border-[#57916d]" maxLength={40} onChange={(event) => update({ phone: event.target.value })} value={data.phone || ""} /></label>
-              <label className="space-y-2 text-sm font-semibold">Business email <span className="font-normal text-[#849087]">(optional)</span><input autoComplete="email" className="w-full rounded-xl border border-[#dfe4dc] bg-[#fffefa] px-4 py-3 font-normal outline-none focus:border-[#57916d]" maxLength={254} onChange={(event) => update({ email: event.target.value })} type="email" value={data.email || ""} /></label>
-              <label className="space-y-2 text-sm font-semibold sm:col-span-2">Address <span className="font-normal text-[#849087]">(optional)</span><input autoComplete="street-address" className="w-full rounded-xl border border-[#dfe4dc] bg-[#fffefa] px-4 py-3 font-normal outline-none focus:border-[#57916d]" maxLength={250} onChange={(event) => update({ address: event.target.value })} value={data.address || ""} /></label>
+              {typeState.locked ? <LockedWebsiteType category={typeState.locked}/> : <WebsiteTypeChooser allowed={typeState.allowed} designCounts={designCounts} onChange={(category) => { update({ businessType: businessTypeForCategory(category) }); setCatalogTemplateId(undefined); setGeneratedTemplateId(undefined); setTemplateId("modern-editorial"); setTypeConfirmed(false); }} types={websiteTypes} value={categoryForBusinessType(data.businessType)}/>}
+              <label className="space-y-2 text-sm font-semibold sm:col-span-2">Short description<textarea className="min-h-28 w-full rounded-xl border border-border bg-card px-4 py-3 font-normal outline-none focus:border-ring focus:ring-4 focus:ring-ring/15" maxLength={5000} onChange={(event) => update({ description: event.target.value })} placeholder="What makes your café or restaurant special?" value={data.description || ""} /></label>
+              <label className="space-y-2 text-sm font-semibold">Business phone <span className="font-normal text-muted-foreground">(optional)</span><input autoComplete="tel" className="w-full rounded-xl border border-border bg-card px-4 py-3 font-normal outline-none focus:border-ring" maxLength={40} onChange={(event) => update({ phone: event.target.value })} value={data.phone || ""} /></label>
+              <label className="space-y-2 text-sm font-semibold">Business email <span className="font-normal text-muted-foreground">(optional)</span><input autoComplete="email" className="w-full rounded-xl border border-border bg-card px-4 py-3 font-normal outline-none focus:border-ring" maxLength={254} onChange={(event) => update({ email: event.target.value })} type="email" value={data.email || ""} /></label>
+              <label className="space-y-2 text-sm font-semibold sm:col-span-2">Address <span className="font-normal text-muted-foreground">(optional)</span><input autoComplete="street-address" className="w-full rounded-xl border border-border bg-card px-4 py-3 font-normal outline-none focus:border-ring" maxLength={250} onChange={(event) => update({ address: event.target.value })} value={data.address || ""} /></label>
             </div>
           </>}
 
           {step === 3 && <>
-            <p className="text-sm font-semibold text-[#28724f]">Step 2 of 3 · Website address</p>
+            <p className="text-sm font-semibold text-primary">Step 2 of 3 · Website address</p>
             <h1 className="mt-3 text-3xl font-semibold tracking-[-0.04em]">Choose your website address</h1>
-            <p className="mt-2 text-sm leading-6 text-[#69746c]">Your business name is shown on the website. Choose a short address customers can remember.</p>
+            <p className="mt-2 text-sm leading-6 text-muted-foreground">Your business name is shown on the website. Choose a short address customers can remember.</p>
             <label className="mt-7 block space-y-2 text-sm font-semibold">Website address
-              <div className="flex items-center rounded-xl border border-[#dfe4dc] bg-[#fffefa] focus-within:border-[#57916d] focus-within:ring-4 focus-within:ring-[#176b4e]/10"><span className="pl-4 text-sm text-[#829087]">/site/</span><input autoCapitalize="none" autoCorrect="off" className="min-w-0 flex-1 rounded-r-xl bg-transparent px-2 py-3 font-normal outline-none" maxLength={63} onChange={(event) => { setSlugEdited(true); update({ slug: normalizeWebsiteSlug(event.target.value) }); }} value={data.slug || ""} /></div>
+              <div className="flex items-center rounded-xl border border-border bg-card focus-within:border-ring focus-within:ring-4 focus-within:ring-ring/15"><span className="pl-4 text-sm text-muted-foreground">/site/</span><input autoCapitalize="none" autoCorrect="off" className="min-w-0 flex-1 rounded-r-xl bg-transparent px-2 py-3 font-normal outline-none" maxLength={63} onChange={(event) => { setSlugEdited(true); update({ slug: normalizeWebsiteSlug(event.target.value) }); }} value={data.slug || ""} /></div>
             </label>
-            <p aria-live="polite" className={`mt-3 text-sm ${slugState === "available" ? "text-[#28724f]" : slugState === "taken" || slugState === "error" ? "text-red-700" : "text-[#748077]"}`}>
+            <p aria-live="polite" className={`mt-3 text-sm ${slugState === "available" ? "text-success" : slugState === "taken" || slugState === "error" ? "text-danger" : "text-muted-foreground"}`}>
               {slugState === "available" && <Check className="mr-1 inline" size={15} />}{customerSlugMessage(data.slug, slugState)}
             </p>
           </>}
 
           {step === 4 && <>
-            <p className="text-sm font-semibold text-[#28724f]">Step 3 of 3 · Review</p>
+            <p className="text-sm font-semibold text-primary">Step 3 of 3 · Review</p>
             <h1 className="mt-3 text-3xl font-semibold tracking-[-0.04em]">Review your website details</h1>
-            <p className="mt-2 text-sm leading-6 text-[#69746c]">Your new website will be saved as a private draft. You can edit and publish it when it’s ready.</p>
+            <p className="mt-2 text-sm leading-6 text-muted-foreground">Your new website will be saved as a private draft. You can edit and publish it when it’s ready.</p>
             <div className="mt-7"><TemplatePickerErrorBoundary><TemplatePicker value={templateId} categoryFilter={data.businessType === "restaurant" ? "restaurant" : data.businessType === "personal" ? "personal" : data.businessType === "e-commerce" ? "e-commerce" : "cafe-bakery"} description="Choose a design" catalogValue={catalogTemplateId} onSelectCatalog={(id) => { setCatalogTemplateId(id); setGeneratedTemplateId(undefined); }} onChange={(id) => { setTemplateId(id); setCatalogTemplateId(undefined); setGeneratedTemplateId(undefined); }} selectedGeneratedTemplateId={generatedTemplateId} onSelectGenerated={(id) => { setGeneratedTemplateId(id); setCatalogTemplateId(undefined); }} generatedTemplates={generatedTemplates}/></TemplatePickerErrorBoundary></div>
-            <dl className="mt-7 divide-y divide-border rounded-2xl border border-border bg-card px-5">
-              {[["Business", data.businessName], ["Type", data.businessType === "restaurant" ? "Restaurant" : data.businessType === "personal" ? "Personal" : data.businessType === "e-commerce" ? "E-commerce store" : "Café"], ["Description", data.description], ["Phone", data.phone || "Not added"], ["Email", data.email || "Not added"], ["Address", data.address || "Not added"], ["Website address", `/site/${data.slug}`]].map(([label, value]) => <div className="grid gap-1 py-4 sm:grid-cols-[130px_1fr] sm:gap-4" key={label}><dt className="text-sm font-medium text-muted-foreground">{label}</dt><dd className="break-words text-sm font-medium text-foreground">{value}</dd></div>)}
+            <dl className="mt-7 divide-y divide-border rounded-card border border-border bg-card px-5">
+              {[["Business", data.businessName], ["Website type", websiteTypeLabel(categoryForBusinessType(data.businessType))], ["Description", data.description], ["Phone", data.phone || "Not added"], ["Email", data.email || "Not added"], ["Address", data.address || "Not added"], ["Website address", `/site/${data.slug}`]].map(([label, value]) => <div className="grid gap-1 py-4 sm:grid-cols-[130px_1fr] sm:gap-4" key={label}><dt className="text-sm font-medium text-muted-foreground">{label}</dt><dd className="break-words text-sm font-medium text-foreground">{value}</dd></div>)}
             </dl>
+            {typeState.needsConfirmation && <WebsiteTypeConfirmation category={categoryForBusinessType(data.businessType)} checked={typeConfirmed} onChange={setTypeConfirmed}/>}
           </>}
 
-          {error && <p className="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">{error}</p>}
+          {error && <p className="mt-5 rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-danger" role="alert">{error}</p>}
 
-          <div className="mt-8 flex flex-col-reverse gap-3 border-t border-[#eef0e9] pt-6 sm:flex-row sm:justify-between">
-            {step > (createAnother ? 2 : 1) ? <button className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full border border-[#d9e0d8] px-5 text-sm font-semibold text-[#405449] hover:bg-[#f4f6f1] disabled:opacity-60" disabled={busy} onClick={() => void goBack()} type="button"><ArrowLeft size={16} /> Back</button> : <span />}
-            {step < 4 ? <button className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#176b4e] px-6 text-sm font-semibold text-white hover:bg-[#10573e] disabled:opacity-60" disabled={busy} onClick={() => void continueStep()} type="button">{busy ? "Saving…" : step === 1 ? "Begin setup" : "Continue"}<ArrowRight size={16} /></button> : <button className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#176b4e] px-6 text-sm font-semibold text-white hover:bg-[#10573e] disabled:opacity-60" disabled={busy} onClick={() => void submit()} type="button">{busy ? "Creating draft…" : "Create my website draft"}<Check size={16} /></button>}
+          <div className="mt-8 flex flex-col-reverse gap-3 border-t border-border pt-6 sm:flex-row sm:justify-between">
+            {step > (createAnother ? 2 : 1) ? <button className="inline-flex min-h-12 items-center justify-center gap-2 rounded-control border border-border px-5 text-sm font-semibold text-muted-foreground hover:bg-muted disabled:opacity-60" disabled={busy} onClick={() => void goBack()} type="button"><ArrowLeft size={16} /> Back</button> : <span />}
+            {step < 4 ? <button className="inline-flex min-h-12 items-center justify-center gap-2 rounded-control bg-primary px-6 text-sm font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-60" disabled={busy} onClick={() => void continueStep()} type="button">{busy ? "Saving…" : step === 1 ? "Begin setup" : "Continue"}<ArrowRight size={16} /></button> : <button className="inline-flex min-h-12 items-center justify-center gap-2 rounded-control bg-primary px-6 text-sm font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-60" disabled={busy} onClick={() => void submit()} type="button">{busy ? "Creating draft…" : "Create my website draft"}<Check size={16} /></button>}
           </div>
         </section>
       </main>

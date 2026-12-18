@@ -17,7 +17,7 @@ export function TestPlanStatus({ startedAt, expiresAt, className = "" }: { start
   }, [expiresAt]);
   const remaining = Date.parse(expiresAt) - now;
   const date = (value: string) => new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" }).format(new Date(value));
-  return <><div className="mb-3 flex flex-wrap items-center gap-2"><span className="text-sm font-semibold">Test Plan</span><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${isActive ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200" : "bg-muted text-muted-foreground"}`}>{isActive ? "Active" : "Expired"}</span></div><dl aria-label="Test Plan timing" className={`grid gap-3 sm:grid-cols-3 ${className}`}>
+  return <><div className="mb-3 flex flex-wrap items-center gap-2"><span className="text-sm font-semibold">Test Plan</span><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${isActive ? "bg-success-soft text-success" : "bg-muted text-muted-foreground"}`}>{isActive ? "Active" : "Expired"}</span></div><dl aria-label="Test Plan timing" className={`grid gap-3 sm:grid-cols-3 ${className}`}>
     <div><dt className="text-xs font-medium text-muted-foreground">Activated</dt><dd className="mt-1 text-sm font-semibold">{date(startedAt)}</dd></div>
     <div><dt className="text-xs font-medium text-muted-foreground">Expires</dt><dd className="mt-1 text-sm font-semibold">{date(expiresAt)}</dd></div>
     {isActive && <div><dt className="text-xs font-medium text-muted-foreground">Time remaining</dt><dd aria-live="off" className="mt-1 text-sm font-semibold tabular-nums">{remainingLabel(remaining)}</dd></div>}

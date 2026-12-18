@@ -233,6 +233,29 @@ test("new website content is a one-time snapshot of mutable master defaults", as
   assert.equal((websiteB?.hero as { title: string }).title, "Updated Noir heading");
 });
 
+test("template-studio designs start from the template sample when no defaults were saved", async () => {
+  const fake = makePool({});
+  await createWebsite({ slug: "crumb-new", businessName: "Mimi Bakery", description: "Fresh bread daily", templateId: "butter-crumb" }, actorId, fake.getPool);
+  const sample = createInitialCafeTemplateDefaults("butter-crumb");
+  const created = fake.state.content as { businessName: string; slug: string; menu?: { categories: { items: unknown[] }[] }; presentation: { design: string } };
+  assert.equal(created.businessName, "Mimi Bakery");
+  assert.equal(created.slug, "crumb-new");
+  assert.equal(created.presentation.design, "butter-crumb");
+  assert.deepEqual(created.menu?.categories.map((category) => category.items.length), sample.menu?.categories.map((category) => category.items.length));
+});
+
+test("saving new template defaults never changes websites that already exist", async () => {
+  const master = createInitialCafeTemplateDefaults("cafe-heritage");
+  const fake = makePool({ masterContent: master });
+  await createWebsite({ slug: "heritage-a", businessName: "Cafe A", description: "Cafe A description", templateId: "cafe-heritage" }, actorId, fake.getPool);
+  const existing = fake.state.content as unknown as { menu: { categories: { name: string; items: { name: string }[] }[] } };
+  const before = JSON.stringify(existing);
+  master.menu!.categories[0]!.name = "Renamed by admin";
+  master.menu!.categories[0]!.items.splice(0, 1);
+  assert.equal(JSON.stringify(existing), before);
+  assert.notEqual(existing.menu.categories[0]!.name, "Renamed by admin");
+});
+
 test("invalid persisted template defaults fail closed and roll back website creation", async () => {
   const invalid = { ...createInitialCafeTemplateDefaults("modern-editorial"), presentation: { ...createInitialCafeTemplateDefaults("modern-editorial").presentation, design: "cafe-urban" } };
   const fake = makePool({ masterContent: invalid });
@@ -293,9 +316,10 @@ test("customer website ownership is created in the same transaction after the in
   const fake = makePool();
   let entitlementChecked = false;
   let entitlementCheckCallIndex = -1;
-  await createWebsite({ slug: "owner-cafe", businessName: "Owner Cafe", description: "A customer website." }, actorId, fake.getPool, actorId, async (_transaction, customerId) => { entitlementCheckCallIndex = fake.sqlCalls.length; entitlementChecked = customerId === actorId; });
+  await createWebsite({ slug: "owner-cafe", businessName: "Owner Cafe", description: "A customer website.", accountCategory: "cafe-bakery" }, actorId, fake.getPool, actorId, async (_transaction, customerId) => { entitlementCheckCallIndex = fake.sqlCalls.length; entitlementChecked = customerId === actorId; });
   assert.equal(entitlementChecked, true);
-  assert.deepEqual(fake.sqlCalls.filter(({ sql }) => sql.startsWith("INSERT INTO public.")).map(({ sql }) => sql.match(/INSERT INTO public\.(\w+)/u)?.[1]), ["websites", "website_drafts", "website_memberships", "activity_events"]);
+  // The first website also records the account's category (one category per account).
+  assert.deepEqual(fake.sqlCalls.filter(({ sql }) => sql.startsWith("INSERT INTO public.")).map(({ sql }) => sql.match(/INSERT INTO public\.(\w+)/u)?.[1]), ["customer_account_categories", "websites", "website_drafts", "website_memberships", "activity_events"]);
   assert.deepEqual(fake.events, ["BEGIN", "COMMIT"]);
   const accountLock = fake.sqlCalls.findIndex(({ sql }) => sql.includes("FROM public.users WHERE id = $1 AND platform_role = 'client' AND is_active = true FOR UPDATE"));
   assert.ok(accountLock >= 0, "the customer account row is locked");
@@ -305,7 +329,7 @@ test("customer website ownership is created in the same transaction after the in
 test("additional customer websites keep website expiry independent of account subscription expiry", async () => {
   const expiry = new Date("2027-11-21T23:59:59.999Z");
   const fake = makePool({ lifecycleExpiry: expiry });
-  const result = await createWebsite({ slug: "owner-second-site", businessName: "Second Site", description: "A second customer website." }, actorId, fake.getPool, actorId, async () => {});
+  const result = await createWebsite({ slug: "owner-second-site", businessName: "Second Site", description: "A second customer website.", accountCategory: "cafe-bakery" }, actorId, fake.getPool, actorId, async () => {});
   assert.equal(result.expiresAt, null);
   assert.equal(fake.state.website?.expires_at, null);
   assert.equal(fake.sqlCalls.some(({sql})=>sql.startsWith("SELECT subscription_expires_at")),false);
@@ -333,7 +357,7 @@ test("customer creation transforms the cafe draft and finalizes onboarding withi
   const fake = makePool();
   const calls: string[] = [];
   const result = await createWebsite(
-    { slug: "welcome-cafe", businessName: "Welcome Cafe", description: "Coffee and injera." },
+    { slug: "welcome-cafe", businessName: "Welcome Cafe", description: "Coffee and injera.", accountCategory: "cafe-bakery" },
     actorId,
     fake.getPool,
     actorId,
@@ -352,20 +376,20 @@ test("customer creation transforms the cafe draft and finalizes onboarding withi
 
 test("owner membership failure rolls back customer website creation", async () => {
   const fake = makePool({ failOwnerMembership: true });
-  await assert.rejects(createWebsite({ slug: "owner-cafe", businessName: "Owner Cafe", description: "A customer website." }, actorId, fake.getPool, actorId, async () => {}), /membership insert failed/u);
+  await assert.rejects(createWebsite({ slug: "owner-cafe", businessName: "Owner Cafe", description: "A customer website.", accountCategory: "cafe-bakery" }, actorId, fake.getPool, actorId, async () => {}), /membership insert failed/u);
   assert.deepEqual(fake.events, ["BEGIN", "ROLLBACK"]);
 });
 
 test("customer website creation fails closed without an entitlement policy", async () => {
   const fake = makePool();
-  await assert.rejects(createWebsite({ slug: "owner-cafe", businessName: "Owner Cafe", description: "A customer website." }, actorId, fake.getPool, actorId), (error: unknown) => error instanceof ApiError && error.code === "ENTITLEMENT_POLICY_UNAVAILABLE");
+  await assert.rejects(createWebsite({ slug: "owner-cafe", businessName: "Owner Cafe", description: "A customer website.", accountCategory: "cafe-bakery" }, actorId, fake.getPool, actorId), (error: unknown) => error instanceof ApiError && error.code === "ENTITLEMENT_POLICY_UNAVAILABLE");
   assert.deepEqual(fake.events, []);
 });
 
 test("a denied customer website limit rolls back before any website records are inserted", async () => {
   const fake = makePool();
   await assert.rejects(
-    createWebsite({ slug: "at-limit", businessName: "At Limit Cafe", description: "A customer website." }, actorId, fake.getPool, actorId, async () => {
+    createWebsite({ slug: "at-limit", businessName: "At Limit Cafe", description: "A customer website.", accountCategory: "cafe-bakery" }, actorId, fake.getPool, actorId, async () => {
       throw new ApiError(403, "WEBSITE_LIMIT_REACHED", "This account has reached its current plan website limit.");
     }),
     (error: unknown) => error instanceof ApiError && error.code === "WEBSITE_LIMIT_REACHED",
@@ -407,6 +431,8 @@ test("concurrent customer website creations serialize on the customer row before
             return { rows: [{ id: String(values?.[0]), slug: String(values?.[1]), status: "active", expires_at: null, created_at: now, updated_at: now }], rowCount: 1 } as unknown as QueryResult<Row>;
           }
           if (sql.startsWith("SELECT is_visible FROM public.platform_template_visibility")) return { rows: [{ is_visible: true }], rowCount: 1 } as unknown as QueryResult<Row>;
+          if (sql.includes("FROM public.customer_account_categories")) return { rows: [], rowCount: 0 } as unknown as QueryResult<Row>;
+          if (sql.startsWith("INSERT INTO public.customer_account_categories")) return { rows: [], rowCount: 1 } as unknown as QueryResult<Row>;
           if (sql.startsWith("SELECT template_id,content,revision,updated_at FROM public.platform_template_defaults")) return { rows: [], rowCount: 0 } as unknown as QueryResult<Row>;
           if (sql.startsWith("INSERT INTO public.website_drafts")) return { rows: [{ revision: 1, updated_at: now }], rowCount: 1 } as unknown as QueryResult<Row>;
           if (sql.startsWith("INSERT INTO public.website_memberships")) { createdOwnerWebsite = true; return { rows: [], rowCount: 1 } as unknown as QueryResult<Row>; }
@@ -417,7 +443,7 @@ test("concurrent customer website creations serialize on the customer row before
       };
     },
   } as unknown as ManagedDatabasePool;
-  const create = (slug: string) => createWebsite({ slug, businessName: "Cafe", description: "A customer website." }, actorId, () => pool, actorId, (tx, customerId) => assertCustomerWebsiteEntitlement(tx, customerId));
+  const create = (slug: string) => createWebsite({ slug, businessName: "Cafe", description: "A customer website.", accountCategory: "cafe-bakery" }, actorId, () => pool, actorId, (tx, customerId) => assertCustomerWebsiteEntitlement(tx, customerId));
   const results = await Promise.allSettled([create("first-site"), create("second-site")]);
   assert.equal(results.filter((result) => result.status === "fulfilled").length, 1);
   const denied = results.find((result) => result.status === "rejected");

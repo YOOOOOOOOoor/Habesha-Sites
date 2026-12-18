@@ -13,6 +13,7 @@ import { calculateBillingPeriodEnd } from "./billingPeriod.js";
 import { calculatePercentageDiscount } from "./pricingPromotionService.js";
 import { hasPendingScheduledDowngrade } from "./subscriptionControlState.js";
 import { getAdminBusinessPlusGrantStatus, isAdminBusinessPlusGrantInPaidWindow } from "./adminBusinessPlusGrant.js";
+import { isCheckoutPeriodEnabled, quoteCustomerPrice, readAccountCategory, readCategoryPrices, selectEffectiveAmount } from "./accountCategoryService.js";
 
 type GetPool = () => Pick<ManagedDatabasePool, "connect">;
 export const MAX_PAYMENT_RECEIPT_BYTES = 5 * 1024 * 1024;
@@ -40,6 +41,7 @@ function payment(row: Record<string, unknown>) {
     rejectionReason: row.rejection_reason === null ? null : String(row.rejection_reason),
     ...(row.request_type === undefined ? {} : { requestType: row.request_type }),
     ...(row.pricing_snapshot === undefined ? {} : { pricingSnapshot: row.pricing_snapshot === null ? null : PaymentPricingSnapshotSchema.safeParse(row.pricing_snapshot).success ? row.pricing_snapshot : null }),
+    ...(row.account_category_key === undefined ? {} : { accountCategoryKey: row.account_category_key === null ? null : String(row.account_category_key) }),
     ...(row.subscription_period_started_at == null ? {} : { subscriptionPeriod: {
       startedAt: iso(row.subscription_period_started_at as Date | string),
       endsAt: row.subscription_period_ends_at == null ? null : iso(row.subscription_period_ends_at as Date | string),
@@ -59,11 +61,12 @@ export async function listAvailablePaymentAccounts(getPool: GetPool) {
   } finally { client.release(); }
 }
 
-export async function listCustomerPaymentPrices(getPool: GetPool) {
+/** Prices a customer can pay. With a customerId, amounts are the server's price for that account's category. */
+export async function listCustomerPaymentPrices(getPool: GetPool, customerId?: string) {
   const client = await getPool().connect();
   try {
     const result = await client.query<Record<string, unknown>>(
-      `SELECT price.id,price.plan_key,price.currency,price.billing_period,price.amount,promo.id promotion_id,promo.name promotion_name,promo.percentage promotion_percentage,promo.starts_at promotion_starts_at,promo.ends_at promotion_ends_at
+      `SELECT price.id,price.plan_key,price.currency,price.billing_period,price.amount,plan.monthly_checkout_enabled,plan.annual_checkout_enabled,promo.id promotion_id,promo.name promotion_name,promo.percentage promotion_percentage,promo.starts_at promotion_starts_at,promo.ends_at promotion_ends_at
        FROM public.customer_plan_prices price
        JOIN public.customer_plans plan USING(plan_key)
        JOIN public.customer_plan_price_versions version ON version.id=price.current_price_version_id AND version.plan_key=price.plan_key AND version.purchasable
@@ -72,7 +75,10 @@ export async function listCustomerPaymentPrices(getPool: GetPool) {
          AND price.billing_period IN ('monthly','annual')
        ORDER BY price.plan_key,price.currency,price.billing_period,price.id`,
     );
-    return { prices: result.rows.map((row) => {const amount=Number(row.amount);const percentage=row.promotion_percentage==null?null:Number(row.promotion_percentage);const discount=percentage===null?{discountAmount:0,finalAmount:amount}:calculatePercentageDiscount(amount,percentage);return{id:String(row.id),planKey:row.plan_key,currency:String(row.currency).trim(),billingPeriod:String(row.billing_period),amount,...(percentage===null?{}:{promotion:{id:String(row.promotion_id),name:String(row.promotion_name),percentage,discountAmount:discount.discountAmount,finalAmount:discount.finalAmount,startsAt:iso(row.promotion_starts_at as Date|string),endsAt:iso(row.promotion_ends_at as Date|string)}})};}) };
+    const account = customerId ? await readAccountCategory(client, customerId) : null;
+    const accountCategoryKey = account?.categoryKey ?? null;
+    const categoryPrices = accountCategoryKey ? await readCategoryPrices(client, accountCategoryKey) : new Map<string, { id: string; amount: number | null }>();
+    return { prices: result.rows.map((row) => {const defaultAmount=Number(row.amount);const effective=selectEffectiveAmount(defaultAmount,categoryPrices.get(`${String(row.plan_key)}:${String(row.billing_period)}`)?.amount);const amount=effective.amount;const quoteFields=customerId?{defaultAmount,accountCategoryKey,priceSource:effective.priceSource,checkoutAvailable:isCheckoutPeriodEnabled(row,String(row.billing_period))}:{};const percentage=row.promotion_percentage==null?null:Number(row.promotion_percentage);const discount=percentage===null?{discountAmount:0,finalAmount:amount}:calculatePercentageDiscount(amount,percentage);return{id:String(row.id),planKey:row.plan_key,currency:String(row.currency).trim(),billingPeriod:String(row.billing_period),amount,...quoteFields,...(percentage===null?{}:{promotion:{id:String(row.promotion_id),name:String(row.promotion_name),percentage,discountAmount:discount.discountAmount,finalAmount:discount.finalAmount,startsAt:iso(row.promotion_starts_at as Date|string),endsAt:iso(row.promotion_ends_at as Date|string)}})};}) };
   } finally { client.release(); }
 }
 
@@ -173,7 +179,7 @@ export async function readPaymentReceipt(receiptId: string, viewerId: string, is
   return { bytes: await storage.read(row.storage_key), mediaType: row.media_type };
 }
 
-const paymentColumns = `id,plan_change_request_id,plan_key,price_id,billing_period,amount,currency,method,transaction_reference,receipt_id,status,submitted_at,reviewed_by_user_id,reviewed_at,rejection_reason,pricing_snapshot`;
+const paymentColumns = `id,plan_change_request_id,plan_key,price_id,billing_period,amount,currency,method,transaction_reference,receipt_id,status,submitted_at,reviewed_by_user_id,reviewed_at,rejection_reason,pricing_snapshot,account_category_key`;
 const paymentReviewColumns = `${paymentColumns},customer_id`;
 
 async function activateVerifiedSubscription(tx: DatabaseQueryExecutor, input: {
@@ -230,7 +236,7 @@ export async function createPaymentRequest(input: { planChangeRequestId: string;
       if(intent.rows[0].request_type==="renewal"&&controls.rows[0]?.cancel_at_period_end)throw new ApiError(409,"SUBSCRIPTION_CANCELLATION_PENDING","Reactivate the subscription before submitting renewal payment.");
       if(intent.rows[0].request_type==="renewal"&&hasPendingScheduledDowngrade(controls.rows[0]?.scheduled_downgrade_plan_key,controls.rows[0]?.scheduled_downgrade_applied_at))throw new ApiError(409,"SUBSCRIPTION_DOWNGRADE_PENDING","Cancel the scheduled downgrade before submitting renewal payment.");
       const price = await tx.query<Record<string, unknown>>(
-        `SELECT price.id,price.plan_key,price.billing_period,price.amount,price.currency,price.current_price_version_id,promo.id promotion_id,promo.name promotion_name,promo.percentage promotion_percentage,promo.starts_at promotion_starts_at,promo.ends_at promotion_ends_at
+        `SELECT price.id,price.plan_key,price.billing_period,price.amount,price.currency,price.current_price_version_id,plan.monthly_checkout_enabled,plan.annual_checkout_enabled,promo.id promotion_id,promo.name promotion_name,promo.percentage promotion_percentage,promo.starts_at promotion_starts_at,promo.ends_at promotion_ends_at
          FROM public.customer_plan_prices price JOIN public.customer_plans plan USING(plan_key)
          JOIN public.customer_plan_price_versions version ON version.id=price.current_price_version_id AND version.plan_key=price.plan_key AND version.purchasable
          LEFT JOIN LATERAL (SELECT id,name,percentage,starts_at,ends_at FROM public.customer_plan_promotions WHERE plan_key=price.plan_key AND is_active AND starts_at<=clock_timestamp() AND ends_at>clock_timestamp() AND (billing_period='both' OR billing_period=price.billing_period) AND price.billing_period IN ('monthly','annual') ORDER BY starts_at DESC LIMIT 1) promo ON true
@@ -243,17 +249,21 @@ export async function createPaymentRequest(input: { planChangeRequestId: string;
         const normalizePeriod=(value:string)=>value==="yearly"?"annual":value;
         if(renewalPeriod&&normalizePeriod(selectedPeriod)!==normalizePeriod(renewalPeriod))throw new ApiError(409,"RENEWAL_BILLING_PERIOD_MISMATCH","Choose the billing period currently set for your next renewal.");
       }
-      const originalAmount=Number(selected.amount);const percentage=selected.promotion_percentage==null?null:Number(selected.promotion_percentage);const discount=percentage===null?{discountAmount:0,finalAmount:originalAmount}:calculatePercentageDiscount(originalAmount,percentage);
+      // A new purchase needs checkout open for its billing period; renewals of an existing period stay allowed.
+      if(intent.rows[0].request_type!=="renewal"&&!isCheckoutPeriodEnabled(selected,selectedPeriod))throw new ApiError(409,"CHECKOUT_PERIOD_UNAVAILABLE",`${selectedPeriod==="monthly"?"Monthly":"Yearly"} checkout is not available for this plan right now. Choose another billing period.`);
+      // The amount always comes from the server: plan x account category x billing period. The client only picks the price row.
+      const quote=await quoteCustomerPrice(tx,{customerId,planKey:String(selected.plan_key),billingPeriod:selectedPeriod,defaultAmount:Number(selected.amount)});
+      const originalAmount=quote.amount;const percentage=selected.promotion_percentage==null?null:Number(selected.promotion_percentage);const discount=percentage===null?{discountAmount:0,finalAmount:originalAmount}:calculatePercentageDiscount(originalAmount,percentage);
       if(discount.finalAmount<=0)throw new ApiError(422,"PROMOTION_FINAL_PRICE_INVALID","The promotion results in a zero payable amount and cannot be used for manual payment.");
-      const pricingSnapshot={priceVersionId:String(selected.current_price_version_id),originalAmount,discountAmount:discount.discountAmount,finalAmount:discount.finalAmount,promotion:percentage===null?null:{id:String(selected.promotion_id),name:String(selected.promotion_name),percentage,startsAt:iso(selected.promotion_starts_at as Date|string),endsAt:iso(selected.promotion_ends_at as Date|string)}};
+      const pricingSnapshot={priceVersionId:String(selected.current_price_version_id),originalAmount,discountAmount:discount.discountAmount,finalAmount:discount.finalAmount,promotion:percentage===null?null:{id:String(selected.promotion_id),name:String(selected.promotion_name),percentage,startsAt:iso(selected.promotion_starts_at as Date|string),endsAt:iso(selected.promotion_ends_at as Date|string)},accountCategoryKey:quote.accountCategoryKey,categoryPriceId:quote.categoryPriceId,defaultAmount:quote.defaultAmount,priceSource:quote.priceSource};
       const account = await tx.query("SELECT 1 FROM public.payment_accounts WHERE method=$1 AND is_active", [input.method]);
       if (!account.rows[0]) throw new ApiError(422, "PAYMENT_METHOD_UNAVAILABLE", "That payment method is not currently available.");
       const receipt = await tx.query<{ id: string }>("SELECT id FROM public.payment_receipts WHERE id=$1 AND customer_id=$2 FOR UPDATE", [input.receiptId,customerId]);
       if (!receipt.rows[0]) throw new ApiError(422, "PAYMENT_RECEIPT_INVALID", "Upload a receipt that belongs to your account.");
       const inserted = await tx.query<Record<string, unknown>>(
-        `INSERT INTO public.customer_payment_requests(customer_id,plan_change_request_id,plan_key,price_id,price_version_id,billing_period,amount,currency,method,transaction_reference,receipt_id,pricing_snapshot)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb) RETURNING ${paymentColumns}`,
-        [customerId,input.planChangeRequestId,selected.plan_key,selected.id,selected.current_price_version_id,selected.billing_period,discount.finalAmount,selected.currency,input.method,input.transactionReference.trim(),input.receiptId,JSON.stringify(pricingSnapshot)],
+        `INSERT INTO public.customer_payment_requests(customer_id,plan_change_request_id,plan_key,price_id,price_version_id,billing_period,amount,currency,method,transaction_reference,receipt_id,pricing_snapshot,account_category_key,category_price_id)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14) RETURNING ${paymentColumns}`,
+        [customerId,input.planChangeRequestId,selected.plan_key,selected.id,selected.current_price_version_id,selected.billing_period,discount.finalAmount,selected.currency,input.method,input.transactionReference.trim(),input.receiptId,JSON.stringify(pricingSnapshot),quote.accountCategoryKey,quote.categoryPriceId],
       );
       await createCustomerNotificationOnce(tx,{userId:customerId,type:"payment_submitted",title:"Payment submitted",message:"Your payment details were submitted for review. Your plan remains unchanged until the payment is verified.",targetPath:"/customer/subscription",sourceEventType:"payment.submitted",sourceEventId:String(inserted.rows[0]!.id)});
       return payment(inserted.rows[0]!);
@@ -476,7 +486,8 @@ export async function recordAdminCashPayment(input:{idempotencyKey:string;custom
     if(renewal){const controls=await tx.query<{cancel_at_period_end:boolean;scheduled_downgrade_plan_key:string|null;scheduled_downgrade_applied_at:Date|string|null}>("SELECT cancel_at_period_end,scheduled_downgrade_plan_key,scheduled_downgrade_applied_at FROM public.customer_subscriptions WHERE customer_id=$1",[input.customerId]);if(controls.rows[0]?.cancel_at_period_end)throw new ApiError(409,"SUBSCRIPTION_CANCELLATION_PENDING","Reactivate the subscription before recording renewal payment.");if(hasPendingScheduledDowngrade(controls.rows[0]?.scheduled_downgrade_plan_key,controls.rows[0]?.scheduled_downgrade_applied_at))throw new ApiError(409,"SUBSCRIPTION_DOWNGRADE_PENDING","Cancel the scheduled downgrade before recording renewal payment.");}
     const price=await tx.query<{plan_key:string;amount:string;currency:string;billing_period:string}>("SELECT price.plan_key,price.amount,price.currency,price.billing_period FROM public.customer_plan_prices price JOIN public.customer_plans plan USING(plan_key) JOIN public.customer_plan_price_versions version ON version.id=price.current_price_version_id AND version.plan_key=price.plan_key AND version.purchasable WHERE price.id=$1 AND price.is_active AND plan.is_active FOR SHARE OF price,plan,version",[input.priceId]);
     const selected=price.rows[0];
-    if(!selected||selected.plan_key!==input.planKey||Number(selected.amount)!==input.amount||selected.currency.trim()!==input.currency.trim()||!(selected.billing_period==="monthly"||selected.billing_period==="annual"))throw new ApiError(422,"CASH_PAYMENT_TERMS_INVALID","The amount, currency, billing model, and plan must match an active configured monthly or annual price.");
+    const cashQuote=selected?await quoteCustomerPrice(tx,{customerId:input.customerId,planKey:selected.plan_key,billingPeriod:selected.billing_period,defaultAmount:Number(selected.amount)}):null;
+    if(!selected||!cashQuote||selected.plan_key!==input.planKey||cashQuote.amount!==input.amount||selected.currency.trim()!==input.currency.trim()||!(selected.billing_period==="monthly"||selected.billing_period==="annual"))throw new ApiError(422,"CASH_PAYMENT_TERMS_INVALID","The amount, currency, billing model, and plan must match an active configured monthly or annual price.");
     const lifecycle=await tx.query("SELECT customer_id FROM public.customer_lifecycles WHERE customer_id=$1 FOR UPDATE",[input.customerId]);
     if(!lifecycle.rowCount)throw new ApiError(404,"CUSTOMER_NOT_FOUND","The customer lifecycle was not found.");
     const requestId=input.idempotencyKey;
@@ -487,10 +498,10 @@ export async function recordAdminCashPayment(input:{idempotencyKey:string;custom
       const conflicted=await findCashPaymentOperation(tx,input.idempotencyKey);
       return replayCashPayment(conflicted.rows[0],replayInput);
     }
-    const payment=await tx.query<{id:string;customer_id:string;plan_key:string;price_id:string;amount:string;currency:string;paid_at:string}>(`INSERT INTO public.admin_cash_payments(customer_id,plan_change_request_id,plan_key,price_id,amount,currency,accepted_by_user_id,paid_at,note,reference)
-      VALUES($1,$2,$3,$4,$5,$6,$7,COALESCE($8::timestamptz,transaction_timestamp()),$9,$10) RETURNING id,customer_id,plan_key,price_id,amount,currency,to_char(paid_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS paid_at`,[input.customerId,requestId,input.planKey,input.priceId,selected.amount,selected.currency.trim(),adminId,input.paidAt??null,input.note?.trim()||null,input.reference?.trim()||null]);
+    const payment=await tx.query<{id:string;customer_id:string;plan_key:string;price_id:string;amount:string;currency:string;paid_at:string}>(`INSERT INTO public.admin_cash_payments(customer_id,plan_change_request_id,plan_key,price_id,amount,currency,accepted_by_user_id,paid_at,note,reference,account_category_key)
+      VALUES($1,$2,$3,$4,$5,$6,$7,COALESCE($8::timestamptz,transaction_timestamp()),$9,$10,$11) RETURNING id,customer_id,plan_key,price_id,amount,currency,to_char(paid_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS paid_at`,[input.customerId,requestId,input.planKey,input.priceId,cashQuote.amount,selected.currency.trim(),adminId,input.paidAt??null,input.note?.trim()||null,input.reference?.trim()||null,cashQuote.accountCategoryKey]);
     const cash=payment.rows[0];
-    if(!cash||cash.customer_id!==input.customerId||cash.plan_key!==input.planKey||cash.price_id!==input.priceId||Number(cash.amount)!==Number(selected.amount)||cash.currency.trim()!==selected.currency.trim())throw new Error("The recorded cash payment does not match its validated customer, plan, price, amount, and currency.");
+    if(!cash||cash.customer_id!==input.customerId||cash.plan_key!==input.planKey||cash.price_id!==input.priceId||Number(cash.amount)!==cashQuote.amount||cash.currency.trim()!==selected.currency.trim())throw new Error("The recorded cash payment does not match its validated customer, plan, price, amount, and currency.");
     // The cash table is immutable and has no version reference. Keep its original
     // terms untouched and bind a separate snapshot to it through source_cash_payment_id.
     const cashPriceVersion=await tx.query<{id:string}>(`INSERT INTO public.customer_plan_price_versions

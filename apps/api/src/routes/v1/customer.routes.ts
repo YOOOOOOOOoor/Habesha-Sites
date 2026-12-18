@@ -1,3 +1,6 @@
+import { CustomerTemporaryLimitsSchema, CustomerWebsiteTypesSchema } from "@habesha/contracts";
+import { listCustomerTemporaryLimits } from "../../subscriptions/customerTemporaryLimitsService.js";
+import { listWebsiteTypePrices, readAccountCategory } from "../../subscriptions/accountCategoryService.js";
 import { Router } from "express";
 import express from "express";
 import { createHash } from "node:crypto";
@@ -153,8 +156,22 @@ export function createCustomerRouter(getPool: GetPool, receiptStorage: MediaStor
     catch (error) { next(error); }
   });
 
-  router.get("/payment-prices", async (_request, response, next) => {
-    try { response.status(200).json(makeApiSuccessResponse(CustomerPaymentPricesSchema.parse(await listCustomerPaymentPrices(getPool)))); }
+  router.get("/website-types", async (request, response, next) => {
+    const client = await getPool().connect();
+    try { response.status(200).json(makeApiSuccessResponse(CustomerWebsiteTypesSchema.parse({ accountCategory: await readAccountCategory(client, request.authenticatedUser!.id), types: await listWebsiteTypePrices(client) }))); }
+    catch (error) { next(error); }
+    finally { client.release(); }
+  });
+
+  router.get("/subscription/temporary-limits", async (request, response, next) => {
+    const client = await getPool().connect();
+    try { response.status(200).json(makeApiSuccessResponse(CustomerTemporaryLimitsSchema.parse({ limits: await listCustomerTemporaryLimits(client, request.authenticatedUser!.id) }))); }
+    catch (error) { next(error); }
+    finally { client.release(); }
+  });
+
+  router.get("/payment-prices", async (request, response, next) => {
+    try { response.status(200).json(makeApiSuccessResponse(CustomerPaymentPricesSchema.parse(await listCustomerPaymentPrices(getPool, request.authenticatedUser!.id)))); }
     catch (error) { next(error); }
   });
 
@@ -313,7 +330,7 @@ export function createCustomerRouter(getPool: GetPool, receiptStorage: MediaStor
     try {
       const actor = request.authenticatedUser!;
       const body = response.locals.validated?.body as z.infer<typeof CustomerWebsiteCreationInputSchema>;
-      const input = CreateWebsiteInputSchema.parse({ slug: body.slug, businessName: body.data.businessName, description: body.data.description, ...(body.catalogTemplateId ? { catalogTemplateId: body.catalogTemplateId } : {}), ...(body.generatedTemplateId ? { generatedTemplateId: body.generatedTemplateId } : {}), ...(body.templateId ? { templateId: body.templateId } : {}) });
+      const input = CreateWebsiteInputSchema.parse({ slug: body.slug, businessName: body.data.businessName, description: body.data.description, ...(body.catalogTemplateId ? { catalogTemplateId: body.catalogTemplateId } : {}), ...(body.generatedTemplateId ? { generatedTemplateId: body.generatedTemplateId } : {}), ...(body.templateId ? { templateId: body.templateId } : {}), ...(body.accountCategory ? { accountCategory: body.accountCategory } : {}) });
       const requestFingerprint = createHash("sha256").update(JSON.stringify({ ...body.data, slug: body.slug, catalogTemplateId: input.catalogTemplateId ?? null, templateId: input.templateId ?? null, generatedTemplateId: input.generatedTemplateId ?? null })).digest("hex");
       const website = await createWebsite(
         input,

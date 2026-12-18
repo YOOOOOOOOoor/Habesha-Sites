@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { WebsiteSlugSchema } from "./publicWebsite.js";
+import { AccountCategoryKeySchema } from "./accountCategory.js";
 import { CafeWebsiteAnyContentSchema } from "./cafeTemplate.js";
 import { ProductSchema, ProductCategorySchema, ProductInputSchema } from "./cafeTemplate.js";
 import { CafeTemplateDesignIdSchema } from "./templateDesign.js";
@@ -35,6 +36,8 @@ export const CreateWebsiteInputSchema = z.object({
   templateId: CafeTemplateDesignIdSchema.optional(),
   generatedTemplateId: GeneratedTemplateIdSchema.optional(),
   catalogTemplateId: CatalogTemplateIdSchema.optional(),
+  /** The account category the customer confirmed. Must match the template's category. */
+  accountCategory: AccountCategoryKeySchema.optional(),
 }).strict().superRefine((input, context) => {
   if (input.templateId && input.generatedTemplateId) {
     context.addIssue({ code: "custom", path: ["generatedTemplateId"], message: "Choose either a built-in or generated template." });

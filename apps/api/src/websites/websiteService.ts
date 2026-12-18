@@ -26,9 +26,14 @@ import type { DatabaseQueryExecutor, ManagedDatabasePool } from "../database/poo
 import { registerTransactionRollbackCleanup, withTransaction } from "../database/transaction.js";
 import { ApiError } from "../errors/apiError.js";
 import { readTemplateDefaultMediaForCopy, readTemplateDefaultsSnapshot } from "../settings/templateDefaults.js";
+
+/** Café designs whose first draft is the template sample when no platform defaults have been saved yet. */
+const STUDIO_SAMPLE_DESIGNS: ReadonlySet<string> = new Set(["cafe-urban", "cafe-heritage", "butter-crumb"]);
 import { createInitialCafeTemplateDefaults, CafeWebsiteContentV3Schema, GeneratedTemplateDesignConfigSchema, normalizeGeneratedTemplateDesignConfig } from "@habesha/contracts";
 import type { MediaStorage } from "../media/mediaStorage.js";
+import type { CafeWebsiteContentV3 } from "@habesha/contracts";
 import { inspectImage } from "../media/imageValidation.js";
+import { accountCategoryOfTemplate, assertTemplateCategoryForNewWebsite } from "../subscriptions/accountCategoryService.js";
 
 type GetPool = () => Pick<ManagedDatabasePool, "connect">;
 
@@ -340,6 +345,7 @@ export async function createWebsite(
       }
       let generatedDesignConfig: ReturnType<typeof GeneratedTemplateDesignConfigSchema.parse> | null = null;
       let generatedContentConfig: unknown | null = null;
+      let generatedCategory: string | null = null;
       if (generatedTemplateId) {
         const generated = await transaction.query<{ category: string; design_config: unknown; content_config: unknown; status: string; is_visible: boolean }>(
           `SELECT template.category,template.design_config,template.content_config,template.status,COALESCE(visibility.is_visible,true) AS is_visible
@@ -350,6 +356,7 @@ export async function createWebsite(
         const row = generated.rows[0];
         if (!row) throw new ApiError(404, "GENERATED_TEMPLATE_NOT_FOUND", "The selected generated template is unavailable.");
         if ((row.category ?? "cafe-bakery") !== "cafe-bakery") throw new ApiError(422, "TEMPLATE_NOT_READY", "Generated templates outside Cafe & Bakery are not supported yet.");
+        generatedCategory = row.category ?? "cafe-bakery";
         if (!row.is_visible || row.status === "archived") throw new ApiError(409, "TEMPLATE_HIDDEN", "Choose a visible template before creating a website.");
         try {
           generatedDesignConfig = normalizeGeneratedTemplateDesignConfig(row.design_config);
@@ -362,6 +369,15 @@ export async function createWebsite(
         [personalTemplateId ?? restaurantTemplateId ?? ecommerceTemplateId ?? designId],
       );
       if (templateVisibility.rows[0]?.is_visible === false) throw new ApiError(409, "TEMPLATE_HIDDEN", "Choose a visible template before creating a website.");
+      // One category per account: the template must match it, and the first website sets it.
+      if (ownerUserId) {
+        await assertTemplateCategoryForNewWebsite(transaction, {
+          customerId: ownerUserId,
+          templateCategory: accountCategoryOfTemplate(selectedCatalogId, generatedCategory),
+          confirmedCategory: input.accountCategory,
+          source: actorId === ownerUserId ? "customer_confirmed" : "admin",
+        });
+      }
       const inserted = await transaction.query<WebsiteRow>(
         `INSERT INTO public.websites (id, slug, status, expires_at, created_by_user_id)
          VALUES ($1, $2, 'active', $3::timestamptz, $4)
@@ -378,7 +394,9 @@ export async function createWebsite(
         ? master ?? createInitialPersonalWebsiteContent(personalTemplateId)
         : restaurantTemplateId
         ? master ?? createRestaurantCatalogDefaults(restaurantTemplateId === "restaurant-heritage" ? "Sable & Stone" : "Good Company", restaurantTemplateId === "restaurant-heritage" ? "luxury" : "modern")
-        : master ?? (() => {
+        // The template-studio designs start from their sample content even before an admin has saved defaults,
+        // so a new website looks like the template preview. This reads code defaults only; nothing is written.
+        : master ?? (STUDIO_SAMPLE_DESIGNS.has(designId) ? createInitialCafeTemplateDefaults(designId) : undefined) ?? (() => {
           const { content } = createInitialWebsiteTemplateContent(DEFAULT_WEBSITE_TEMPLATE.id, DEFAULT_WEBSITE_TEMPLATE.version, input);
           return { ...content, presentation: createInitialCafeTemplateDefaults(designId).presentation };
         })();
@@ -457,6 +475,8 @@ export async function createWebsite(
       copiedContent.seo.description = input.description.slice(0, 1000);
       const mediaIds = collectTemplateMediaIds(copiedContent);
       if (mediaIds.length && !templateMedia) throw new ApiError(503, "TEMPLATE_MEDIA_COPY_UNAVAILABLE", "Template images cannot be copied into this website right now.");
+      /** Template image id → the website's own copy, used to seed the store's products below. */
+      const copiedMediaIds = new Map<string, string>();
       for (const sourceId of mediaIds) {
         const source = await readTemplateDefaultMediaForCopy(transaction, generatedTemplateId ?? ecommerceTemplateId ?? designId, sourceId, templateMedia!.templateStorage);
         let image: ReturnType<typeof inspectImage>;
@@ -474,7 +494,11 @@ export async function createWebsite(
           [copyId, websiteId, storageKey, image.mediaType, image.width, image.height, source.bytes.length, actorId],
         );
         replaceTemplateMediaReference(copiedContent, sourceId, copyId);
+        copiedMediaIds.set(sourceId, copyId);
       }
+      // A store's products live in its own product records, not in the draft content: move the template's
+      // default catalog into fresh records for this website (new ids, its own image copies).
+      const seededCatalog = ecommerceTemplateId ? takeDefaultProductCatalog(copiedContent, copiedMediaIds) : undefined;
       const finalContent = CafeWebsiteContentV3Schema.parse(transformInitialContent ? transformInitialContent(copiedContent) : copiedContent);
       const draft = await transaction.query<{ revision: number; updated_at: Date | string }>(
         `INSERT INTO public.website_drafts
@@ -484,6 +508,7 @@ export async function createWebsite(
         [websiteId, JSON.stringify(finalContent), actorId, DEFAULT_WEBSITE_TEMPLATE.id, DEFAULT_WEBSITE_TEMPLATE.version, generatedDesignConfig ? JSON.stringify(generatedDesignConfig) : null, selectedCatalogId],
       );
       if (!draft.rows[0]) throw new Error("Website draft insert did not return the created draft.");
+      if (seededCatalog) await insertSeededProductCatalog(transaction, websiteId, seededCatalog);
       if (ownerUserId) {
         await transaction.query(
           `INSERT INTO public.website_memberships (id, website_id, user_id, role)
@@ -505,6 +530,41 @@ export async function createWebsite(
   } catch (error) {
     if (templateMedia) await Promise.all(stagedStorageKeys.map((key) => templateMedia.websiteStorage.remove(key).catch(() => undefined)));
     throwIfSlugConflict(error);
+  }
+}
+
+type SeededCatalog = { categories: CafeWebsiteContentV3["productCatalog"]["categories"]; products: CafeWebsiteContentV3["productCatalog"]["products"] };
+
+/**
+ * Takes the default products and categories out of copied template content and gives them new ids for
+ * the new website. Product images must be the website's own uploads, so images that were not copied
+ * are dropped, and a product left without images is not seeded.
+ */
+function takeDefaultProductCatalog(content: CafeWebsiteContentV3, copiedMediaIds: ReadonlyMap<string, string>): SeededCatalog {
+  const catalog = content.productCatalog;
+  const categoryIds = new Map(catalog.categories.map((category) => [category.id, randomUUID()]));
+  const categories = catalog.categories.map((category) => ({ ...category, id: categoryIds.get(category.id)! }));
+  const products = catalog.products.flatMap((product) => {
+    const images = product.images.flatMap((image) => {
+      const copyId = copiedMediaIds.get(image.id);
+      return copyId ? [{ ...image, id: copyId, imageUrl: `/media/${copyId}` }] : [];
+    });
+    if (!images.length) return [];
+    return [{ ...product, id: randomUUID(), categoryId: product.categoryId ? categoryIds.get(product.categoryId) ?? null : null, images }];
+  });
+  catalog.categories = [];
+  catalog.products = [];
+  return { categories, products };
+}
+
+async function insertSeededProductCatalog(executor: { query: (sql: string, values?: unknown[]) => Promise<unknown> }, websiteId: string, catalog: SeededCatalog): Promise<void> {
+  for (const category of catalog.categories) {
+    await executor.query("INSERT INTO public.website_product_categories (id, website_id, name, slug, sort_order) VALUES ($1,$2,$3,$4,$5)", [category.id, websiteId, category.name, category.slug, category.order]);
+  }
+  for (const product of catalog.products) {
+    await executor.query(`INSERT INTO public.website_products (id, website_id, category_id, slug, name, short_description, description, price, sale_price, images, colors, variants, specifications, availability, featured, publication_status)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8::numeric,$9::numeric,$10::jsonb,$11::jsonb,$12::jsonb,$13::jsonb,$14,$15,$16)`,
+    [product.id, websiteId, product.categoryId, product.slug, product.name, product.shortDescription, product.description, product.price, product.salePrice ?? null, JSON.stringify(product.images), JSON.stringify(product.colors), JSON.stringify(product.variants), JSON.stringify(product.specifications), product.availability, product.featured, product.publicationStatus]);
   }
 }
 

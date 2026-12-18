@@ -182,6 +182,8 @@ function editorFixture(revision = 1, generatedDesignConfig?: unknown) {
       if (statement.startsWith("UPDATE public.website_drafts")) { updateArgs.push(values ?? []); return { rows: [{ revision: revision + 1 }], rowCount: 1 } as unknown as QueryResult<Row>; }
       if (statement.startsWith("INSERT INTO public.activity_events")) { actors.push(String(values?.[2])); return { rows: [], rowCount: 1 } as unknown as QueryResult<Row>; }
       if (statement.startsWith("SELECT is_visible FROM public.platform_template_visibility WHERE template_id=$1")) return { rows: [{ is_visible: true }], rowCount: 1 } as unknown as QueryResult<Row>;
+      // Template-category check on template changes: this fixture website has no owner account category.
+      if (statement.startsWith("SELECT user_id FROM public.website_memberships") || statement.includes("FROM public.customer_account_categories")) return { rows: [], rowCount: 0 } as unknown as QueryResult<Row>;
       throw new Error(`Unexpected editor SQL: ${statement}`);
     },
     release() {},

@@ -1,3 +1,4 @@
+import { CustomerTemporaryLimitsSchema } from "@habesha/contracts";
 import { AdminCustomerPlanAssignmentsSchema, AdminPlanChangeRequestsSchema, CustomerPaymentPricesSchema, CustomerPaymentRequestsSchema, CustomerPlanHistorySchema, CustomerPlanChangeRequestsSchema, CustomerSubscriptionHistoryQuerySchema, CustomerSubscriptionHistoryResponseSchema, CustomerSubscriptionSummarySchema, CustomerTestPlanActivationResponseSchema, PaymentAccountsSchema, PaymentReceiptUploadSchema, PaymentRequestCreateSchema, PaymentRequestSchema, PlanChangeRequestSchema, PlanConfigurationUpdateSchema, RecurringPlanPricingUpdateSchema, PlanPricingAdminSchema, PlanPriceSchema, PlanPromotionCollectionSchema, PlanPromotionCreateSchema, PlanPromotionDeactivationSchema, PlanPromotionSchema, type PaymentRequestCreate, type PlanKey } from "@habesha/contracts";
 import { apiClient } from "@/lib/apiClient";
 import { apiSuccessDataOf } from "@/features/customer/customerApiResponse";
@@ -14,6 +15,8 @@ export async function fetchCustomerPlanRequests(){const r=await apiClient.get("/
 export async function requestCustomerPlanChange(requestedPlanKey:PlanKey,message?:string,requestType:"plan_change"|"renewal"="plan_change"){const r=await apiClient.post("/customer/plan-change-requests",{requestedPlanKey,requestType,...(message?{message}:{})});return PlanChangeRequestSchema.parse(apiSuccessDataOf(r.data));}
 export async function cancelCustomerPlanRequest(id:string){const r=await apiClient.post(`/customer/plan-change-requests/${encodeURIComponent(id)}/cancel`,{});return PlanChangeRequestSchema.parse(apiSuccessDataOf(r.data));}
 export async function fetchCustomerPaymentMethods(){const r=await apiClient.get("/customer/payment-methods");return PaymentAccountsSchema.parse(apiSuccessDataOf(r.data));}
+/** Temporary changes to the account's limits, active now or starting later. */
+export async function fetchCustomerTemporaryLimits(){const r=await apiClient.get("/customer/subscription/temporary-limits");return CustomerTemporaryLimitsSchema.parse(apiSuccessDataOf(r.data));}
 export async function fetchCustomerPaymentPrices(){const r=await apiClient.get("/customer/payment-prices");return CustomerPaymentPricesSchema.parse(apiSuccessDataOf(r.data));}
 export async function fetchCustomerPayments(){const r=await apiClient.get("/customer/payments");return CustomerPaymentRequestsSchema.parse(apiSuccessDataOf(r.data));}
 export async function uploadCustomerPaymentReceipt(file:File,onProgress?:(percent:number)=>void){const r=await apiClient.post("/customer/payments/receipts",file,{headers:{"Content-Type":file.type},onUploadProgress:(event)=>{if(event.total)onProgress?.(Math.round(event.loaded/event.total*100));}});return PaymentReceiptUploadSchema.parse(apiSuccessDataOf(r.data));}

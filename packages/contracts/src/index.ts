@@ -14,6 +14,7 @@ export * from "./generatedTemplate.js";
 export * from "./websites.js";
 export * from "./entitlements.js";
 export * from "./subscriptions.js";
+export * from "./accountCategory.js";
 export * from "./engagement.js";
 export * from "./emailDelivery.js";
 export * from "./team.js";
