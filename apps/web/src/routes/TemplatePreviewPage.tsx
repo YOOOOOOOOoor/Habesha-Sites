@@ -23,6 +23,7 @@ import { publicPreviewTemplate, resolvePublicGalleryTemplate, templatePreviewPat
 import { TEMPLATE_PALETTE_PRESETS } from "@/templates/templatePalettePresets";
 import { resolveTemplatePreviewLink, templatePreviewHashTarget } from "@/templates/templatePreviewNavigation";
 import { PORTFOLIO_RENDERER_KEY, findPortfolioProject } from "@/templates/personal/portfolioProjectRoutes";
+import { TEMPLATES_SECTION_PATH } from "@/features/marketing/marketingNavigation";
 import "@/styles/templateGallery.css";
 
 type PreviewContent = CafeWebsiteContentV3 | SharedWebsiteContentV1 | PersonalWebsiteContentV1;
@@ -202,8 +203,8 @@ class TemplatePreviewErrorBoundary extends Component<{ children: ReactNode }, { 
   render() {
     if (this.state.error) {
       return <div className="template-gallery marketing-home template-preview-not-found">
-        <Link className="template-preview-back" to="/templates"><ArrowLeft aria-hidden="true" size={16} /> Back to the template gallery</Link>
-        <main><span aria-hidden="true">!</span><p>Template preview</p><h1>This preview could not be displayed.</h1><p>{this.state.error.message || "The selected template renderer encountered an error."}</p><Link className="template-gallery-card__action" to="/templates">Explore available templates <ArrowRight aria-hidden="true" size={16} /></Link></main>
+        <Link className="template-preview-back" to={TEMPLATES_SECTION_PATH}><ArrowLeft aria-hidden="true" size={16} /> Back to templates</Link>
+        <main><span aria-hidden="true">!</span><p>Template preview</p><h1>This preview could not be displayed.</h1><p>{this.state.error.message || "The selected template renderer encountered an error."}</p><Link className="template-gallery-card__action" to={TEMPLATES_SECTION_PATH}>Explore available templates <ArrowRight aria-hidden="true" size={16} /></Link></main>
       </div>;
     }
     return this.props.children;
@@ -505,8 +506,8 @@ function TemplatePreviewPageContent() {
 
   if (!activeTemplate || !Renderer || !rendererContext) {
     return <div className="template-gallery marketing-home template-preview-not-found">
-      <Link className="template-preview-back" to="/templates"><ArrowLeft aria-hidden="true" size={16} /> Back to the template gallery</Link>
-      <main><span aria-hidden="true">✳</span><p>Template preview</p><h1>This design isn’t available.</h1><p>{publicBuiltInsError ?? generatedError ?? "That category and template combination could not be found in the public catalog or is not publicly available."}</p><Link className="template-gallery-card__action" to="/templates">Explore available templates <ArrowRight aria-hidden="true" size={16} /></Link></main>
+      <Link className="template-preview-back" to={TEMPLATES_SECTION_PATH}><ArrowLeft aria-hidden="true" size={16} /> Back to templates</Link>
+      <main><span aria-hidden="true">✳</span><p>Template preview</p><h1>This design isn’t available.</h1><p>{publicBuiltInsError ?? generatedError ?? "That category and template combination could not be found in the public catalog or is not publicly available."}</p><Link className="template-gallery-card__action" to={TEMPLATES_SECTION_PATH}>Explore available templates <ArrowRight aria-hidden="true" size={16} /></Link></main>
     </div>;
   }
 
@@ -524,8 +525,8 @@ function TemplatePreviewPageContent() {
 
   return <div className="template-gallery marketing-home template-preview-page">
     <header className="template-preview-site-header">
-      <Link className="template-gallery-brand" to="/templates"><span className="template-gallery-brand__icon"><Coffee aria-hidden="true" size={18} /></span><span>Ethio Sites</span></Link>
-      <Link className="template-preview-back" to="/templates"><ArrowLeft aria-hidden="true" size={15} /> All templates</Link>
+      <Link className="template-gallery-brand" to={TEMPLATES_SECTION_PATH}><span className="template-gallery-brand__icon"><Coffee aria-hidden="true" size={18} /></span><span>Ethio Sites</span></Link>
+      <Link className="template-preview-back" to={TEMPLATES_SECTION_PATH}><ArrowLeft aria-hidden="true" size={15} /> All templates</Link>
     </header>
     <TemplatePreviewToolbar template={activeTemplate} templates={switchTemplates} paletteId={paletteId} onTemplateChange={(target) => applyTemplate(target, true)} onPaletteChange={changePalette} showPalette={activeTemplate.category !== "e-commerce"} onGetTemplate={getThisTemplate} />
     <div ref={rendererRootRef} onClick={handlePreviewClick} className={`template-preview-renderer${activeTemplate.category === "restaurant" ? " template-preview-renderer--restaurant" : ""}`} style={previewStyle}>

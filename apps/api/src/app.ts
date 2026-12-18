@@ -123,6 +123,12 @@ export function createApp(options: CreateAppOptions = {}) {
       next(error);
     }
   });
+  // The old templates gallery is now the homepage's Templates section. Redirect before the dev server and
+  // client app fallback so the retired page never renders; any query string is kept.
+  app.get(/^\/templates\/?$/u, (request, response) => {
+    const queryStart = request.originalUrl.indexOf("?");
+    response.redirect(301, `/${queryStart === -1 ? "" : request.originalUrl.slice(queryStart)}#templates`);
+  });
   if (options.devMiddleware) app.use(options.devMiddleware);
   app.use(
     "/site",

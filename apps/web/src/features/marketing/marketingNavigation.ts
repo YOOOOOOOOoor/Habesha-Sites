@@ -1,3 +1,6 @@
+/** Where "Templates" links lead: the homepage's Templates section (the old /templates page redirects here). */
+export const TEMPLATES_SECTION_PATH = "/#templates";
+
 export function handleMarketingAnchorClick(event: MouseEvent, documentRef: Document = document, windowRef: Window = window): void {
   if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   const target = event.target;

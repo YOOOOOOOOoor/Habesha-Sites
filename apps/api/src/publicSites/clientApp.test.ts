@@ -73,6 +73,25 @@ test("browser navigations to client-side routes receive index.html without cachi
   });
 });
 
+test("the retired /templates gallery permanently redirects to the homepage Templates section", async () => {
+  await withClientApp(async (baseUrl) => {
+    for (const [path, location] of [
+      ["/templates", "/#templates"],
+      ["/templates/", "/#templates"],
+      ["/templates?utm_source=old-link", "/?utm_source=old-link#templates"],
+    ] as const) {
+      const response = await fetch(`${baseUrl}${path}`, { headers: html, redirect: "manual" });
+      assert.equal(response.status, 301, path);
+      assert.equal(response.headers.get("location"), location, path);
+      assert.doesNotMatch(await response.text(), /client-app-shell/u, path);
+    }
+    // Template previews stay client routes.
+    const preview = await fetch(`${baseUrl}/templates/cafe-bakery/butter-crumb`, { headers: html, redirect: "manual" });
+    assert.equal(preview.status, 200);
+    assert.equal(await preview.text(), INDEX_HTML);
+  });
+});
+
 test("root files copied from apps/web/public are served, but dotfiles are not", async () => {
   await withClientApp(async (baseUrl) => {
     const script = await fetch(`${baseUrl}/theme-init.js`);

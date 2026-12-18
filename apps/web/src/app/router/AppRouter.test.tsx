@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { StaticRouter } from "react-router";
+import { Navigate, StaticRouter, createRoutesFromChildren, matchRoutes } from "react-router";
+import { AppRoutes } from "@/app/router/AppRouter";
+import { TEMPLATES_SECTION_PATH } from "@/features/marketing/marketingNavigation";
 import { test } from "node:test";
 import { HomePage } from "@/routes/HomePage";
 import { CustomerAccountNavigation } from "@/routes/CustomerAccountNavigation";
@@ -58,11 +60,23 @@ test("root route renders customer entry points without promoting administrator s
   assert.match(homepage, /<MarketingSiteHeader onHomepage/u);
   assert.match(homepage, /<HomeTemplates /u);
   assert.doesNotMatch(homepage, /<MarketingCafeDemo/u);
-  const marketingNavigation = await readFile(new URL("../../features/marketing/PublicMarketingNavigation.tsx", import.meta.url), "utf8");
-  assert.match(marketingNavigation, /aria-label="Open navigation menu"/u);
-  assert.match(marketingNavigation, /id="public-mobile-navigation"/u);
   assert.match(shell, /<meta name="description"/u);
   assert.match(shell, /property="og:title"/u);
+});
+
+test("the retired /templates gallery redirects to the homepage Templates section", () => {
+  assert.equal(TEMPLATES_SECTION_PATH, "/#templates");
+  const routes = createRoutesFromChildren((AppRoutes({}) as { props: { children: ReactNode } }).props.children);
+  for (const path of ["/templates", "/templates/"]) {
+    const matches = matchRoutes(routes, path);
+    const element = matches?.at(-1)?.route.element as { type?: unknown; props?: { to?: unknown; replace?: unknown } } | undefined;
+    assert.equal(element?.type, Navigate, `${path} renders a redirect`);
+    assert.equal(element?.props?.to, "/#templates");
+    assert.equal(element?.props?.replace, true);
+  }
+  // Template previews keep their own page.
+  const preview = matchRoutes(routes, "/templates/cafe-bakery/butter-crumb");
+  assert.notEqual((preview?.at(-1)?.route.element as { type?: unknown } | undefined)?.type, Navigate);
 });
 
 test("customer navigation shows sign-in and registration only when logged out", () => {

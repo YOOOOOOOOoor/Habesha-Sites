@@ -4,7 +4,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 export function PublicLayout() {
   const { pathname } = useLocation();
   const isCustomerWebsite = pathname.startsWith("/site/");
-  const isPublicMarketingPage = pathname === "/" || pathname === "/templates" || pathname.startsWith("/templates/");
+  const isPublicMarketingPage = pathname === "/" || pathname.startsWith("/templates/");
   // Portal pages carry a theme toggle in their own header, and customer sign-in
   // pages are always light, so the floating toggle is only for the remaining pages.
   const hasOwnThemeControl = pathname.startsWith("/customer") || (pathname.startsWith("/admin") && pathname !== "/admin/login");

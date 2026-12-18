@@ -20,16 +20,8 @@
 .homepage-category-grid[data-public-entrance="visible"] > :nth-child(3),.homepage-template-track[data-public-entrance="visible"] > :nth-child(3),.homepage-benefits__grid[data-public-entrance="visible"] > :nth-child(3),.homepage-steps__grid[data-public-entrance="visible"] > :nth-child(3),.homepage-faq__list[data-public-entrance="visible"] > :nth-child(3),.homepage-contact__details[data-public-entrance="visible"] > :nth-child(3) { transition-delay: 130ms; }
 .homepage-category-grid[data-public-entrance="visible"] > :nth-child(4),.homepage-template-track[data-public-entrance="visible"] > :nth-child(4),.homepage-benefits__grid[data-public-entrance="visible"] > :nth-child(4),.homepage-steps__grid[data-public-entrance="visible"] > :nth-child(4),.homepage-faq__list[data-public-entrance="visible"] > :nth-child(4),.homepage-contact__details[data-public-entrance="visible"] > :nth-child(4) { transition-delay: 195ms; }
 .homepage-category-grid[data-public-entrance="visible"] > :nth-child(n+5),.homepage-template-track[data-public-entrance="visible"] > :nth-child(n+5),.homepage-benefits__grid[data-public-entrance="visible"] > :nth-child(n+5),.homepage-steps__grid[data-public-entrance="visible"] > :nth-child(n+5),.homepage-faq__list[data-public-entrance="visible"] > :nth-child(n+5),.homepage-contact__details[data-public-entrance="visible"] > :nth-child(n+5) { transition-delay: 260ms; }
-.template-gallery-library[data-public-entrance="pending"] .template-gallery-card { opacity: 0; transform: translateY(14px); }
-.template-gallery-library[data-public-entrance="visible"] .template-gallery-card { opacity: 1; transform: translateY(0); transition: opacity .58s cubic-bezier(.2,.72,.25,1),transform .58s cubic-bezier(.2,.72,.25,1); }
-.template-gallery-library[data-public-entrance="visible"] .template-gallery-card:nth-child(2) { transition-delay: 65ms; }
-.template-gallery-library[data-public-entrance="visible"] .template-gallery-card:nth-child(3) { transition-delay: 130ms; }
-.template-gallery-library[data-public-entrance="visible"] .template-gallery-card:nth-child(4) { transition-delay: 195ms; }
-.template-gallery-library[data-public-entrance="visible"] .template-gallery-card:nth-child(n+5) { transition-delay: 260ms; }
-.template-gallery-library[data-public-entrance="visible"] .template-gallery-card { transition: opacity .58s cubic-bezier(.2,.72,.25,1), transform .22s ease, background-color .22s ease, border-color .22s ease, box-shadow .22s ease; }
 .homepage-template-track[data-public-entrance="visible"] > .homepage-template-card { transition: opacity .58s cubic-bezier(.2,.72,.25,1), transform .18s ease, border-color .18s ease, box-shadow .18s ease; }
 .homepage-template-track[data-public-entrance="visible"] > .homepage-template-card:hover { transform: translateY(-3px); transition-delay: 0s; }
-.template-gallery-library[data-public-entrance="visible"] .template-gallery-card:hover { transform: translateY(-4px); transition-delay: 0s; }
 @media (max-width: 700px) {
   .homepage-steps__grid > .homepage-step[data-public-entrance="pending"] { visibility: hidden; opacity: 0; transform: translateY(16px); }
   .homepage-steps__grid > .homepage-step[data-public-entrance="visible"] { visibility: visible; opacity: 1; transform: translateY(0); transition: opacity .48s cubic-bezier(.2,.72,.25,1), transform .48s cubic-bezier(.2,.72,.25,1), visibility 0s; }
@@ -43,7 +35,6 @@
   .homepage-steps__grid > .homepage-step[data-public-entrance],
   .homepage-faq__list[data-public-entrance] > *,
   .homepage-contact__details[data-public-entrance] > * { visibility: visible !important; opacity: 1 !important; transform: none !important; animation: none !important; transition: none !important; }
-  .template-gallery-library[data-public-entrance] .template-gallery-card { opacity: 1 !important; transform: none !important; transition: none !important; }
 }
 
 /* Website owners can opt out of motion without hiding content or changing layout. */
@@ -52,8 +43,7 @@
 [data-disable-animations="true"] *::before,
 [data-disable-animations="true"] *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 [data-disable-animations="true"] .public-entrance-group > [data-public-entrance],
-[data-disable-animations="true"] [data-public-entrance] > *,
-[data-disable-animations="true"] .template-gallery-card { visibility: visible !important; opacity: 1 !important; }
+[data-disable-animations="true"] [data-public-entrance] > * { visibility: visible !important; opacity: 1 !important; }
 [data-disable-animations="true"] .public-entrance-group > [data-public-entrance] { transform: none !important; }
 [data-disable-animations="true"] .homepage-category-grid[data-public-entrance] > *,
 [data-disable-animations="true"] .homepage-template-track[data-public-entrance] > *,
@@ -61,7 +51,6 @@
 [data-disable-animations="true"] .homepage-steps__grid[data-public-entrance] > *,
 [data-disable-animations="true"] .homepage-steps__grid > .homepage-step[data-public-entrance],
 [data-disable-animations="true"] .homepage-faq__list[data-public-entrance] > *,
-[data-disable-animations="true"] .homepage-contact__details[data-public-entrance] > *,
-[data-disable-animations="true"] .template-gallery-library[data-public-entrance] .template-gallery-card { transform: none !important; }
+[data-disable-animations="true"] .homepage-contact__details[data-public-entrance] > * { transform: none !important; }
 [data-disable-animations="true"] *:hover,
 [data-disable-animations="true"] *:focus-visible { transform: none !important; }

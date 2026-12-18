@@ -82,7 +82,8 @@ export function HomePage({ previewContent }: { previewContent?: HomepageContent 
     const frame = window.requestAnimationFrame(() => {
       const section = document.getElementById(sectionId === "examples" ? "templates" : sectionId);
       if (section) {
-        section.scrollIntoView({ behavior: "auto", block: "start" });
+        const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        section.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
         section.focus({ preventScroll: true });
       }
       if (fromState) navigate({ pathname: "/", hash: location.hash }, { replace: true, state: null, preventScrollReset: true });

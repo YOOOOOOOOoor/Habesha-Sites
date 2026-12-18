@@ -10,7 +10,6 @@ import { CreateWebsitePage } from "@/routes/CreateWebsitePage";
 import { WebsiteSettingsPage } from "@/routes/WebsiteSettingsPage";
 import { WebsiteContentEditorPage } from "@/routes/WebsiteContentEditorPage";
 import { HomePage } from "@/routes/HomePage";
-import { TemplateGalleryPage } from "@/routes/TemplateGalleryPage";
 import { TemplatePreviewPage } from "@/routes/TemplatePreviewPage";
 import { NotFoundPage } from "@/routes/NotFoundPage";
 import { PublicWebsitePage } from "@/routes/PublicWebsitePage";
@@ -49,6 +48,7 @@ import { AdminAnalyticsPage } from "@/routes/AdminAnalyticsPage";
 import { AdminHiddenTemplatesPage, AdminTemplateDefaultsPage, AdminTemplatesPage } from "@/routes/AdminTemplatesPage";
 import { CustomerReviewsPage } from "@/routes/CustomerReviewsPage";
 import { WebsiteOrdersPage } from "@/routes/WebsiteOrdersPage";
+import { TEMPLATES_SECTION_PATH } from "@/features/marketing/marketingNavigation";
 import { AdminHomepageEditorPage, AdminHomepagePreviewPage, LegacyHomepageSectionRedirect } from "@/routes/AdminHomepageEditorPage";
 
 interface AppRoutesProps {
@@ -61,7 +61,8 @@ export function AppRoutes({ websiteData }: AppRoutesProps) {
       <Route element={<PublicLayout />}>
         <Route element={<PublicMarketingLayout />}>
           <Route index element={<HomePage />} />
-          <Route path="templates" element={<TemplateGalleryPage />} />
+          {/* The templates gallery is the homepage's Templates section; the server also answers /templates with a 301. */}
+          <Route path="templates" element={<Navigate replace to={TEMPLATES_SECTION_PATH} />} />
           <Route path="templates/:category/:slug" element={<TemplatePreviewPage />} />
         </Route>
         <Route path="admin/login" element={<AdminLoginPage />} />
