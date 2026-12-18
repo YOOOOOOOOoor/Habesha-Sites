@@ -51,8 +51,8 @@ export function AdminLoginPage() {
 
   return (
     <section className="mx-auto flex min-h-[80vh] w-full max-w-md flex-col justify-center px-6 py-12">
-      <Link className="text-sm text-muted-foreground hover:text-foreground" to="/">← Habesha Sites</Link>
-      <div className="mt-8 rounded-2xl border border-border bg-card p-8 shadow-sm">
+      <Link className="text-sm text-muted-foreground hover:text-foreground" to="/">← Ethio Sites</Link>
+      <div className="mt-8 rounded-card border border-border bg-card p-8 shadow-raised">
         <p className="text-sm font-medium text-primary">Platform administration</p>
         <h1 className="mt-2 text-3xl font-semibold tracking-tight">Sign in</h1>
         <form className="mt-7 space-y-5" onSubmit={(event) => void onSubmit(event)}>

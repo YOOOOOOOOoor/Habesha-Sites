@@ -65,7 +65,7 @@ test("CustomerWebsiteCard presents each website status and only links publicly a
   for (const [status, label, publicLink] of cases) {
     const html = card(website({ access: { ...baseWebsite.access, website: { status, expiresAt: status === "website_expired" ? "2026-01-31T00:00:00.000Z" : null } } }));
     assert.match(html, new RegExp(label, "u"), status);
-    assert.equal(html.includes("Open public site"), publicLink, status);
+    assert.equal(html.includes("View website"), publicLink, status);
   }
 });
 

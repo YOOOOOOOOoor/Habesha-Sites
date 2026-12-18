@@ -81,7 +81,11 @@ test("Website A owner can read only Website A analytics, with every aggregate fi
   assert.deepEqual(report.highestRatedItems, [{ categoryId: "coffee", itemId: "buna", name: "Buna", averageRating: 4.5, reviewCount: 2, current: true }]);
   assert.deepEqual(report.topItems, [{ path: "/products/jebena", views: 2 }, { path: "/menu/item", views: 1 }]);
   const queries = fake.calls.filter(({ sql }) => sql.includes("public.website_analytics_events"));
-  assert.equal(queries.length, 11);
+  // 11 report queries plus 3 for the previous 30 days (totals, daily traffic, first recorded visit).
+  assert.equal(queries.length, 14);
+  assert.deepEqual(report.previousPeriod && { from: report.previousPeriod.from, to: report.previousPeriod.to, days: report.previousPeriod.traffic.length }, { from: "2026-09-19", to: "2026-10-18", days: 30 });
+  assert.equal(report.previousPeriod?.pageViews, 12);
+  assert.equal(report.previousPeriod?.estimatedUniqueVisitors, 7);
   assert.ok(queries.every(({ sql, values }) => /website_id=\$1/u.test(sql) && values?.[0] === siteA));
   assert.equal(fake.calls.some(({ sql }) => sql.includes("customer_plan_entitlements")), true);
 });

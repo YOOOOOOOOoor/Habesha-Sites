@@ -1,2 +1,58 @@
-import {useEffect,useState} from "react";import {fetchAdminActivity} from "@/features/admin/adminApi";import {getAdminActivityResourceLabel} from "./adminDashboardModel";
-export function AdminActivityPage(){const[action,setAction]=useState("");const[offset,setOffset]=useState(0);const[data,setData]=useState<Awaited<ReturnType<typeof fetchAdminActivity>>>();const[loading,setLoading]=useState(true);const[error,setError]=useState("");useEffect(()=>{let live=true;setLoading(true);void fetchAdminActivity({action:action||undefined,limit:30,offset}).then(x=>live&&setData(x)).catch(e=>live&&setError(e instanceof Error?e.message:"Activity log unavailable.")).finally(()=>live&&setLoading(false));return()=>{live=false}},[action,offset]);return <div className="space-y-5"><header><p className="text-sm text-primary">Platform</p><h1 className="text-3xl font-semibold">Activity logs</h1><p className="mt-1 text-muted-foreground">Recorded platform and website events. Historical events are shown only where the system captured them.</p></header><input aria-label="Filter activity" className="w-full max-w-md rounded-lg border bg-white px-3 py-2.5" placeholder="Filter action" value={action} onChange={e=>{setAction(e.target.value);setOffset(0)}}/>{loading&&<p role="status" className="text-sm text-muted-foreground">Loading activity...</p>}{error&&<p role="alert" className="rounded-lg bg-rose-50 p-3 text-rose-800">{error}</p>}<section className="divide-y rounded-2xl border bg-white">{data?.events.map(e=><article className="grid gap-1 p-4 sm:grid-cols-[1fr_auto]" key={e.id}><div><p className="font-medium">{e.action} <span className="text-muted-foreground">· {getAdminActivityResourceLabel(e.resource)}</span></p><p className="text-sm text-muted-foreground">Actor: {e.actor??"System"}</p></div><time className="text-sm text-muted-foreground">{new Date(e.occurredAt).toLocaleString()}</time></article>)}{!loading&&data?.events.length===0&&<p className="p-8 text-center text-muted-foreground">No matching activity recorded.</p>}<footer className="flex justify-between p-3 text-sm"><span>Page window {offset+1}–{offset+(data?.events.length??0)}</span><div className="flex gap-2"><button className="rounded border px-3 py-1.5 disabled:opacity-40" disabled={!offset} onClick={()=>setOffset(Math.max(0,offset-30))}>Previous</button><button className="rounded border px-3 py-1.5 disabled:opacity-40" disabled={!data||data.events.length<30} onClick={()=>setOffset(offset+30)}>Next</button></div></footer></section></div>}
+import { useEffect, useState } from "react";
+import { Link } from "react-router";
+import { History } from "lucide-react";
+import { fetchAdminActivity } from "@/features/admin/adminApi";
+import { AdminEmptyState, AdminPagination, AdminSearchField, AdminToolbar } from "@/components/admin/AdminUI";
+import { cardClassName } from "@/components/ui/card";
+import { IconTile, PageHeader, panelLinkClassName, panelRowClassName } from "@/components/ui/panel";
+import { getAdminActivityDestination, getAdminActivityIcon, getAdminActivityLabel, getAdminActivityResourceLabel } from "./adminDashboardModel";
+
+const pageSize = 30;
+const formatDateTime = (value: string) => new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+
+export function AdminActivityPage() {
+  const [action, setAction] = useState("");
+  const [offset, setOffset] = useState(0);
+  const [data, setData] = useState<Awaited<ReturnType<typeof fetchAdminActivity>>>();
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let live = true;
+    setLoading(true);
+    void fetchAdminActivity({ action: action || undefined, limit: pageSize, offset })
+      .then((result) => { if (live) setData(result); })
+      .catch((cause: unknown) => { if (live) setError(cause instanceof Error ? cause.message : "Activity log unavailable."); })
+      .finally(() => { if (live) setLoading(false); });
+    return () => { live = false; };
+  }, [action, offset]);
+
+  return <div className="space-y-6">
+    <PageHeader title="Activity logs" description="Recorded platform and website events, newest first. Historical events are shown only where the system captured them."/>
+    {error && <p className="rounded-control border border-danger/30 bg-danger-soft p-3 text-sm text-danger" role="alert">{error}</p>}
+    <section aria-label="Activity log" className={cardClassName({ padding: "none", className: "min-w-0 overflow-hidden" })}>
+      <AdminToolbar>
+        <AdminSearchField label="Filter activity" onChange={(value) => { setAction(value); setOffset(0); }} placeholder="Filter by action, e.g. payment.approved" value={action}/>
+        {loading && <span className="text-[13px] text-muted-foreground sm:ml-auto" role="status">Loading activity...</span>}
+      </AdminToolbar>
+      {data?.events.length ? <ol className="grid">{data.events.map((event) => {
+        const EventIcon = getAdminActivityIcon(event.action, event.resource);
+        const resource = getAdminActivityResourceLabel(event.resource);
+        const destination = event.action.startsWith("support.") ? undefined : getAdminActivityDestination(event.resource, event.resourceId);
+        return <li className={panelRowClassName + " items-start py-3.5"} key={event.id}>
+          <IconTile size="sm"><EventIcon size={15}/></IconTile>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm text-secondary-foreground"><span className="font-semibold text-foreground">{event.actor ?? "System"}</span> <span aria-hidden="true">·</span> {getAdminActivityLabel(event.action)}</p>
+            <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+              <code className="break-all rounded bg-muted px-1 py-px font-mono text-[11px] text-secondary-foreground">{event.action}</code>
+              <span>{resource}</span>
+              {destination && <Link className={"inline-flex min-h-6 items-center " + panelLinkClassName} to={destination}>Open {resource}</Link>}
+            </p>
+          </div>
+          <time className="shrink-0 text-right text-xs leading-5 text-muted-foreground max-sm:max-w-24" dateTime={event.occurredAt}>{formatDateTime(event.occurredAt)}</time>
+        </li>;
+      })}</ol> : !loading && data ? <AdminEmptyState icon={<History size={20}/>} title="No matching activity recorded" description={action ? "Try a different action code, or clear the filter." : "Events appear here as administrators and customers use the platform."}/> : null}
+      <AdminPagination summary={`Page window ${offset + 1}–${offset + (data?.events.length ?? 0)}`} onPrevious={() => setOffset(Math.max(0, offset - pageSize))} onNext={() => setOffset(offset + pageSize)} previousDisabled={!offset} nextDisabled={!data || data.events.length < pageSize}/>
+    </section>
+  </div>;
+}

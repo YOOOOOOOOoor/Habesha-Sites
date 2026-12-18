@@ -24,7 +24,7 @@ test("billing routes share semantic, theme-aware headings without decorative gre
     assert.match(html, /Platform administration \/ Billing/u);
     assert.match(html, new RegExp(`<h1[^>]*>${title}<\/h1>`, "u"));
     assert.ok(html.includes(description), `${title} description is present`);
-    assert.match(html, /rounded-2xl border border-border\/80 bg-card p-6 shadow-sm/u);
+    assert.match(html, /rounded-card border border-border\/80 bg-card p-6 shadow-raised/u);
     assert.doesNotMatch(html, /from-white|to-emerald-50|hover:bg-emerald-50|bg-emerald-50 text-primary/u);
   }
 });

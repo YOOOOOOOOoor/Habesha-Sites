@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type FocusEvent } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
-import { BaseSelect } from "@/components/ui/select";
-import { fetchAdminPlatformAnalytics } from "@/features/admin/adminApi";
+import { AdminSegmented } from "@/components/admin/AdminUI";
+import { fetchAdminPlatformAnalytics, type AdminPlatformAnalytics } from "@/features/admin/adminApi";
 import "@/styles/adminAnalyticsCalendar.css";
 
 export const adminAnalyticsRanges = [
@@ -14,6 +14,60 @@ export const adminAnalyticsRanges = [
 ] as const;
 
 export type AdminAnalyticsRange = typeof adminAnalyticsRanges[number]["value"];
+
+/** Short visible labels for the segmented control; the full label stays the accessible name. */
+const shortRangeLabels: Record<AdminAnalyticsRange, string> = { "7d": "7 days", "30d": "30 days", "90d": "90 days", year: "Year", all: "All time", custom: "Custom" };
+
+export function adminAnalyticsRangeLabel(range: AdminAnalyticsRange) {
+  return adminAnalyticsRanges.find((option) => option.value === range)?.label ?? range;
+}
+
+/**
+ * Reporting period state plus the platform analytics request for it. Used by the Overview and
+ * Analytics pages so both load the same endpoint with the same query rules.
+ */
+export function useAdminAnalyticsPeriod() {
+  const [range, setRange] = useState<AdminAnalyticsRange>("30d");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const { minimumDate, minimumDateLoading, minimumDateError, retryMinimumDate } = useAdminAnalyticsMinimumDate();
+  const [analytics, setAnalytics] = useState<AdminPlatformAnalytics>();
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
+  const today = utcToday();
+  const invalidCustomRange = range === "custom" && Boolean(minimumDate && ((startDate && startDate < minimumDate) || (endDate && (endDate < (startDate || minimumDate) || endDate > today)) || (startDate && startDate > today)));
+  const customRangeReady = range !== "custom" || Boolean(minimumDate && !minimumDateLoading && !minimumDateError && startDate && endDate && !invalidCustomRange);
+
+  useEffect(() => {
+    let live = true;
+    setError("");
+    setAnalytics(undefined);
+    if (!customRangeReady) {
+      setLoading(false);
+      return () => { live = false; };
+    }
+    setLoading(true);
+    const query = range === "custom" ? { range, startDate, endDate } : { range };
+    void fetchAdminPlatformAnalytics(query)
+      .then((value) => { if (live) setAnalytics(value); })
+      .catch((cause: unknown) => { if (live) setError(cause instanceof Error ? cause.message : "Platform analytics could not be loaded."); })
+      .finally(() => { if (live) setLoading(false); });
+    return () => { live = false; };
+  }, [range, startDate, endDate, customRangeReady, retry]);
+
+  return {
+    range, analytics, loading, error, invalidCustomRange, customRangeReady, minimumDateError,
+    retry: () => setRetry((value) => value + 1),
+    controls: { range, onRangeChange: setRange, startDate, onStartDateChange: setStartDate, endDate, onEndDateChange: setEndDate, minimumDate, minimumDateLoading, minimumDateError, onRetryMinimumDate: retryMinimumDate },
+  };
+}
+
+/** Explains why a custom range has not loaded yet. */
+export function AdminAnalyticsCustomRangeNotice({ range, customRangeReady, invalidCustomRange, minimumDateError }: { range: AdminAnalyticsRange; customRangeReady: boolean; invalidCustomRange: boolean; minimumDateError: boolean }) {
+  if (range !== "custom" || customRangeReady || minimumDateError) return null;
+  return <p className={`text-sm ${invalidCustomRange ? "text-danger" : "text-muted-foreground"}`} role={invalidCustomRange ? "alert" : "status"}>{invalidCustomRange ? "Select dates within the available range; the end date must be on or after the start date and no later than today." : "Choose a start date and end date to load this reporting period."}</p>;
+}
 
 function utcToday() {
   return new Date().toISOString().slice(0, 10);
@@ -60,20 +114,19 @@ export function AdminAnalyticsRangeControls({ range, onRangeChange, startDate, o
     if (!endDate) onEndDateChange(today);
   }, [range, minimumDate, minimumDateLoading, minimumDateError, startDate, endDate, today, onStartDateChange, onEndDateChange]);
 
-  return <div className="grid gap-3 sm:justify-items-end">
-    <label className="grid gap-1 text-xs font-medium text-muted-foreground">Reporting period<BaseSelect ariaLabel="Analytics date range" onValueChange={(value) => {
-      const nextRange = value as AdminAnalyticsRange;
+  return <div className="grid min-w-0 max-w-full gap-3 max-sm:w-full sm:justify-items-end">
+    <AdminSegmented className="max-sm:grid max-sm:w-full max-sm:grid-cols-3" label="Reporting period" onChange={(nextRange) => {
       if (nextRange === "custom" && minimumDate && !minimumDateLoading && !minimumDateError) {
         if (!startDate) onStartDateChange(minimumDate);
         if (!endDate) onEndDateChange(today);
       }
       onRangeChange(nextRange);
-    }} options={adminAnalyticsRanges.map((item) => ({ value: item.value, label: item.label }))} value={range}/></label>
+    }} options={adminAnalyticsRanges.map((item) => ({ value: item.value, label: shortRangeLabels[item.value], ariaLabel: item.label }))} value={range}/>
     {range === "custom" && <div className="flex flex-wrap gap-3">
       <AdminAnalyticsDatePicker label="Start date" value={startDate} minimumDate={minimumDate} maximumDate={endDate || today} disabled={!minimumDate || minimumDateLoading || minimumDateError} onChange={onStartDateChange}/>
       <AdminAnalyticsDatePicker label="End date" value={endDate} minimumDate={startDate || minimumDate} maximumDate={today} disabled={!minimumDate || minimumDateLoading || minimumDateError} onChange={onEndDateChange}/>
       {minimumDateLoading && <p className="self-end text-xs text-muted-foreground" role="status">Finding earliest available data…</p>}
-      {minimumDateError && <p className="self-end text-xs text-rose-700" role="alert">Could not determine the earliest available date. <button className="font-semibold underline" onClick={onRetryMinimumDate} type="button">Retry</button></p>}
+      {minimumDateError && <p className="self-end text-xs text-danger" role="alert">Could not determine the earliest available date. <button className="font-semibold underline" onClick={onRetryMinimumDate} type="button">Retry</button></p>}
     </div>}
   </div>;
 }
@@ -102,6 +155,8 @@ function AdminAnalyticsDatePicker({ label, value, minimumDate, maximumDate, disa
   onChange: (date: string) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const base = dateParts(value || minimumDate || maximumDate);
   const [viewYear, setViewYear] = useState(base.year);
   const [viewMonth, setViewMonth] = useState(base.month);
@@ -110,6 +165,24 @@ function AdminAnalyticsDatePicker({ label, value, minimumDate, maximumDate, disa
     setViewYear(next.year);
     setViewMonth(next.month);
   }, [value, minimumDate, maximumDate]);
+
+  // Close the calendar on an outside click, on Escape, or when keyboard focus leaves it. Closing never changes the chosen date.
+  useEffect(() => {
+    if (!open) return;
+    const dismiss = (event: PointerEvent) => { if (event.target instanceof Node && !rootRef.current?.contains(event.target)) setOpen(false); };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      const focusInside = document.activeElement instanceof Node && rootRef.current?.contains(document.activeElement);
+      setOpen(false);
+      if (focusInside) triggerRef.current?.focus();
+    };
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("keydown", escape);
+    return () => { document.removeEventListener("pointerdown", dismiss); document.removeEventListener("keydown", escape); };
+  }, [open]);
+  const closeWhenFocusLeaves = (event: FocusEvent<HTMLDivElement>) => {
+    if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+  };
 
   const monthStart = Date.UTC(viewYear, viewMonth, 1);
   const firstWeekday = new Date(monthStart).getUTCDay();
@@ -124,10 +197,10 @@ function AdminAnalyticsDatePicker({ label, value, minimumDate, maximumDate, disa
     setViewMonth(date.getUTCMonth());
   };
 
-  return <div className="relative grid gap-1 text-xs font-medium text-muted-foreground">
+  return <div className="relative grid gap-1 text-xs font-medium text-muted-foreground" onBlur={closeWhenFocusLeaves} ref={rootRef}>
     <span>{label}</span>
-    <button aria-expanded={open} aria-label={`${label}: ${value ? prettyDate(value) : "choose date"}`} className="inline-flex min-h-10 min-w-40 items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 text-left text-sm font-normal text-foreground disabled:cursor-not-allowed disabled:opacity-60" disabled={disabled} onClick={() => setOpen((current) => !current)} type="button"><span>{prettyDate(value)}</span><CalendarDays aria-hidden="true" className="text-muted-foreground" size={15}/></button>
-    {open && <div className="absolute right-0 top-full z-50 mt-2 w-[292px] rounded-xl border border-border bg-popover p-3 text-popover-foreground shadow-xl" role="dialog" aria-label={`${label} calendar`}>
+    <button aria-expanded={open} aria-haspopup="dialog" aria-label={`${label}: ${value ? prettyDate(value) : "choose date"}`} ref={triggerRef} className="inline-flex min-h-9 min-w-40 items-center justify-between gap-2 rounded-control border border-border-strong bg-card px-3 text-left text-sm font-normal text-foreground shadow-raised transition-colors hover:border-faint-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-60 pointer-coarse:min-h-11" disabled={disabled} onClick={() => setOpen((current) => !current)} type="button"><span>{prettyDate(value)}</span><CalendarDays aria-hidden="true" className="text-muted-foreground" size={15}/></button>
+    {open && <div className="absolute left-0 top-full z-50 mt-2 w-[292px] max-w-[calc(100vw-2rem)] rounded-card border border-border bg-popover p-3 text-popover-foreground shadow-overlay sm:left-auto sm:right-0" role="dialog" aria-label={`${label} calendar`}>
       <div className="mb-3 flex items-center justify-between gap-2">
         <button aria-label="Previous month" className="inline-flex size-8 items-center justify-center rounded-md hover:bg-muted disabled:opacity-40" disabled={isoDate(viewYear, viewMonth, 1) <= (minimumDate ?? "0000-01-01")} onClick={() => setMonth(viewYear, viewMonth - 1)} type="button"><ChevronLeft aria-hidden="true" size={16}/></button>
         <div className="flex min-w-0 items-center gap-1.5">
@@ -142,7 +215,7 @@ function AdminAnalyticsDatePicker({ label, value, minimumDate, maximumDate, disa
           const inMonth = day >= 1 && day <= dayCount;
           const date = inMonth ? isoDate(viewYear, viewMonth, day) : "";
           const outOfRange = !inMonth || Boolean(minimumDate && date < minimumDate) || date > maximumDate;
-          return <button aria-label={inMonth ? prettyDate(date) : undefined} aria-selected={date === value} className="admin-analytics-calendar__day" disabled={outOfRange} key={index} onClick={() => { onChange(date); setOpen(false); }} role="gridcell" type="button">{inMonth ? day : ""}</button>;
+          return <button aria-label={inMonth ? prettyDate(date) : undefined} aria-selected={date === value} className="admin-analytics-calendar__day" disabled={outOfRange} key={index} onClick={() => { onChange(date); setOpen(false); triggerRef.current?.focus(); }} role="gridcell" type="button">{inMonth ? day : ""}</button>;
         })}</div>)}
       </div>
     </div>}

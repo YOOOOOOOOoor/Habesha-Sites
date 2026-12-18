@@ -1,23 +1,85 @@
-import { useEffect, useState } from "react";
-import { ArrowRight, Bell, CircleHelp, CreditCard, Plus, Store, Users } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { ArrowRight, BadgeCheck, Bell, CircleAlert, CreditCard, Globe2, ImagePlus, LifeBuoy, Lock, MessageSquare, Plus, Send, Star, Store, UserPlus, UtensilsCrossed } from "lucide-react";
 import { Link } from "react-router";
-import type { CustomerSubscriptionSummary } from "@habesha/contracts";
+import type { CustomerNotification, CustomerSubscriptionSummary } from "@habesha/contracts";
 import { useCustomerPortal } from "@/app/providers/CustomerPortalContext";
 import { CustomerWebsiteCard } from "@/features/customer/CustomerWebsiteCard";
 import { fetchCustomerPayments, fetchCustomerPlanRequests, fetchCustomerSubscription } from "@/features/customer/subscriptionApi";
 import { buildDashboardPaymentNotices, type DashboardPaymentNotice } from "@/features/customer/paymentExperience";
 import { CustomerPaymentNotices } from "@/features/customer/CustomerPaymentNotices";
 import { TestPlanStatus } from "@/features/customer/TestPlanStatus";
-import { CustomerFirstWebsitePrompt, CustomerPortalCard, CustomerPortalPageHeader, CustomerPortalStatusBadge } from "@/components/CustomerPortalUI";
+import { combinedPeriodChange, type AnalyticsReport } from "@/features/customer/analyticsComparison";
+import { canCompareTraffic, PeriodChangeLabel, TrafficComparisonChart, TrafficLegend } from "@/features/customer/AnalyticsComparisonUI";
+import { useOverviewAnalytics, useUnmoderatedReviews, useWebsitePublications } from "@/features/customer/useCustomerOverviewData";
+import { builtInTemplateCatalog } from "@/templates/catalog";
+import { CustomerFirstWebsitePrompt, CustomerPortalCard, CustomerPortalCardHead, CustomerPortalPageHeader, CustomerPortalState } from "@/components/CustomerPortalUI";
+import { buttonClassName } from "@/components/ui/button";
+import { alertClassName } from "@/components/ui/alert";
+import { cardClassName } from "@/components/ui/card";
 
 function dateLabel(value: string) { return new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(value)); }
 const planNames = { legacy_free: "Unpaid draft", free: "Essential", basic: "Professional", premium: "Business Plus", test_plan: "Test Plan" } as const;
 
-function subscriptionTone(status?: string) {
-  if (status === "active") return "success" as const;
-  if (status === "awaiting_payment" || status === "grace") return "warning" as const;
-  if (status === "expired" || status === "manually_deactivated") return "error" as const;
-  return "neutral" as const;
+/** "Today, 09:10", "Yesterday, 18:02", or "Dec 6" for older events, in the viewer's time zone. */
+function activityTime(value: string, now = new Date()) {
+  const date = new Date(value);
+  const time = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(date);
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  if (date.getTime() >= startOfToday) return `Today, ${time}`;
+  if (date.getTime() >= startOfToday - 86_400_000) return `Yesterday, ${time}`;
+  return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", ...(date.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) }).format(date);
+}
+
+function notificationIcon(type: CustomerNotification["type"]) {
+  if (type.startsWith("payment_approved") || type === "subscription_activated" || type === "subscription_renewed" || type === "business_plus_activated") return BadgeCheck;
+  if (type.startsWith("payment") || type.startsWith("plan_") || type.startsWith("subscription") || type.startsWith("business_plus") || type.startsWith("trial")) return CreditCard;
+  if (type.startsWith("team_")) return UserPlus;
+  if (type.startsWith("support")) return MessageSquare;
+  if (type === "website_published" || type.startsWith("publication")) return Send;
+  return Bell;
+}
+
+const linkClass = "inline-flex min-h-8 items-center gap-1 text-[13px] font-semibold text-brass underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+
+/** A summary tile that is one link, so the whole card is clickable. */
+function StatCard({ to, label, value, meta, ariaLabel }: { to: string; label: string; value: ReactNode; meta: ReactNode; ariaLabel: string }) {
+  return <Link aria-label={ariaLabel} className={cardClassName({ padding: "none", className: "group flex min-w-0 flex-col px-4 py-4 transition hover:border-brass/50 hover:shadow-overlay focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:px-5" })} to={to}>
+    <span className="flex items-center justify-between gap-2 text-[13px] font-medium text-muted-foreground">{label}<ArrowRight aria-hidden="true" className="opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100" size={14}/></span>
+    <span className="mt-1.5 text-[26px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-foreground">{value}</span>
+    <span className="mt-2 min-w-0 text-[13px] leading-5 text-muted-foreground">{meta}</span>
+  </Link>;
+}
+
+type NextStep = { key: string; icon: typeof Send; title: string; text: string; action: ReactNode };
+
+function NextSteps({ steps, loading }: { steps: NextStep[]; loading: boolean }) {
+  return <CustomerPortalCard aria-labelledby="next-steps-heading" className="flex min-w-0 flex-col" padding="none">
+    <CustomerPortalCardHead description="Suggested from your current websites" title="Next steps" titleId="next-steps-heading"/>
+    {steps.length ? <ul className="divide-y divide-border">{steps.map((step) => <li className="flex min-w-0 items-start gap-3 px-4 py-3.5 sm:px-5" key={step.key}>
+      <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-control bg-brass-soft text-brass"><step.icon size={15}/></span>
+      <div className="min-w-0 flex-1"><p className="text-sm font-semibold">{step.title}</p><p className="mt-0.5 text-[13px] leading-5 text-muted-foreground">{step.text}</p><div className="mt-2.5">{step.action}</div></div>
+    </li>)}</ul> : <p className="px-4 py-4 text-sm text-muted-foreground sm:px-5" role="status">{loading ? "Checking your websites…" : "Nothing needs your attention right now."}</p>}
+  </CustomerPortalCard>;
+}
+
+function VisitorsPanel({ state, analyticsEnabled, hasPublishedOwned }: { state: ReturnType<typeof useOverviewAnalytics>; analyticsEnabled: boolean | undefined; hasPublishedOwned: boolean }) {
+  if (analyticsEnabled === false) return <CustomerPortalCard aria-labelledby="visitors-heading" className="flex min-w-0 flex-col" padding="none">
+    <CustomerPortalCardHead description="Page views, last 30 days" title="Visitors" titleId="visitors-heading"/>
+    <CustomerPortalState className="m-4 flex-1" kind="empty" title="Visitor analytics are not included in your plan" actions={<Link className={buttonClassName({ variant: "secondary", size: "sm" })} to="/customer/subscription"><Lock aria-hidden="true" size={14}/>Compare plans</Link>}>Visits are still recorded for your websites. Upgrade to see the report.</CustomerPortalState>
+  </CustomerPortalCard>;
+  if (!hasPublishedOwned || state.status === "off") return <CustomerPortalCard aria-labelledby="visitors-heading" className="flex min-w-0 flex-col" padding="none">
+    <CustomerPortalCardHead description="Page views, last 30 days" title="Visitors" titleId="visitors-heading"/>
+    <CustomerPortalState className="m-4 flex-1" kind="empty" title="No visitor data yet" actions={<Link className={buttonClassName({ variant: "secondary", size: "sm" })} to="/customer/websites">Go to websites</Link>}>Analytics start once one of your websites is published and receives its first visit.</CustomerPortalState>
+  </CustomerPortalCard>;
+  if (state.status === "loading") return <CustomerPortalCard aria-labelledby="visitors-heading" className="flex min-w-0 flex-col" padding="none"><CustomerPortalCardHead description="Page views, last 30 days" title="Visitors" titleId="visitors-heading"/><CustomerPortalState className="m-4 flex-1" kind="loading" title="Loading visitors"/></CustomerPortalCard>;
+  if (state.status === "error") return <CustomerPortalCard aria-labelledby="visitors-heading" className="flex min-w-0 flex-col" padding="none"><CustomerPortalCardHead description="Page views, last 30 days" title="Visitors" titleId="visitors-heading"/><CustomerPortalState className="m-4 flex-1" kind="error" title="Visitor analytics are unavailable" actions={<Link className={buttonClassName({ variant: "secondary", size: "sm" })} to="/customer/analytics">Open analytics</Link>}>The report could not be loaded right now.</CustomerPortalState></CustomerPortalCard>;
+  const top = [...state.value].sort((left, right) => right.report.pageViews - left.report.pageViews)[0]!;
+  const name = top.website.businessName?.trim() || top.website.slug;
+  const compare = canCompareTraffic(top.report);
+  return <CustomerPortalCard aria-labelledby="visitors-heading" className="flex min-w-0 flex-col" padding="none">
+    <CustomerPortalCardHead description={`Page views, last 30 days · ${top.report.pageViews.toLocaleString()} total`} title={`${name} · visitors`} titleId="visitors-heading" actions={<><TrafficLegend compare={compare} currentLabel="This period" previousLabel="Previous"/><Link className={buttonClassName({ variant: "secondary", size: "sm" })} to={`/customer/websites/${encodeURIComponent(top.website.id)}/analytics`}>Open analytics</Link></>}/>
+    {top.report.traffic.length ? <TrafficComparisonChart className="h-[220px] sm:h-[250px]" report={top.report}/> : <p className="px-4 py-10 text-center text-sm text-muted-foreground">No traffic in the last 30 days.</p>}
+  </CustomerPortalCard>;
 }
 
 export function CustomerDashboardPage() {
@@ -25,6 +87,13 @@ export function CustomerDashboardPage() {
   const [paymentNotices, setPaymentNotices] = useState<DashboardPaymentNotice[]>([]);
   const [paymentError, setPaymentError] = useState("");
   const [subscription, setSubscription] = useState<CustomerSubscriptionSummary>();
+  const dashboard = portal.dashboard;
+  const featureValue = (key: string) => portal.entitlements ? portal.entitlements.features.find((feature) => feature.key === key)?.value === true : portal.entitlementsError ? false : undefined;
+  const analyticsEnabled = featureValue("visitor_analytics");
+  const reviewsEnabled = featureValue("customer_reviews");
+  const publications = useWebsitePublications(dashboard?.websites);
+  const analytics = useOverviewAnalytics(dashboard?.websites, analyticsEnabled);
+  const reviews = useUnmoderatedReviews(dashboard?.websites, reviewsEnabled);
 
   useEffect(() => {
     let active = true;
@@ -42,71 +111,117 @@ export function CustomerDashboardPage() {
     return () => { active = false; };
   }, [portal.dashboard?.customer.subscriptionState]);
 
-  if (portal.loading && !portal.dashboard) return <div className="flex min-h-[55vh] items-center justify-center text-sm text-muted-foreground" role="status">Loading your workspace…</div>;
-  if (portal.needsFirstWebsite && !portal.dashboard) return <CustomerFirstWebsitePrompt loadError={portal.dashboardError} onRetry={portal.retry}/>;
-  if (portal.dashboardError || !portal.dashboard) return <section className="mx-auto mt-12 max-w-xl rounded-2xl border border-border bg-card p-6 text-center"><h1 className="text-xl font-semibold">Your overview is unavailable</h1><p className="mt-2 text-sm leading-6 text-muted-foreground">{portal.dashboardError ?? "We could not load your customer overview."}</p><button className="mt-5 inline-flex min-h-10 items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary-hover" onClick={portal.retry} type="button">Try again</button></section>;
+  if (portal.loading && !dashboard) return <div className="flex min-h-[55vh] items-center justify-center text-sm text-muted-foreground" role="status">Loading your workspace…</div>;
+  if (portal.needsFirstWebsite && !dashboard) return <CustomerFirstWebsitePrompt loadError={portal.dashboardError} onRetry={portal.retry}/>;
+  if (portal.dashboardError || !dashboard) return <section className="mx-auto mt-12 max-w-xl rounded-card border border-border bg-card p-6 text-center"><h1 className="text-xl font-semibold">Your overview is unavailable</h1><p className="mt-2 text-sm leading-6 text-muted-foreground">{portal.dashboardError ?? "We could not load your customer overview."}</p><button className={buttonClassName({ className: "mt-5" })} onClick={portal.retry} type="button">Try again</button></section>;
 
-  const dashboard = portal.dashboard;
-  const welcomeName = dashboard.customer.displayName.trim();
+  const firstName = dashboard.customer.displayName.trim().split(/\s+/u)[0] ?? "";
   const createHref = dashboard.onboardingComplete ? "/customer/onboarding?create=1" : "/customer/onboarding";
   const hasWebsites = dashboard.websites.length > 0;
-  const unread = portal.notifications.filter((notification) => !notification.readAt).slice(0, 3);
+  const canCreate = dashboard.websiteUsage.canCreate;
+  const ownedWebsites = dashboard.websites.filter((site) => site.membershipRole === "owner");
   const publicCount = dashboard.websites.filter((site) => site.access.website.status === "publicly_accessible").length;
-  const activeCollaborators = subscription?.usage.perWebsite.reduce((total, site) => total + site.teamMembers.members, 0);
+  const draftCount = dashboard.websites.filter((site) => site.access.website.status === "unpublished").length;
+  const hasPublishedOwned = ownedWebsites.some((site) => site.access.website.status === "publicly_accessible");
   const currentSubscription = subscription?.subscription;
-  const subscriptionStatus = dashboard.customer.subscriptionState ?? currentSubscription?.status ?? (subscription?.trial.state === "active" ? "active" : subscription?.trial.state === "expired" ? "expired" : undefined);
   const manuallyDeactivated = currentSubscription?.status === "manually_deactivated" || dashboard.customer.subscriptionState === "manually_deactivated";
-  const activeTrial = subscription?.trial.state === "active" || dashboard.websites.some((site) => site.membershipRole === "owner" && site.access.account.status === "trial_active");
+  const activeTrial = subscription?.trial.state === "active" || ownedWebsites.some((site) => site.access.account.status === "trial_active");
   const trialPlanName = subscription?.trial.planKey ? planNames[subscription.trial.planKey] : dashboard.plan.name;
   const trialExpiry = subscription?.trial.state === "active" && subscription.trial.expiresAt ? dateLabel(subscription.trial.expiresAt) : undefined;
-  const assignedPlanName = subscription?.currentPlan.planName ?? (manuallyDeactivated ? "Unpaid draft" : dashboard.plan.name);
+  const isTestPlan = subscription?.currentPlan.planKey === "test_plan";
+  const recentActivity = [...portal.notifications].sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt)).slice(0, 5);
+  const createLink = <Link className={buttonClassName()} to={createHref}><Plus aria-hidden="true" size={16}/>Create website</Link>;
 
-  return <div className="space-y-6">
-    <CustomerPortalPageHeader title={welcomeName ? `Welcome, ${welcomeName}` : "Welcome back"} actions={hasWebsites && dashboard.websiteUsage.canCreate ? <Link className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" to={createHref}><Plus aria-hidden="true" size={16}/>Create website</Link> : undefined}/>
+  // Visitors across owned, published websites in the last 30 days, compared with the 30 days before.
+  const analyticsReports: AnalyticsReport[] = analytics.status === "ready" ? analytics.value.map((entry) => entry.report) : [];
+  const visitors = combinedPeriodChange(analyticsReports, (report) => report.estimatedUniqueVisitors);
+  const visitorsTarget = analytics.status === "ready" && analytics.value.length === 1 ? `/customer/websites/${encodeURIComponent(analytics.value[0]!.website.id)}/analytics` : analyticsEnabled === false ? "/customer/subscription" : "/customer/analytics";
+  const visitorsValue = analyticsEnabled === false ? "—" : analytics.status === "ready" ? visitors.current.toLocaleString() : analytics.status === "loading" && hasPublishedOwned ? "…" : analytics.status === "error" ? "—" : "0";
+  const visitorsMeta = analyticsEnabled === false ? "Not included in your plan" : analytics.status === "ready" ? <PeriodChangeLabel change={visitors.change} periodLabel="previous 30 days"/> : analytics.status === "error" ? "Unavailable right now" : !hasPublishedOwned ? "No published websites yet" : "Loading…";
+
+  const unmoderated = reviews.status === "ready" ? reviews.value : [];
+  const reviewsValue = reviewsEnabled === false ? "—" : reviews.status === "ready" ? unmoderated.length : reviews.status === "loading" && ownedWebsites.length ? "…" : reviews.status === "error" ? "—" : 0;
+  const reviewsMeta = reviewsEnabled === false ? "Not included in your plan" : reviews.status === "error" ? "Unavailable right now" : !ownedWebsites.length ? "Only Owners moderate reviews" : reviews.status === "ready" ? unmoderated.length ? "Waiting for your approval" : "No reviews waiting" : "Loading…";
+
+  // Next steps come only from real account state; nothing is suggested that the customer cannot act on.
+  const steps: NextStep[] = [];
+  for (const site of dashboard.websites) {
+    const name = site.businessName?.trim() || site.slug;
+    const editorHref = `/customer/websites/${encodeURIComponent(site.id)}/editor`;
+    const publication = publications[site.id];
+    const isPublic = site.access.website.status === "publicly_accessible";
+    const canPublish = site.membershipRole === "owner" && site.access.publishing.available;
+    if (publication?.approvalRequest?.status === "pending") {
+      steps.push({ key: `${site.id}-approval`, icon: Send, title: `${name} is waiting for approval`, text: `Submitted ${dateLabel(publication.approvalRequest.submittedAt)}. An administrator reviews it before it goes live.`, action: <Link className={buttonClassName({ variant: "secondary", size: "sm" })} to={editorHref}>View in editor</Link> });
+    } else if (canPublish && site.access.website.status === "unpublished") {
+      steps.push({ key: `${site.id}-publish`, icon: Globe2, title: `Publish ${name}`, text: "This website is not published yet. Visitors cannot see it until you publish.", action: <Link className={buttonClassName({ size: "sm" })} to={editorHref}>Open editor</Link> });
+    } else if (canPublish && isPublic && publication?.hasUnpublishedChanges) {
+      steps.push({ key: `${site.id}-changes`, icon: Send, title: "Publish your changes", text: `${name} has saved edits that visitors can’t see yet.`, action: <Link className={buttonClassName({ size: "sm" })} to={editorHref}>Review &amp; publish</Link> });
+    }
+  }
+  for (const usage of subscription?.usage.perWebsite ?? []) {
+    const site = ownedWebsites.find((item) => item.id === usage.websiteId);
+    if (!site || !site.access.editing.available) continue;
+    const template = builtInTemplateCatalog.find((item) => item.id === (site.catalogTemplateId ?? site.templateId));
+    const missing = [template?.capabilities.modules.includes("menu") && usage.menuItems === 0 ? "menu items" : "", template?.capabilities.sections.includes("gallery") && usage.galleryImages === 0 ? "gallery photos" : ""].filter(Boolean);
+    if (!missing.length) continue;
+    const name = site.businessName?.trim() || site.slug;
+    steps.push({ key: `${site.id}-content`, icon: missing[0] === "menu items" ? UtensilsCrossed : ImagePlus, title: `Finish ${name}`, text: `Add ${missing.join(" and ")} so visitors see your full offer.`, action: <Link className={buttonClassName({ variant: "secondary", size: "sm" })} to={`/customer/websites/${encodeURIComponent(site.id)}/editor`}>Continue editing</Link> });
+  }
+  if (unmoderated.length) {
+    const latest = unmoderated[0]!;
+    steps.push({ key: "reviews", icon: Star, title: unmoderated.length === 1 ? "Approve a new review" : `Moderate ${unmoderated.length} new reviews`, text: `${latest.displayName?.trim() || "A visitor"} left ${latest.rating} ${latest.rating === 1 ? "star" : "stars"}${latest.targetName ? ` on ${latest.targetName}` : ""} for ${latest.website.businessName?.trim() || latest.website.slug}.`, action: <Link className={buttonClassName({ variant: "secondary", size: "sm" })} to={unmoderated.every((review) => review.website.id === latest.website.id) ? `/customer/websites/${encodeURIComponent(latest.website.id)}/reviews` : "/customer/reviews"}>Moderate</Link> });
+  }
+  const blockedOwned = ownedWebsites.filter((site) => !site.access.editing.available && ["paid_grace", "subscription_inactive", "trial_expired"].includes(site.access.editing.reason));
+  if (blockedOwned.length) steps.push({ key: "renew", icon: CreditCard, title: "Renew to resume editing", text: `Editing is paused on ${blockedOwned.length === 1 ? blockedOwned[0]!.businessName?.trim() || blockedOwned[0]!.slug : `${blockedOwned.length} websites`} until your subscription is active.`, action: <Link className={buttonClassName({ size: "sm" })} to="/customer/subscription">Plans &amp; Billing</Link> });
+  const stepsLoading = hasWebsites && Object.keys(publications).length === 0 && !subscription;
+
+  return <div className="space-y-5">
+    <CustomerPortalPageHeader title={firstName ? `Welcome back, ${firstName}` : "Welcome back"} description="Here is what’s happening across your websites." actions={<><Link className={buttonClassName({ variant: "secondary" })} to="/customer/support"><LifeBuoy aria-hidden="true" size={16}/>Get help</Link>{hasWebsites && canCreate ? createLink : null}</>}/>
 
     <CustomerPaymentNotices notices={paymentNotices} customerId={portal.customerId}/>
-    {paymentError && <p className="rounded-xl border border-border bg-muted px-4 py-3 text-sm text-secondary-foreground" role="status">{paymentError} <Link className="font-semibold text-primary underline" to="/customer/subscription">View Plans &amp; Billing</Link></p>}
+    {paymentError && <p className="rounded-card border border-border bg-muted px-4 py-3 text-sm text-secondary-foreground" role="status">{paymentError} <Link className="font-semibold text-brass underline" to="/customer/subscription">View Plans &amp; Billing</Link></p>}
 
-    {hasWebsites && <section aria-label="Account summary" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-      <CustomerPortalCard><p className="text-xs font-medium text-muted-foreground">Website usage</p><p className="mt-1 text-2xl font-semibold tabular-nums">{dashboard.websiteUsage.used}<span className="ml-1 text-sm font-normal text-muted-foreground">/ {dashboard.websiteUsage.limit ?? "Unlimited"}</span></p></CustomerPortalCard>
-      <CustomerPortalCard><p className="text-xs font-medium text-muted-foreground">Published websites</p><p className="mt-1 text-2xl font-semibold tabular-nums">{publicCount}</p></CustomerPortalCard>
-      {activeCollaborators !== undefined && <CustomerPortalCard><p className="text-xs font-medium text-muted-foreground">Active collaborators</p><p className="mt-1 text-2xl font-semibold tabular-nums">{activeCollaborators}</p></CustomerPortalCard>}
+    {!canCreate && hasWebsites && <section aria-label="Website limit" className={alertClassName({ tone: "warning", className: "flex flex-wrap items-center justify-between gap-3 px-4 py-3.5" })}>
+      <div className="flex min-w-0 items-start gap-2.5"><CircleAlert aria-hidden="true" className="mt-0.5 shrink-0" size={16}/><p className="min-w-0 text-sm leading-6 text-foreground"><strong className="font-semibold">You have reached the website limit on your current plan.</strong> To create another website, upgrade your plan. Your existing websites are not affected.</p></div>
+      <Link className={buttonClassName({ variant: "secondary", size: "sm" })} to="/customer/subscription">Compare plans</Link>
     </section>}
+    {manuallyDeactivated && <p className={alertClassName({ tone: "danger", className: "px-4 py-3 text-sm leading-6" })}>Your assigned subscription is Unpaid draft and the paid Business Plus subscription is manually deactivated. {activeTrial ? `A separate ${trialPlanName} trial is active${trialExpiry ? ` through ${trialExpiry}` : ""}. It currently provides ${dashboard.plan.name} features and limits; website usage below reflects that trial access.` : "Paid Business Plus features are inactive. An active subscription or eligible trial is required to regain subscription access."}</p>}
+    {isTestPlan && subscription?.testPlanGrant && <CustomerPortalCard padding="sm"><p className="mb-3 text-sm font-semibold">Free, one-time access with Business Plus features and limits. No renewal or grace period.</p><TestPlanStatus startedAt={subscription.testPlanGrant.grantedAt} expiresAt={subscription.testPlanGrant.expiresAt}/></CustomerPortalCard>}
+    {currentSubscription?.cancellationScheduled && <p className="rounded-card border border-border bg-muted px-4 py-3 text-sm text-secondary-foreground">Future renewal is scheduled to stop{currentSubscription.cancellationEffectiveAt ? ` on ${dateLabel(currentSubscription.cancellationEffectiveAt)}` : " at the end of the current period"}. Current access remains unchanged.</p>}
+    {currentSubscription?.scheduledDowngradePlanKey && !currentSubscription.scheduledDowngradeAppliedAt && <p className="rounded-card border border-border bg-muted px-4 py-3 text-sm text-secondary-foreground">A downgrade to {planNames[currentSubscription.scheduledDowngradePlanKey]} is scheduled{currentSubscription.scheduledDowngradeAt ? ` for ${dateLabel(currentSubscription.scheduledDowngradeAt)}` : " for the end of the current period"}. Review Plans &amp; Billing for details.</p>}
 
-    <section aria-labelledby="current-subscription-heading" className="overflow-hidden rounded-2xl border border-border/80 bg-card text-card-foreground">
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-5 py-4 sm:px-6">
-        <div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{manuallyDeactivated ? "Assigned subscription" : "Account subscription"}</p><h2 className="mt-1 text-xl font-semibold" id="current-subscription-heading">{assignedPlanName}</h2></div>
-        <CustomerPortalStatusBadge tone={manuallyDeactivated ? "error" : subscriptionTone(subscriptionStatus)}>{subscription?.currentPlan.planKey === "test_plan" ? (Date.parse(subscription.testPlanGrant?.expiresAt ?? "") > Date.now() ? "Active" : "Expired") : manuallyDeactivated ? "Manually deactivated" : subscriptionStatus?.replaceAll("_", " ") ?? "Plan assigned"}</CustomerPortalStatusBadge>
-      </div>
-      {manuallyDeactivated && <p className="mx-5 mt-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm leading-6 text-rose-950 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-100 sm:mx-6">Your assigned subscription is Unpaid draft and the paid Business Plus subscription is manually deactivated. {activeTrial ? `A separate ${trialPlanName} trial is active${trialExpiry ? ` through ${trialExpiry}` : ""}. It currently provides ${dashboard.plan.name} features and limits; website usage below reflects that trial access.` : "Paid Business Plus entitlements are inactive. An active subscription or eligible trial is required to regain subscription access."}</p>}
-      {subscription?.currentPlan.planKey === "test_plan" && subscription.testPlanGrant && <div className="mx-5 my-4 rounded-lg border border-primary/30 bg-muted/20 p-4 sm:mx-6"><p className="mb-3 text-sm font-semibold">Free, one-time access with Business Plus features and limits. No renewal or grace period.</p><TestPlanStatus startedAt={subscription.testPlanGrant.grantedAt} expiresAt={subscription.testPlanGrant.expiresAt}/></div>}
-      <div className={`grid gap-4 px-5 py-4 sm:grid-cols-2 sm:px-6 ${subscription?.currentPlan.planKey === "test_plan" ? "hidden" : ""}`}>
-        <div><p className="text-xs text-muted-foreground">Billing</p><p className="mt-1 text-sm font-medium">{subscription?.currentPlan.planKey === "test_plan" ? "Free, one-time Test Plan" : manuallyDeactivated && activeTrial ? `Separate trial · ${trialPlanName}` : currentSubscription?.billingModel === "manual" ? "Manual billing" : currentSubscription?.billingModel === "annual" ? "Annual billing" : currentSubscription?.billingModel === "monthly" ? "Monthly billing" : subscription?.trial.state === "active" ? "Trial period" : "Plan assigned to your account"}</p></div>
-        <div><p className="text-xs text-muted-foreground">{manuallyDeactivated && activeTrial ? "Trial started" : "Started"}</p><p className="mt-1 text-sm font-medium">{manuallyDeactivated && activeTrial && subscription?.trial.startedAt ? dateLabel(subscription.trial.startedAt) : currentSubscription?.startedAt ? dateLabel(currentSubscription.startedAt) : subscription?.trial.startedAt ? dateLabel(subscription.trial.startedAt) : "Not activated"}</p></div>
-        <div><p className="text-xs text-muted-foreground">{manuallyDeactivated && activeTrial ? "Trial expiry" : "Renewal or expiry"}</p><p className="mt-1 text-sm font-medium">{manuallyDeactivated && activeTrial && trialExpiry ? trialExpiry : currentSubscription?.expiresAt ? dateLabel(currentSubscription.expiresAt) : subscription?.trial.state === "active" && subscription.trial.expiresAt ? dateLabel(subscription.trial.expiresAt) : "No end date recorded"}</p></div>
-        {currentSubscription?.cancellationScheduled && <p className="rounded-lg bg-muted px-3 py-2 text-sm text-secondary-foreground sm:col-span-2">Future renewal is scheduled to stop{currentSubscription.cancellationEffectiveAt ? ` on ${dateLabel(currentSubscription.cancellationEffectiveAt)}` : " at the end of the current period"}. Current access remains unchanged.</p>}
-        {currentSubscription?.scheduledDowngradePlanKey && <p className="rounded-lg bg-muted px-3 py-2 text-sm text-secondary-foreground sm:col-span-2">A downgrade to {planNames[currentSubscription.scheduledDowngradePlanKey]} is scheduled{currentSubscription.scheduledDowngradeAt ? ` for ${dateLabel(currentSubscription.scheduledDowngradeAt)}` : " for the end of the current period"}. Review Plans &amp; Billing for details.</p>}
-      </div>
-      <div className="border-t border-border px-5 py-3 sm:px-6"><Link className="inline-flex min-h-9 items-center gap-1.5 text-sm font-semibold text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" to="/customer/subscription">Plans &amp; Billing <ArrowRight aria-hidden="true" size={15}/></Link></div>
+    <section aria-label="Account summary" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <StatCard ariaLabel={`Owned websites: ${dashboard.websiteUsage.used}. View websites`} label="Owned websites" meta={dashboard.websiteUsage.limit === null ? `Unlimited on ${dashboard.plan.name}` : `${dashboard.plan.name} plan allowance`} to="/customer/websites" value={dashboard.websiteUsage.limit === null ? String(dashboard.websiteUsage.used) : `${dashboard.websiteUsage.used} of ${dashboard.websiteUsage.limit}`}/>
+      <StatCard ariaLabel={`Published websites: ${publicCount}. View websites`} label="Published websites" meta={draftCount ? `${draftCount} ${draftCount === 1 ? "draft" : "drafts"} not yet published` : hasWebsites ? "All your websites are live" : "No websites yet"} to="/customer/websites" value={publicCount}/>
+      <StatCard ariaLabel={`Visitors in the last 30 days: ${visitorsValue}. Open analytics`} label="Visitors · 30 days" meta={visitorsMeta} to={visitorsTarget} value={visitorsValue}/>
+      <StatCard ariaLabel={`New reviews: ${reviewsValue}. Open reviews`} label="New reviews" meta={reviewsMeta} to={reviewsEnabled === false ? "/customer/subscription" : "/customer/reviews"} value={reviewsValue}/>
     </section>
 
+    <div className="grid items-stretch gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+      <VisitorsPanel analyticsEnabled={analyticsEnabled} hasPublishedOwned={hasPublishedOwned} state={analytics}/>
+      <NextSteps loading={stepsLoading} steps={steps.slice(0, 4)}/>
+    </div>
+
     <section aria-labelledby="dashboard-websites-heading" className="space-y-3">
-      <div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-lg font-semibold" id="dashboard-websites-heading">Your websites</h2>{hasWebsites && <p className="mt-1 text-sm text-muted-foreground">{dashboard.websites.length} {dashboard.websites.length === 1 ? "website" : "websites"} in your workspace</p>}</div>{hasWebsites && <Link className="inline-flex min-h-9 items-center gap-1.5 text-sm font-semibold text-primary hover:underline" to="/customer/websites">View all websites <ArrowRight aria-hidden="true" size={14}/></Link>}</div>
-      {hasWebsites ? <div className="grid auto-rows-fr gap-3 xl:grid-cols-2">{dashboard.websites.slice(0, 3).map((website) => <CustomerWebsiteCard compact key={website.id} website={website}/>)}</div> : <CustomerPortalCard className="border-dashed p-6 text-center sm:p-8">
-        <span className="mx-auto flex size-11 items-center justify-center rounded-xl bg-muted text-primary"><Store aria-hidden="true" size={20}/></span>
+      <div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-base font-semibold" id="dashboard-websites-heading">Your websites</h2>{hasWebsites && <p className="mt-0.5 text-[13px] text-muted-foreground">{dashboard.websites.length} {dashboard.websites.length === 1 ? "website" : "websites"} in your workspace</p>}</div>{hasWebsites && <Link className={linkClass} to="/customer/websites">View all<ArrowRight aria-hidden="true" size={14}/></Link>}</div>
+      {hasWebsites ? <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{dashboard.websites.slice(0, 3).map((website) => <CustomerWebsiteCard compact key={website.id} unpublishedChanges={publications[website.id]?.hasUnpublishedChanges} website={website}/>)}</div> : <CustomerPortalCard className="border-dashed text-center">
+        <span className="mx-auto flex size-11 items-center justify-center rounded-control border border-border bg-muted text-secondary-foreground"><Store aria-hidden="true" size={20}/></span>
         <h3 className="mt-3 text-base font-semibold">{portal.needsFirstWebsite ? "Continue setting up your website" : "You haven’t created a website yet"}</h3>
         <p className="mx-auto mt-1 max-w-md text-sm leading-6 text-muted-foreground">{portal.needsFirstWebsite ? "Complete the guided setup to bring your business online." : "Create a website for your business. Your other workspace features remain available whenever you need them."}</p>
-        {dashboard.websiteUsage.canCreate ? <Link className="mt-4 inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" to={createHref}><Plus aria-hidden="true" size={16}/>Create website</Link> : <Link className="mt-4 inline-flex min-h-10 items-center justify-center rounded-lg border border-border px-4 text-sm font-semibold text-foreground hover:bg-muted" to="/customer/subscription">View plans</Link>}
+        <div className="mt-4">{canCreate ? createLink : <Link className={buttonClassName({ variant: "secondary" })} to="/customer/subscription">View plans</Link>}</div>
       </CustomerPortalCard>}
     </section>
 
-    <section className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,.75fr)]">
-      <CustomerPortalCard aria-labelledby="workspace-links-heading"><h2 className="text-base font-semibold" id="workspace-links-heading">Workspace links</h2><div className="mt-3 grid gap-x-2 gap-y-3 sm:grid-cols-2"><Link className="flex min-h-14 items-center gap-3 rounded-xl border border-border px-3.5 py-4 text-sm font-medium transition hover:bg-muted" to="/customer/subscription"><CreditCard aria-hidden="true" className="text-primary" size={17}/>Plans &amp; Billing</Link><Link className="flex min-h-14 items-center gap-3 rounded-xl border border-border px-3.5 py-4 text-sm font-medium transition hover:bg-muted" to="/customer/support"><CircleHelp aria-hidden="true" className="text-primary" size={17}/>Contact support</Link>{hasWebsites && <Link className="flex min-h-14 items-center gap-3 rounded-xl border border-border px-3.5 py-4 text-sm font-medium transition hover:bg-muted" to="/customer/team"><Users aria-hidden="true" className="text-primary" size={17}/>Team &amp; invitations</Link>}</div></CustomerPortalCard>
-      <CustomerPortalCard aria-labelledby="recent-activity-heading"><div className="flex items-center justify-between gap-3"><h2 className="text-base font-semibold" id="recent-activity-heading">Recent activity</h2><Link aria-label="View all notifications" className="rounded-lg p-2 text-primary transition hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" to="/customer/notifications"><Bell aria-hidden="true" size={17}/></Link></div>
-        {portal.notificationsError ? <p className="mt-3 text-sm text-muted-foreground" role="status">Notifications could not be loaded. <button className="font-semibold text-primary underline" onClick={() => void portal.refreshNotifications()} type="button">Retry</button></p> : unread.length ? <ul className="mt-2 divide-y divide-border">{unread.slice(0, 2).map((notification, index) => <li key={notification.id}>{index === 0 ? <Link className="flex gap-2.5 py-3 hover:text-primary" to={notification.targetPath ?? "/customer/notifications"}><span aria-hidden="true" className="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary"/><span className="min-w-0"><span className="block text-sm font-semibold">{notification.title}</span><span className="mt-0.5 block line-clamp-2 text-xs leading-5 text-muted-foreground">{notification.message}</span><span className="mt-1 block text-[10px] text-muted-foreground">{dateLabel(notification.createdAt)}</span></span></Link> : <div aria-hidden="true" className="pointer-events-none relative max-h-12 select-none overflow-hidden"><div className="flex gap-2.5 py-3"><span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary"/><span className="min-w-0"><span className="block text-sm font-semibold">{notification.title}</span><span className="mt-0.5 block line-clamp-2 text-xs leading-5 text-muted-foreground">{notification.message}</span><span className="mt-1 block text-[10px] text-muted-foreground">{dateLabel(notification.createdAt)}</span></span></div><span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-5 bg-gradient-to-b from-transparent to-card"/></div>}</li>)}</ul> : <p className="mt-3 rounded-lg bg-muted p-3 text-sm text-muted-foreground">You’re all caught up. New updates will appear here.</p>}
-        <Link className="mt-2 inline-flex min-h-8 items-center gap-1.5 text-sm font-semibold text-primary hover:underline" to="/customer/notifications">All notifications <ArrowRight aria-hidden="true" size={14}/></Link>
-      </CustomerPortalCard>
-    </section>
+    <CustomerPortalCard aria-labelledby="recent-activity-heading" padding="none">
+      <CustomerPortalCardHead actions={<Link className={linkClass} to="/customer/notifications">All notifications<ArrowRight aria-hidden="true" size={13}/></Link>} title="Recent activity" titleId="recent-activity-heading"/>
+      {portal.notificationsError ? <p className="px-4 py-4 text-sm text-muted-foreground sm:px-5" role="status">Notifications could not be loaded. <button className="font-semibold text-brass underline" onClick={() => void portal.refreshNotifications()} type="button">Retry</button></p> : recentActivity.length ? <ul className="divide-y divide-border">{recentActivity.map((notification) => { const Icon = notificationIcon(notification.type); return <li key={notification.id}><Link className="flex min-w-0 items-start gap-3 px-4 py-3 transition hover:bg-surface-secondary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-5" to={notification.targetPath ?? "/customer/notifications"}>
+        <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-control border border-border bg-muted text-secondary-foreground"><Icon size={15}/></span>
+        <span className="min-w-0 flex-1"><span className="flex items-center gap-2 text-sm font-semibold">{notification.title}{!notification.readAt && <span className="size-1.5 shrink-0 rounded-full bg-brass"><span className="sr-only">Unread</span></span>}</span><span className="mt-0.5 block line-clamp-2 text-[13px] leading-5 text-muted-foreground">{notification.message}</span></span>
+        <time className="shrink-0 whitespace-nowrap text-xs text-muted-foreground" dateTime={notification.createdAt} title={new Date(notification.createdAt).toLocaleString()}>{activityTime(notification.createdAt)}</time>
+      </Link></li>; })}</ul> : <p className="px-4 py-4 text-sm text-muted-foreground sm:px-5">No activity yet. Payment approvals, website updates and invitations will appear here.</p>}
+    </CustomerPortalCard>
     <p className="sr-only" aria-live="polite">{portal.unreadCount ? `${portal.unreadCount} unread notifications` : "No unread notifications"}</p>
   </div>;
 }
+

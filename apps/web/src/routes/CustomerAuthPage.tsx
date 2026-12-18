@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
-import { ArrowLeft, ArrowRight, Coffee } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import {
   AdminCredentialInputSchema,
   CustomerRegistrationInputSchema,
@@ -11,6 +11,9 @@ import { fetchCustomerOnboarding } from "@/features/customer/customerApi";
 import { customerDestination } from "@/features/customer/customerApiResponse";
 import { useCustomerAuth } from "@/app/providers/CustomerAuthProvider";
 import { parsePublicTemplateSelection } from "@/templates/templatePreviewCatalog";
+import { AccountCategoryKeySchema } from "@habesha/contracts";
+import { PortalBrandMark } from "@/components/PortalHeaderFrame";
+import { buttonClassName } from "@/components/ui/button";
 
 export function CustomerAuthPage({ mode }: { mode: "login" | "register" }) {
   const navigate = useNavigate();
@@ -33,6 +36,8 @@ export function CustomerAuthPage({ mode }: { mode: "login" | "register" }) {
   const [error, setError] = useState<string>();
   const customer = customerAuth.customer;
   const templateSelection = parsePublicTemplateSelection(location.state);
+  // The website type chosen in homepage pricing; website setup still asks the customer to confirm it.
+  const websiteType = AccountCategoryKeySchema.safeParse((location.state as { websiteType?: unknown } | null)?.websiteType).data;
 
   const continueToAccount = async () => {
     if (primaryOwnerInvitationToken) {
@@ -48,7 +53,7 @@ export function CustomerAuthPage({ mode }: { mode: "login" | "register" }) {
       const destination = templateSelection
         ? onboarding.complete || onboarding.hasWebsite ? "/customer/onboarding?create=1" : "/customer/onboarding"
         : customerDestination(onboarding);
-      navigate(destination, { replace: true, ...(templateSelection ? { state: { templateSelection } } : {}) });
+      navigate(destination, { replace: true, ...(templateSelection ? { state: { templateSelection } } : websiteType ? { state: { websiteType } } : {}) });
     } catch (cause) {
       setError(cause instanceof ApiError
         ? `Your website setup could not be loaded: ${cause.message}`
@@ -62,7 +67,7 @@ export function CustomerAuthPage({ mode }: { mode: "login" | "register" }) {
       if (active && status === "authenticated") void continueToAccount();
     });
     return () => { active = false; };
-  }, [customerAuth.refresh, invitationToken, primaryOwnerInvitationToken, templateSelection?.category, templateSelection?.catalogTemplateId]);
+  }, [customerAuth.refresh, invitationToken, primaryOwnerInvitationToken, templateSelection?.category, templateSelection?.catalogTemplateId, websiteType]);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -107,11 +112,11 @@ export function CustomerAuthPage({ mode }: { mode: "login" | "register" }) {
   return (
     <div className="platform-auth min-h-screen bg-background text-foreground">
       <header className="mx-auto flex h-[76px] max-w-7xl items-center justify-between px-5 sm:px-8 lg:px-12">
-        <Link aria-label="Habesha Sites home" className="inline-flex items-center gap-3" to="/">
-          <span className="flex size-10 items-center justify-center rounded-xl bg-[#e7efe8] text-[#176b4e]"><Coffee aria-hidden="true" size={20} /></span>
-          <span className="font-semibold tracking-[-0.03em]">Habesha Sites</span>
+        <Link aria-label="Ethio Sites home" className="inline-flex items-center gap-3" to="/">
+          <PortalBrandMark />
+          <span className="text-[15px] font-semibold tracking-[-0.01em]">Ethio Sites</span>
         </Link>
-        <Link className="inline-flex items-center gap-2 text-sm font-medium text-[#617066] transition hover:text-[#176b4e]" to="/">
+        <Link className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground" to="/">
           <ArrowLeft aria-hidden="true" size={15} /> Back to home
         </Link>
       </header>
@@ -119,47 +124,47 @@ export function CustomerAuthPage({ mode }: { mode: "login" | "register" }) {
       <main className="mx-auto flex min-h-[calc(100vh-76px)] max-w-7xl items-center justify-center px-5 pb-14 pt-5 sm:px-8 lg:px-12 lg:pb-20">
         <section aria-labelledby="customer-auth-heading" className="mx-auto w-full max-w-[500px] lg:ml-auto">
           {customer ? (
-            <div className="rounded-[28px] border border-[#e7e6dc] bg-white p-7 shadow-[0_25px_70px_-44px_rgba(34,57,39,.38)] sm:p-10">
-              <p className="text-sm font-semibold text-[#28724f]">Customer account</p>
-              <h1 className="mt-3 text-3xl font-semibold tracking-[-0.04em]" id="customer-auth-heading">You are signed in</h1>
-              <p className="mt-4 text-sm text-[#67736a]">{customer.displayName} <span aria-hidden="true">·</span> {customer.email}</p>
-              <p className="mt-5 rounded-xl bg-[#f6f6ef] p-4 text-sm leading-6 text-[#637067]">Taking you to your saved setup…</p>
-              {error && <p className="mt-4 text-sm text-red-700" role="alert">{error}</p>}
-              <button className="mt-6 w-full rounded-full border border-[#d9e0d8] px-5 py-3 text-sm font-semibold text-[#355443] transition hover:bg-[#f3f6f1]" onClick={() => void logout()} type="button">Sign out</button>
+            <div className="rounded-card border border-border bg-card p-6 shadow-raised sm:p-8">
+              <p className="text-[13px] font-medium text-brass-strong">Customer account</p>
+              <h1 className="mt-1.5 text-2xl font-semibold tracking-[-0.02em]" id="customer-auth-heading">You are signed in</h1>
+              <p className="mt-4 text-sm text-muted-foreground">{customer.displayName} <span aria-hidden="true">·</span> {customer.email}</p>
+              <p className="mt-5 rounded-control border border-border bg-surface-secondary p-3 text-sm leading-6 text-muted-foreground">Taking you to your saved setup…</p>
+              {error && <p className="mt-4 text-sm text-danger" role="alert">{error}</p>}
+              <button className={buttonClassName({ variant: "secondary", size: "lg", className: "mt-6 w-full" })} onClick={() => void logout()} type="button">Sign out</button>
             </div>
           ) : (
-            <div className="rounded-[28px] border border-[#e7e6dc] bg-white p-7 shadow-[0_25px_70px_-44px_rgba(34,57,39,.38)] sm:p-10">
-              <p className="text-sm font-semibold text-[#28724f]">Customer account</p>
-              <h1 className="mt-3 text-3xl font-semibold tracking-[-0.04em]" id="customer-auth-heading">{registering ? "Create your account" : "Sign in"}</h1>
-              <p className="mt-2 text-sm leading-6 text-[#6b756d]">{registering ? "Start with your account, then tell us about your business." : "Use the email and password for your customer account."}</p>
+            <div className="rounded-card border border-border bg-card p-6 shadow-raised sm:p-8">
+              <p className="text-[13px] font-medium text-brass-strong">Customer account</p>
+              <h1 className="mt-1.5 text-2xl font-semibold tracking-[-0.02em]" id="customer-auth-heading">{registering ? "Create your account" : "Sign in"}</h1>
+              <p className="mt-2 text-sm leading-6 text-muted-foreground">{registering ? "Start with your account, then tell us about your business." : "Use the email and password for your customer account."}</p>
 
-              <form className="mt-7 space-y-5" noValidate onSubmit={(event) => void submit(event)}>
+              <form className="mt-6 space-y-4" noValidate onSubmit={(event) => void submit(event)}>
                 {registering && (
-                  <label className="block space-y-2 text-sm font-semibold text-[#34463a]" htmlFor="customer-name">
+                  <label className="block text-[13px] font-medium text-foreground" htmlFor="customer-name">
                     Your name
-                    <input autoComplete="name" className="w-full rounded-xl border border-[#dfe4dc] bg-[#fffefa] px-4 py-3 font-normal text-[#27372c] outline-none transition placeholder:text-[#a1aaa1] focus:border-[#57916d] focus:ring-4 focus:ring-[#176b4e]/10" id="customer-name" maxLength={120} onChange={(event) => setDisplayName(event.target.value)} required value={displayName} />
+                    <input autoComplete="name" className="mt-1.5 block min-h-11 w-full rounded-control border border-border-strong bg-card px-3 text-sm font-normal text-foreground shadow-raised outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25" id="customer-name" maxLength={120} onChange={(event) => setDisplayName(event.target.value)} required value={displayName} />
                   </label>
                 )}
-                <label className="block space-y-2 text-sm font-semibold text-[#34463a]" htmlFor="customer-email">
+                <label className="block text-[13px] font-medium text-foreground" htmlFor="customer-email">
                   {primaryOwnerInvitationEmail ? "Invited customer email" : "Email address"}
-                  <input autoComplete="email" className="w-full rounded-xl border border-[#dfe4dc] bg-[#fffefa] px-4 py-3 font-normal text-[#27372c] outline-none transition placeholder:text-[#a1aaa1] focus:border-[#57916d] focus:ring-4 focus:ring-[#176b4e]/10" id="customer-email" maxLength={254} onChange={(event) => setEmail(event.target.value)} readOnly={Boolean(primaryOwnerInvitationEmail)} required inputMode="email" type="email" value={email} />
+                  <input autoComplete="email" className="mt-1.5 block min-h-11 w-full rounded-control border border-border-strong bg-card px-3 text-sm font-normal text-foreground shadow-raised outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25" id="customer-email" maxLength={254} onChange={(event) => setEmail(event.target.value)} readOnly={Boolean(primaryOwnerInvitationEmail)} required inputMode="email" type="email" value={email} />
                 </label>
-                <label className="block space-y-2 text-sm font-semibold text-[#34463a]" htmlFor="customer-password">
+                <label className="block text-[13px] font-medium text-foreground" htmlFor="customer-password">
                   Password
-                  <input autoComplete={registering ? "new-password" : "current-password"} className="w-full rounded-xl border border-[#dfe4dc] bg-[#fffefa] px-4 py-3 font-normal text-[#27372c] outline-none transition placeholder:text-[#a1aaa1] focus:border-[#57916d] focus:ring-4 focus:ring-[#176b4e]/10" id="customer-password" maxLength={128} onChange={(event) => setPassword(event.target.value)} required type="password" value={password} />
+                  <input autoComplete={registering ? "new-password" : "current-password"} className="mt-1.5 block min-h-11 w-full rounded-control border border-border-strong bg-card px-3 text-sm font-normal text-foreground shadow-raised outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25" id="customer-password" maxLength={128} onChange={(event) => setPassword(event.target.value)} required type="password" value={password} />
                 </label>
-                {!registering && <div className="-mt-3 text-right"><Link className="text-xs font-semibold text-[#176b4e] hover:underline" to="/customer/forgot-password">Forgot password?</Link></div>}
-                {registering && <p className="-mt-2 text-xs leading-5 text-[#7a847b]">Use 12–128 characters. You’ll continue to website setup after registration.</p>}
-                {error && <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">{error}</p>}
-                <button className="inline-flex min-h-13 w-full items-center justify-center gap-2 rounded-full bg-[#176b4e] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#10573e] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#176b4e] disabled:cursor-wait disabled:opacity-60" disabled={busy} type="submit">
+                {!registering && <div className="-mt-2 text-right"><Link className="text-xs font-semibold text-primary hover:underline" to="/customer/forgot-password">Forgot password?</Link></div>}
+                {registering && <p className="-mt-2 text-xs leading-5 text-muted-foreground">Use 12–128 characters. You’ll continue to website setup after registration.</p>}
+                {error && <p className="rounded-control border border-danger/30 bg-danger-soft px-3 py-2.5 text-sm text-danger" role="alert">{error}</p>}
+                <button className={buttonClassName({ size: "lg", className: "w-full disabled:cursor-wait" })} disabled={busy} type="submit">
                   {busy ? "Please wait…" : registering ? "Create account" : "Sign in"}
                   {!busy && <ArrowRight aria-hidden="true" size={16} />}
                 </button>
               </form>
 
-              <p className="mt-6 text-center text-sm text-[#6b756d]">
-                {registering ? "Already have an account? " : "New to Habesha Sites? "}
-                <Link className="font-semibold text-[#176b4e] underline-offset-4 hover:underline" state={location.state} to={registering ? "/customer/login" : "/customer/register"}>{registering ? "Sign in" : "Create an account"}</Link>
+              <p className="mt-6 text-center text-sm text-muted-foreground">
+                {registering ? "Already have an account? " : "New to Ethio Sites? "}
+                <Link className="font-semibold text-primary underline-offset-4 hover:underline" state={location.state} to={registering ? "/customer/login" : "/customer/register"}>{registering ? "Sign in" : "Create an account"}</Link>
               </p>
             </div>
           )}
