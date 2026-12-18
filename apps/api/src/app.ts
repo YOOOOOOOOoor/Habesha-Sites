@@ -5,6 +5,7 @@ import type { RequestHandler } from "express";
 import { env } from "./config/env.js";
 import { attachRequestId, errorHandler } from "./middleware/errorHandler.js";
 import { notFound } from "./middleware/notFound.js";
+import { createProxyDebugLog, trustProxySetting } from "./middleware/proxyTrust.js";
 import { createV1Router } from "./routes/v1/index.js";
 import type { DatabasePoolProvider } from "./routes/v1/health.routes.js";
 import { createPublicDiscoveryRouter, createPublicWebsiteRouter } from "./publicSites/publicWebsite.routes.js";
@@ -32,7 +33,12 @@ interface CreateAppOptions {
   devMiddleware?: RequestHandler;
   databasePoolProvider?: DatabasePoolProvider;
   loginAttemptLimiter?: LoginAttemptLimiter;
+  /** Trusted proxy addresses; with trustedProxyHops, replaces the TRUSTED_PROXY_* environment. */
   trustedProxyCidrs?: string[];
+  /** Trusted proxy hop count; with trustedProxyCidrs, replaces the TRUSTED_PROXY_* environment. */
+  trustedProxyHops?: number;
+  /** Logs proxy addressing for admin login requests; defaults to DEBUG_LOGIN_PROXY_HEADERS. */
+  debugLoginProxyHeaders?: boolean;
   mediaStorage?: MediaStorage;
   templateMediaStorage?: MediaStorage;
   customerRecoveryMailer?: CustomerPasswordRecoveryMailer;
@@ -43,9 +49,15 @@ export function createApp(options: CreateAppOptions = {}) {
   const app = express();
 
   app.disable("x-powered-by");
-  const trustedProxyCidrs = options.trustedProxyCidrs ?? env.TRUSTED_PROXY_CIDRS;
-  app.set("trust proxy", trustedProxyCidrs.length > 0 ? trustedProxyCidrs : false);
+  const proxyOptionsGiven = options.trustedProxyCidrs !== undefined || options.trustedProxyHops !== undefined;
+  app.set("trust proxy", proxyOptionsGiven
+    ? trustProxySetting(options.trustedProxyCidrs ?? [], options.trustedProxyHops)
+    : trustProxySetting(env.TRUSTED_PROXY_CIDRS, env.TRUSTED_PROXY_HOPS));
   app.use(attachRequestId);
+  if (options.debugLoginProxyHeaders ?? env.DEBUG_LOGIN_PROXY_HEADERS) {
+    // Temporary: shows the hosting proxy's real address. Runs before the HTTPS check so failures are logged too.
+    app.post("/api/v1/auth/login", createProxyDebugLog("auth_login_proxy_debug"));
+  }
   app.use(
     helmet({
       contentSecurityPolicy: {

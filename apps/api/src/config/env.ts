@@ -158,6 +158,26 @@ function readTrustedProxyCidrs(value: string | undefined): string[] {
   return [...new Set(entries)];
 }
 
+/**
+ * Number of reverse proxies in front of the app, counted from the app outwards. Use this instead of
+ * TRUSTED_PROXY_CIDRS when the proxy's address is not stable or not known (for example Render).
+ */
+function readTrustedProxyHops(value: string | undefined): number | undefined {
+  const trimmed = value?.trim();
+  if (!trimmed) return undefined;
+  if (!/^\d+$/u.test(trimmed) || Number(trimmed) < 1 || Number(trimmed) > 10) {
+    throw new Error("TRUSTED_PROXY_HOPS must be an integer between 1 and 10.");
+  }
+  return Number(trimmed);
+}
+
+function readOptionalBoolean(name: string, value: string | undefined): boolean {
+  const normalized = value?.trim().toLowerCase();
+  if (!normalized || normalized === "false") return false;
+  if (normalized === "true") return true;
+  throw new Error(`${name} must be true or false.`);
+}
+
 function readDatabaseUrl(value: string | undefined): string | undefined {
   const databaseUrl = value?.trim();
   if (!databaseUrl) return undefined;
@@ -343,6 +363,11 @@ export function parseEnvironment(
   if (Boolean(GOOGLE_CLOUD_PROJECT_ID) !== Boolean(GOOGLE_CLOUD_PROJECT_NUMBER)) {
     throw new Error("GOOGLE_CLOUD_PROJECT_ID and GOOGLE_CLOUD_PROJECT_NUMBER must be configured together.");
   }
+  const TRUSTED_PROXY_CIDRS = readTrustedProxyCidrs(source.TRUSTED_PROXY_CIDRS);
+  const TRUSTED_PROXY_HOPS = readTrustedProxyHops(source.TRUSTED_PROXY_HOPS);
+  if (TRUSTED_PROXY_CIDRS.length > 0 && TRUSTED_PROXY_HOPS !== undefined) {
+    throw new Error("Set either TRUSTED_PROXY_CIDRS or TRUSTED_PROXY_HOPS, not both.");
+  }
   return Object.freeze({
     NODE_ENV,
     HABESHA_RUNTIME_MODE,
@@ -354,7 +379,10 @@ export function parseEnvironment(
     AUTH_COOKIE_SAME_SITE: readCookieSameSite(source.AUTH_COOKIE_SAME_SITE, NODE_ENV),
     SESSION_SECRET: readSessionSecret(source.SESSION_SECRET, NODE_ENV),
     CUSTOMER_ACTIVATION_TOKEN_ENCRYPTION_KEY: readActivationTokenEncryptionKey(source.CUSTOMER_ACTIVATION_TOKEN_ENCRYPTION_KEY, NODE_ENV),
-    TRUSTED_PROXY_CIDRS: readTrustedProxyCidrs(source.TRUSTED_PROXY_CIDRS),
+    TRUSTED_PROXY_CIDRS,
+    TRUSTED_PROXY_HOPS,
+    /** Temporary diagnostics: logs proxy addressing for admin login requests. */
+    DEBUG_LOGIN_PROXY_HEADERS: readOptionalBoolean("DEBUG_LOGIN_PROXY_HEADERS", source.DEBUG_LOGIN_PROXY_HEADERS),
     DATABASE_URL,
     DATABASE_TARGET_CLASS: readDatabaseTargetClass(source.DATABASE_TARGET_CLASS),
     MEDIA_STORAGE_DIR,

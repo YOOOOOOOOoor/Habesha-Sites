@@ -216,6 +216,30 @@ test("rejects invalid environment configuration", () => {
     ["127.0.0.1", "10.0.0.0/8"]);
 });
 
+test("trusts proxies by hop count as an alternative to CIDRs, never both", () => {
+  const unset = parseEnvironment({ NODE_ENV: "development" });
+  assert.equal(unset.TRUSTED_PROXY_HOPS, undefined);
+  assert.deepEqual(unset.TRUSTED_PROXY_CIDRS, []);
+  assert.equal(parseEnvironment({ NODE_ENV: "development", TRUSTED_PROXY_HOPS: " 1 " }).TRUSTED_PROXY_HOPS, 1);
+  assert.equal(parseEnvironment({ NODE_ENV: "development", TRUSTED_PROXY_HOPS: "10" }).TRUSTED_PROXY_HOPS, 10);
+  assert.equal(parseEnvironment({ NODE_ENV: "development", TRUSTED_PROXY_HOPS: "" }).TRUSTED_PROXY_HOPS, undefined);
+  for (const value of ["0", "11", "-1", "1.5", "one", "true", "1e1"]) {
+    assert.throws(() => parseEnvironment({ NODE_ENV: "development", TRUSTED_PROXY_HOPS: value }), /TRUSTED_PROXY_HOPS must be an integer between 1 and 10/u, value);
+  }
+  assert.throws(
+    () => parseEnvironment({ NODE_ENV: "development", TRUSTED_PROXY_CIDRS: "10.0.0.0/8", TRUSTED_PROXY_HOPS: "1" }),
+    /either TRUSTED_PROXY_CIDRS or TRUSTED_PROXY_HOPS, not both/u,
+  );
+  assert.deepEqual(parseEnvironment({ NODE_ENV: "development", TRUSTED_PROXY_CIDRS: " ", TRUSTED_PROXY_HOPS: "1" }).TRUSTED_PROXY_HOPS, 1);
+});
+
+test("login proxy debug logging is off unless explicitly enabled", () => {
+  assert.equal(parseEnvironment({ NODE_ENV: "development" }).DEBUG_LOGIN_PROXY_HEADERS, false);
+  assert.equal(parseEnvironment({ NODE_ENV: "development", DEBUG_LOGIN_PROXY_HEADERS: "false" }).DEBUG_LOGIN_PROXY_HEADERS, false);
+  assert.equal(parseEnvironment({ NODE_ENV: "development", DEBUG_LOGIN_PROXY_HEADERS: "TRUE" }).DEBUG_LOGIN_PROXY_HEADERS, true);
+  assert.throws(() => parseEnvironment({ NODE_ENV: "development", DEBUG_LOGIN_PROXY_HEADERS: "1" }), /DEBUG_LOGIN_PROXY_HEADERS must be true or false/u);
+});
+
 test("validates optional SMTP configuration as a complete tuple", () => {
   assert.equal(parseEnvironment({ NODE_ENV: "development" }).MAIL, undefined);
   assert.throws(() => parseEnvironment({ NODE_ENV: "development", MAIL_HOST: "smtp.example.test" }), /must be configured together/u);

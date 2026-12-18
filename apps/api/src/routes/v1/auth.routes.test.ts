@@ -27,6 +27,7 @@ function makeTestDependencies(options: {
   user?: Partial<UserState>;
   blocked?: boolean;
   trustedProxyCidrs?: string[];
+  trustedProxyHops?: number;
 } = {}) {
   const user: UserState | undefined = options.user === undefined ? {
     id: adminId,
@@ -134,6 +135,7 @@ function makeTestDependencies(options: {
     databasePoolProvider: () => pool,
     loginAttemptLimiter: limiter,
     trustedProxyCidrs: options.trustedProxyCidrs,
+    trustedProxyHops: options.trustedProxyHops,
   });
   return { app, sessions, queried, limiterCalls, getAuthSelects: () => authSelects };
 }
@@ -307,12 +309,13 @@ test("client-supplied role cannot authorize an unsafe API request", async () => 
   });
 });
 
-test("untrusted forwarded IP is ignored and configured proxy CIDRs are honored", async () => {
+test("untrusted forwarded IP is ignored and configured proxy CIDRs or hop counts are honored", async () => {
   for (const scenario of [
-    { trusted: [], expected: "127.0.0.1" },
-    { trusted: ["127.0.0.1"], expected: "198.51.100.24" },
+    { trusted: [], hops: undefined, expected: "127.0.0.1" },
+    { trusted: ["127.0.0.1"], hops: undefined, expected: "198.51.100.24" },
+    { trusted: undefined, hops: 1, expected: "198.51.100.24" },
   ]) {
-    const deps = makeTestDependencies({ blocked: true, trustedProxyCidrs: scenario.trusted });
+    const deps = makeTestDependencies({ blocked: true, trustedProxyCidrs: scenario.trusted, trustedProxyHops: scenario.hops });
     await withServer(deps.app, async (baseUrl) => {
       await login(baseUrl, { email: "admin@example.test", password: correctPassword }, { "x-forwarded-for": "198.51.100.24" });
       assert.equal(deps.limiterCalls[0]?.source, scenario.expected);
