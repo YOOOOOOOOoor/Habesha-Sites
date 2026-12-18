@@ -49,8 +49,7 @@ import { AdminAnalyticsPage } from "@/routes/AdminAnalyticsPage";
 import { AdminHiddenTemplatesPage, AdminTemplateDefaultsPage, AdminTemplatesPage } from "@/routes/AdminTemplatesPage";
 import { CustomerReviewsPage } from "@/routes/CustomerReviewsPage";
 import { WebsiteOrdersPage } from "@/routes/WebsiteOrdersPage";
-import { AdminHomepageEditorPage } from "@/routes/AdminHomepageEditorPage";
-import { AdminHomeManagementLayout } from "@/routes/AdminHomeManagementLayout";
+import { AdminHomepageEditorPage, AdminHomepagePreviewPage, LegacyHomepageSectionRedirect } from "@/routes/AdminHomepageEditorPage";
 
 interface AppRoutesProps {
   websiteData?: PublicWebsiteData;
@@ -97,7 +96,10 @@ export function AppRoutes({ websiteData }: AppRoutesProps) {
             <Route path="customer/websites/:websiteId/editor" element={<WebsiteContentEditorPage />} />
           </Route>
         </Route>
+        {/* The Home page editor preview frame: renders only what the editor posts to it, so it needs no session check (draft-only images are still served to administrators only). */}
+        <Route path="admin/homepage/preview" element={<AdminHomepagePreviewPage />} />
         <Route element={<AdminRoute />}>
+          <Route path="admin/homepage" element={<AdminHomepageEditorPage />} />
           <Route path="admin" element={<AdminLayout />}>
             <Route index element={<AdminPage />} />
             <Route path="analytics" element={<AdminAnalyticsPage />} />
@@ -113,11 +115,8 @@ export function AppRoutes({ websiteData }: AppRoutesProps) {
             <Route path="activity" element={<AdminActivityPage />} />
             <Route path="email-deliveries" element={<AdminEmailDeliveriesPage />} />
             <Route path="email-deliveries/:deliveryId" element={<AdminEmailDeliveryDetailPage />} />
-            <Route path="homepage" element={<AdminHomeManagementLayout />}>
-              <Route index element={<Navigate replace to="content/hero" />} />
-              <Route path="content/:section" element={<AdminHomepageEditorPage />} />
-              <Route path="platform-configuration" element={<Navigate replace to="/admin/subscriptions?tab=plans" />} />
-            </Route>
+            <Route path="homepage/content/:section" element={<LegacyHomepageSectionRedirect />} />
+            <Route path="homepage/platform-configuration" element={<Navigate replace to="/admin/subscriptions?tab=plans" />} />
             <Route path="websites" element={<WebsitesPage />} />
             <Route path="websites/new" element={<CreateWebsitePage />} />
             <Route path="websites/:websiteId/settings" element={<WebsiteSettingsPage />} />

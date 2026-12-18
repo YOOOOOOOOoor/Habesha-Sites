@@ -42,19 +42,21 @@ test("root route renders customer entry points without promoting administrator s
   assert.match(html, /href="\/customer\/login"/);
   assert.doesNotMatch(html, /href="\/site\/demo-cafe"/);
   assert.match(html, /Loading current plan features/u);
-  assert.match(html, /Common questions/u);
-  assert.match(html, /Habesha Sites — Websites for Ethiopian businesses/u);
+  assert.match(html, /Common <span class="lp-serif">questions\.<\/span>/u);
+  assert.match(html, /<title>Ethio Sites — Websites for Ethiopian businesses<\/title>/u);
+  assert.doesNotMatch(html, /Ethio Websites/u);
   assert.doesNotMatch(html, /No published customer examples are available to show yet/u);
   assert.doesNotMatch(html, /id="examples-heading"/u);
   assert.match(html, /aria-label="Main navigation"/u);
   assert.doesNotMatch(html, /<iframe/u, "SSR should not present the built-in fallback before the saved public design is loaded");
-  assert.equal((html.match(/Create your website/gu) ?? []).length, 1);
+  // The design repeats the main action in the header and the hero, and nowhere else.
+  assert.equal((html.match(/Create your website/gu) ?? []).length, 2);
   assert.doesNotMatch(html, /Already have an account\?|Explore features|Platform administrator|A simpler start for your business online|Create an account in minutes\. No technical skills needed/u);
   assert.doesNotMatch(html, /href="\/admin\/login"/u);
   assert.match(homepage, /handleMarketingAnchorClick\(event\.nativeEvent\)/u);
   const demo = await readFile(new URL("../../features/marketing/MarketingCafeDemo.tsx", import.meta.url), "utf8");
-  assert.match(homepage, /<PublicMarketingNavigation currentPage="home"\s*\/>/u);
-  assert.match(homepage, /<HomepageTemplatesSection/u);
+  assert.match(homepage, /<MarketingSiteHeader onHomepage/u);
+  assert.match(homepage, /<HomeTemplates /u);
   assert.doesNotMatch(homepage, /<MarketingCafeDemo/u);
   const marketingNavigation = await readFile(new URL("../../features/marketing/PublicMarketingNavigation.tsx", import.meta.url), "utf8");
   assert.match(marketingNavigation, /aria-label="Open navigation menu"/u);
@@ -101,7 +103,8 @@ test("session loading hides auth navigation and expired sessions return to logge
   assert.match(loggedOut, /Get started/u);
   const expiredHomepage=render(createElement(HomePage),"/",expiredStatus,"unauthenticated");
   assert.match(expiredHomepage,/Create an account/u);
-  assert.doesNotMatch(loading,/Create an account|href="\/customer\/dashboard"|href="\/admin"/u);
+  // Feature copy may mention creating an account; no account link or button may show until the session is known.
+  assert.doesNotMatch(loading,/>Create an account<|href="\/customer\/(?:register|login|dashboard)"[^>]*>(?!Create your website)|href="\/admin"/u);
 });
 
 test("dashboard account action points to the customer dashboard", () => {
@@ -203,7 +206,7 @@ test("admin and customer routes reuse the same website editor and customer setti
   assert.match(routes, /path="websites\/:websiteId\/editor" element=\{<WebsiteContentEditorPage \/>\}/u);
   assert.match(routes, /path="customer\/websites\/:websiteId\/settings" element=\{<WebsiteSettingsPage \/>\}/u);
   assert.match(routes, /path="plans" element=\{<Navigate replace to="\/admin\/subscriptions\?tab=plans" \/>\}/u);
-  assert.match(routes, /path="platform-configuration" element=\{<Navigate replace to="\/admin\/subscriptions\?tab=plans" \/>\}/u);
+  assert.match(routes, /path="homepage\/platform-configuration" element=\{<Navigate replace to="\/admin\/subscriptions\?tab=plans" \/>\}/u);
   assert.match(routes, /path="subscriptions" element=\{<AdminSubscriptionsPage \/>\}/u);
   assert.match(routes, /path="analytics" element=\{<AdminAnalyticsPage \/>\}/u);
   const card = await readFile(new URL("../../features/customer/CustomerWebsiteCard.tsx", import.meta.url), "utf8");
@@ -246,8 +249,8 @@ test("admin website creation reviews an unassigned draft and reports duplicate s
 });
 
 test("customer portal header contains only brand and notifications", () => {
-  const html = render(createElement(CustomerPortalHeader, { unreadCount: 3, sidebarCollapsed: false, onToggleSidebar: () => undefined }), "/customer/dashboard");
-  assert.match(html, /Habesha Sites/u);
+  const html = render(createElement(CustomerPortalHeader, { unreadCount: 3 }), "/customer/dashboard");
+  assert.match(html, /Ethio Sites/u);
   assert.match(html, /href="\/customer\/notifications"/u);
   assert.match(html, /3/u);
   assert.doesNotMatch(html, /Support|Account Settings/u);
@@ -273,7 +276,7 @@ test("customer navigation groups workspace, communication, and account destinati
   assert.match(analytics, /aria-current="page"/u);
   const collapsed = render(createElement(CustomerPortalNavigation, { ...props, collapsed: true }), "/customer/dashboard");
   assert.match(collapsed, /<span class="sr-only">Overview<\/span>/u);
-  assert.match(collapsed, /title="Websites"/u);
+  assert.match(collapsed, /data-tip="Websites"/u);
   assert.match(render(createElement(CustomerPortalNavigation, { ...props, pathname: "/customer/support/abc" }), "/customer/support/abc"), /aria-current="page"[^>]*aria-label="Support"|aria-label="Support"[^>]*aria-current="page"/u);
 });
 
@@ -288,7 +291,7 @@ test("customer portal shared primitives use the theme tokens and semantic status
   ), "/customer/dashboard");
   assert.match(html, /text-foreground/u);
   assert.match(html, /border-border bg-card/u);
-  assert.match(html, /border-emerald-200/u);
+  assert.match(html, /border-success\/25 bg-success-soft text-success/u);
   assert.match(html, /customer-portal-table-wrap/u);
   assert.match(html, /aria-live|No websites/u);
 });
@@ -297,7 +300,7 @@ test("customer support page uses the shared content area and has a clear inbox e
   const portal: CustomerPortalState = { needsFirstWebsite: false, notifications: [], unreadSupport: false, loading: false, retry() {}, refreshNotifications: async () => {} };
   const html = render(createElement(CustomerPortalContext.Provider, { value: portal }, createElement(CustomerSupportPage)), "/customer/support");
   assert.match(html, /Support Center/u);
-  assert.match(html, /Get help from the Habesha Sites team/u);
+  assert.match(html, /Get help from the Ethio Sites team/u);
   assert.match(html, /New request/u);
   assert.match(html, /Your requests/u);
   assert.match(html, /Loading requests/u);

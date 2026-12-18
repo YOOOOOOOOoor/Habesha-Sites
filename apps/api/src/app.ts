@@ -16,6 +16,7 @@ import { createConfiguredMediaStorage } from "./media/configuredMediaStorage.js"
 import { readPublishedWebsiteMedia } from "./media/mediaService.js";
 import { readTemplateDefaultMedia } from "./settings/templateDefaults.js";
 import { readHomepageExampleMedia } from "./routes/v1/homepage.routes.js";
+import { serveHomepageMedia } from "./routes/v1/homepageEditor.js";
 import { getApiDatabasePool } from "./database/pool.js";
 import { ApiError } from "./errors/apiError.js";
 import { z } from "zod";
@@ -97,7 +98,12 @@ export function createApp(options: CreateAppOptions = {}) {
         } catch (templateMediaError) {
           if (templateMediaError instanceof ApiError && templateMediaError.statusCode === 404) {
             try { const image=await readHomepageExampleMedia(id.data,templateMediaStorage,()=> (options.databasePoolProvider ?? getApiDatabasePool)());response.type(image.mediaType).set("Cache-Control","public, max-age=60, must-revalidate").set("X-Content-Type-Options","nosniff").set("Content-Disposition","inline").send(image.bytes); }
-            catch(homepageMediaError){next(homepageMediaError);}
+            catch(homepageMediaError){
+              if(!(homepageMediaError instanceof ApiError&&homepageMediaError.statusCode===404)){next(homepageMediaError);return;}
+              // Images uploaded in the Home page editor.
+              serveHomepageMedia(id.data,request,response,templateMediaStorage,()=> (options.databasePoolProvider ?? getApiDatabasePool)())
+                .then((served)=>{if(!served)next(homepageMediaError);}).catch(next);
+            }
           } else next(templateMediaError);
         }
         return;

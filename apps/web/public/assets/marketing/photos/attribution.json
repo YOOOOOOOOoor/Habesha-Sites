@@ -1,0 +1,84 @@
+[
+  {
+    "source": "hero-bakery.webp",
+    "files": [
+      "hero-bakery-1600.webp",
+      "hero-bakery-960.webp"
+    ],
+    "page": "https://unsplash.com/photos/a-cozy-cafe-with-baked-goods-and-shelves-of-jams-A3oPd9V7KxM",
+    "photographer": "Artur Ament",
+    "title": "A cozy cafe with baked goods and shelves of jams",
+    "license": "Unsplash License",
+    "licenseUrl": "https://unsplash.com/license"
+  },
+  {
+    "source": "baker-workspace.webp",
+    "files": [
+      "baker-workspace-480.webp"
+    ],
+    "page": "https://unsplash.com/photos/person-in-a-kitchen-with-shelves-of-goods-8MfU0NPglGc",
+    "photographer": "ANNIE HATUANH",
+    "title": "Person in a kitchen with shelves of goods",
+    "license": "Unsplash License",
+    "licenseUrl": "https://unsplash.com/license"
+  },
+  {
+    "source": "bakery-counter.webp",
+    "files": [
+      "bakery-counter-480.webp"
+    ],
+    "page": "https://unsplash.com/photos/a-bakery-display-case-with-pastries-tNgOIJ6CTjM",
+    "photographer": "Raymond Yeung",
+    "title": "A bakery display case with pastries",
+    "license": "Unsplash License",
+    "licenseUrl": "https://unsplash.com/license"
+  },
+  {
+    "source": "pastry-shelves.webp",
+    "files": [
+      "pastry-shelves-480.webp",
+      "pastry-shelves-960.webp"
+    ],
+    "page": "https://unsplash.com/photos/pastries-displayed-on-a-shelf-in-a-bakery-GAineoqNbbI",
+    "photographer": "Thamy N.",
+    "title": "Pastries displayed on a shelf in a bakery",
+    "license": "Unsplash License",
+    "licenseUrl": "https://unsplash.com/license"
+  },
+  {
+    "source": "artisan-bread.webp",
+    "files": [
+      "artisan-bread-480.webp",
+      "artisan-bread-960.webp"
+    ],
+    "page": "https://unsplash.com/photos/freshly-baked-bread-is-ready-to-be-enjoyed-4J-LjXtrPRk",
+    "photographer": "Arturo Añez",
+    "title": "Freshly baked bread is ready to be enjoyed",
+    "license": "Unsplash License",
+    "licenseUrl": "https://unsplash.com/license"
+  },
+  {
+    "source": "coffee-and-pastry.webp",
+    "files": [
+      "coffee-and-pastry-480.webp",
+      "coffee-and-pastry-960.webp"
+    ],
+    "page": "https://unsplash.com/photos/a-pastry-and-a-cup-of-coffee-on-a-table-IGrNgaegzmM",
+    "photographer": "Yuliia Dementsova",
+    "title": "A pastry and a cup of coffee on a table",
+    "license": "Unsplash License",
+    "licenseUrl": "https://unsplash.com/license"
+  },
+  {
+    "source": "ethiopian-coffee-ceremony.webp",
+    "files": [
+      "ethiopian-coffee-ceremony-480.webp",
+      "ethiopian-coffee-ceremony-960.webp"
+    ],
+    "page": "https://unsplash.com/photos/black-ceramic-teapot-on-brown-woven-table-WcWvmyG73yU",
+    "photographer": "Zeynep S.",
+    "title": "Coffee being poured from a black clay jebena during a traditional Ethiopian coffee ceremony",
+    "license": "Unsplash License",
+    "licenseUrl": "https://unsplash.com/license"
+  }
+]

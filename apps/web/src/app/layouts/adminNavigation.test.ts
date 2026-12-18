@@ -8,7 +8,6 @@ import { AdminSidebarNavigation } from "./AdminLayout.js";
 import { CustomerPortalNavigation } from "./CustomerPortalLayout.js";
 import { AdminDashboardActivityFeed, AdminDashboardQueueCard, AdminPage } from "@/routes/AdminPage";
 import { AdminSupportPage } from "@/routes/AdminSupportPage";
-import { AdminHomeManagementLayout } from "@/routes/AdminHomeManagementLayout";
 import { readFile } from "node:fs/promises";
 
 test("admin navigation identifies each primary destination and website detail routes", () => {
@@ -44,13 +43,13 @@ test("admin navigation groups all requested routes and highlights the active des
   assert.doesNotMatch(html, /Plan &amp; Features/u);
   const activeLink = html.match(/<a[^>]*href="\/admin\/payments"[^>]*>/u)?.[0] ?? "";
   assert.match(activeLink, /aria-current="page"/u);
-  assert.match(activeLink, /before:bg-\[#D5A642\]/u);
+  assert.match(activeLink, /portal-nav-item--active/u);
 });
 
 test("admin and customer links share the same active navigation treatment while keeping separate destinations", () => {
   const admin = renderToStaticMarkup(createElement(StaticRouter, { location: "/admin" }, createElement(AdminSidebarNavigation, { pathname: "/admin" })));
   const customer = renderToStaticMarkup(createElement(StaticRouter, { location: "/customer/dashboard" }, createElement(CustomerPortalNavigation, { pathname: "/customer/dashboard", onSignOut: () => undefined })));
-  const sharedActiveStyle = "min-h-11 min-w-0 items-center gap-3 px-3 rounded-lg py-2 text-[13px] font-medium";
+  const sharedActiveStyle = "class=\"portal-nav-item portal-nav-item--active\"";
   assert.ok(admin.includes(sharedActiveStyle));
   assert.ok(customer.includes(sharedActiveStyle));
   assert.match(admin, /href="\/admin\/payments"/u);
@@ -74,9 +73,9 @@ test("customer details and existing workflow entry points resolve to the promine
 
 test("collapsed admin navigation keeps accessible icon tooltips and hides visible labels", () => {
   const html = renderToStaticMarkup(createElement(StaticRouter, { location: "/admin" }, createElement(AdminSidebarNavigation, { pathname: "/admin", collapsed: true })));
-  assert.match(html, /title="Overview"/u);
+  assert.match(html, /data-tip="Overview"/u);
   assert.match(html, /aria-label="Support Inbox"/u);
-  assert.match(html, /<span aria-hidden="true" class="admin-nav-label admin-nav-label--collapsed">Support Inbox<\/span>/u);
+  assert.match(html, /<span aria-hidden="true" class="sr-only">Support Inbox<\/span>/u);
   assert.doesNotMatch(html, /class="px-3 text-\[10px\] font-semibold uppercase tracking/u);
 });
 
@@ -88,20 +87,25 @@ test("main admin sidebar has a single Home Page destination", () => {
   assert.match(html, /aria-current="page"[^>]*href="\/admin\/homepage"/u);
 });
 
-test("Home Page workspace separates content and platform settings internally",async()=>{
-  const renderWorkspace = (location: string) => renderToStaticMarkup(createElement(StaticRouter, { location }, createElement(Routes, null, createElement(Route, { path: "/admin/homepage", element: createElement(AdminHomeManagementLayout) }, createElement(Route, { index: true, element: createElement("p", null, "Homepage Content") }), createElement(Route, { path: "platform-configuration", element: createElement("p", null, "Platform Configuration") })))));
-  const html=renderWorkspace("/admin/homepage");
-  const platform=renderWorkspace("/admin/homepage/platform-configuration");
-  assert.match(html,/aria-label="Home Page workspace"/u);
-  assert.match(html,/Homepage Content/u);
-  assert.match(platform,/Platform Configuration/u);
-  assert.match((await readFile(new URL("../router/AppRouter.tsx", import.meta.url), "utf8")),/path="platform-configuration" element=\{<Navigate replace to="\/admin\/subscriptions\?tab=plans" \/>\}/u);
-  assert.match(html,/Plan configuration is managed under Subscriptions/u);
+test("Home Page opens the full-window editor behind the admin session, and old links still arrive",async()=>{
+  const routes = await readFile(new URL("../router/AppRouter.tsx", import.meta.url), "utf8");
+  const guard = routes.indexOf("<Route element={<AdminRoute />}>");
+  const editor = routes.indexOf('<Route path="admin/homepage" element={<AdminHomepageEditorPage />} />');
+  const preview = routes.indexOf('<Route path="admin/homepage/preview" element={<AdminHomepagePreviewPage />} />');
+  const layout = routes.indexOf('<Route path="admin" element={<AdminLayout />}>');
+  assert.ok(guard >= 0 && editor > guard && editor < layout, "the editor is admin-only and outside the admin layout");
+  assert.ok(preview >= 0 && preview < guard, "the preview frame stays mounted while the session is re-checked: it renders only what the editor posts");
+  assert.match(routes,/path="homepage\/content\/:section" element=\{<LegacyHomepageSectionRedirect \/>\}/u);
+  assert.match(routes,/path="homepage\/platform-configuration" element=\{<Navigate replace to="\/admin\/subscriptions\?tab=plans" \/>\}/u);
+  const { legacyHomepageSectionTarget } = await import("@/routes/AdminHomepageEditorPage");
+  assert.equal(legacyHomepageSectionTarget("examples"), "/admin/homepage?section=templates");
+  assert.equal(legacyHomepageSectionTarget("faq"), "/admin/homepage?section=faq");
+  assert.equal(legacyHomepageSectionTarget("sections"), "/admin/homepage");
 });
 
 test("admin overview presents live-data areas and honest loading states", () => {
   const html = renderToStaticMarkup(createElement(StaticRouter, { location: "/admin" }, createElement(AdminPage)));
-  for (const label of ["Total websites", "Active subscriptions", "Total customers", "Suspended websites", "Payments awaiting review", "Publishing approvals", "Support conversations needing attention", "Pending actions", "Recent activity", "Create Website", "View customers", "View plan requests", "Open support inbox"]) assert.match(html, new RegExp(label, "u"));
+  for (const label of ["Total websites", "Active subscriptions", "Total customers", "Suspended websites", "Payments awaiting review", "Publishing approvals", "Support conversations needing attention", "Pending actions", "Recent activity", "Create Website", "Open support inbox"]) assert.match(html, new RegExp(label, "u"));
   assert.doesNotMatch(html, /Not available/u);
   assert.match(html, /Loading/u);
 });

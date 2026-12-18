@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, LayoutGrid, MoveUpRight } from "lucide-react";
 import { Link } from "react-router";
-import { DEFAULT_HOMEPAGE_CONTENT, type CatalogTemplate, type TemplateCategory } from "@habesha/contracts";
+import { DEFAULT_HOMEPAGE_CONTENT, type CatalogTemplate, type HomepageContent, type TemplateCategory } from "@habesha/contracts";
 import { useCustomerAuth } from "@/app/providers/CustomerAuthContext";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { templatePreviewPath } from "@/templates/templatePreviewCatalog";
 import { LiveTemplatePreview } from "@/features/marketing/LiveTemplatePreview";
+import { TemplateCardImage, templateCardImage } from "@/templates/templateCardImages";
 import { PublicEntranceReveal } from "@/features/marketing/PublicEntranceReveal";
 import { TopPicksCarousel } from "@/features/marketing/TopPicksCarousel";
 import { HomepageFooter } from "@/features/marketing/HomepageFooter";
@@ -33,10 +34,11 @@ const categoryLabels: Record<TemplateCategory, string> = {
 };
 
 function TemplateCard({ template, entering }: { template: CatalogTemplate; entering: boolean }) {
+  const cardImage = templateCardImage(template);
   return <article className={`template-gallery-card${entering ? " template-gallery-card--entering" : ""}`}>
     <div className="template-gallery-card__preview-link">
       <div className="template-gallery-preview">
-        <LiveTemplatePreview isolateRestaurant={template.category === "restaurant"} template={template} />
+        {cardImage ? <TemplateCardImage image={cardImage} /> : <LiveTemplatePreview isolateRestaurant={template.category === "restaurant"} template={template} />}
         <Link aria-label={`Preview ${template.displayName}`} className="template-gallery-preview__link" rel="noopener noreferrer" target="_blank" to={templatePreviewPath(template)}><span className="template-gallery-preview__badge"><LayoutGrid aria-hidden="true" size={12} /> Preview <MoveUpRight aria-hidden="true" size={13} /></span></Link>
       </div>
     </div>
@@ -55,7 +57,7 @@ function TemplateCard({ template, entering }: { template: CatalogTemplate; enter
 }
 
 export function TemplateGalleryPage() {
-  const [homepage, setHomepage] = useState(DEFAULT_HOMEPAGE_CONTENT);
+  const [homepage, setHomepage] = useState<HomepageContent>(DEFAULT_HOMEPAGE_CONTENT);
   const [selectedCategory, setSelectedCategory] = useState<TemplateCategory | "all">("all");
   const [displayedCategory, setDisplayedCategory] = useState<TemplateCategory | "all">("all");
   const [transitionPhase, setTransitionPhase] = useState<"idle" | "leaving" | "entering">("idle");
@@ -128,8 +130,8 @@ export function TemplateGalleryPage() {
 
   return <div className="template-gallery marketing-home min-h-screen overflow-x-clip bg-background text-foreground">
     <main>
-      <title>Template Gallery | Habesha Sites</title>
-      <meta name="description" content="Explore the Habesha Sites restaurant, cafe, and bakery website template collection." />
+      <title>Template Gallery | Ethio Sites</title>
+      <meta name="description" content="Explore the Ethio Sites restaurant, cafe, and bakery website template collection." />
       <section className="template-gallery-hero" aria-labelledby="template-gallery-title">
         <PublicEntranceReveal className="template-gallery-entrance"><div className="template-gallery-hero__inner">
           <div className="template-gallery-hero__copy">

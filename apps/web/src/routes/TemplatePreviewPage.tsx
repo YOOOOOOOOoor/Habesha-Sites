@@ -1,6 +1,6 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ErrorInfo, type MouseEvent, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, Check, Coffee, Eye, Palette, SwatchBook } from "lucide-react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useLocation, useNavigate, useNavigationType, useParams } from "react-router";
 import {
   CafeWebsiteContentV3Schema,
   CatalogTemplateSchema,
@@ -21,6 +21,8 @@ import { createGeneratedTemplatePreviewContent } from "@/templates/templatePrevi
 import { fetchPublicGeneratedTemplatePreview, fetchPublicGeneratedTemplatePreviews, fetchPublicVisibleGalleryTemplates } from "@/features/marketing/publicTemplateCatalog";
 import { publicPreviewTemplate, resolvePublicGalleryTemplate, templatePreviewPath } from "@/templates/templatePreviewCatalog";
 import { TEMPLATE_PALETTE_PRESETS } from "@/templates/templatePalettePresets";
+import { resolveTemplatePreviewLink, templatePreviewHashTarget } from "@/templates/templatePreviewNavigation";
+import { PORTFOLIO_RENDERER_KEY, findPortfolioProject } from "@/templates/personal/portfolioProjectRoutes";
 import "@/styles/templateGallery.css";
 
 type PreviewContent = CafeWebsiteContentV3 | SharedWebsiteContentV1 | PersonalWebsiteContentV1;
@@ -155,7 +157,16 @@ function cafePreviewDesign(template: CatalogTemplate, paletteId: PreviewPaletteI
   return preset ? { ...generated.data, palette: preset.palette } : generated.data;
 }
 
+/** Whether a preview site path is one of The Portfolio's project detail pages. */
+function isPortfolioProjectPreview(template: CatalogTemplate, previewBase: string, sitePath: string): boolean {
+  if (template.rendererKey !== PORTFOLIO_RENDERER_KEY) return false;
+  const pathname = new URL(sitePath, "https://preview.invalid").pathname;
+  return pathname.startsWith(`${previewBase}/projects/`);
+}
+
 function templateSupportsPath(template: CatalogTemplate, path: string): boolean {
+  // The Portfolio's project detail pages render in place inside the preview.
+  if (template.rendererKey === PORTFOLIO_RENDERER_KEY && /^\/projects\/[^/]+\/?$/u.test(path)) return true;
   const section = path === "/" ? "hero"
     : path.startsWith("/menu") ? "menu"
       : path.startsWith("/about") ? "about"
@@ -318,7 +329,12 @@ function TemplatePreviewPageContent() {
       : createDefaultPreviewContent(routeTemplate)
     : undefined;
   const [paletteId, setPaletteId] = useState<PreviewPaletteId>("original");
-  const [sitePath, setSitePath] = useState(() => routeTemplate ? `/site/${previewSiteSlug(routeTemplate)}` : "/");
+  const location = useLocation();
+  const navigationType = useNavigationType();
+  const rendererRootRef = useRef<HTMLDivElement>(null);
+  const [sitePath, setSitePath] = useState(() => routeTemplate ? `/site/${previewSiteSlug(routeTemplate)}${location.hash}` : "/");
+  const sitePathRef = useRef(sitePath);
+  sitePathRef.current = sitePath;
 
   const applyTemplate = useCallback((target: CatalogTemplate, updateRoute: boolean) => {
     const current = activeTemplateRef.current;
@@ -347,11 +363,113 @@ function TemplatePreviewPageContent() {
     ? sharedPreviewDesign(activeTemplate, paletteId)
     : activeTemplate ? cafePreviewDesign(activeTemplate, paletteId) : undefined, [activeTemplate, paletteId]);
 
+  // ---- Preview navigation ----
+  // Renderers link to their site base (/site/template-preview-<id>), which is right on a published site but
+  // would leave this route. Same-site links are kept here: home links only change this route's hash, and other
+  // pages of the previewed site render in place. Published sites (PublicWebsitePage) never pass through here.
+  const previewBase = activeTemplate ? `/site/${previewSiteSlug(activeTemplate)}` : undefined;
+  const scrollFrame = useRef<number | undefined>(undefined);
+  const scrollToPreviewHash = useCallback((hash: string) => {
+    if (scrollFrame.current !== undefined) cancelAnimationFrame(scrollFrame.current);
+    if (!hash) { window.scrollTo({ top: 0 }); return; }
+    // Scroll at once when the section is already rendered; otherwise wait a few frames for the renderer to
+    // commit it (a sub-page switching back to home, or a direct load), as a browser would.
+    let attempts = 0;
+    const tick = () => {
+      scrollFrame.current = undefined;
+      const root = rendererRootRef.current;
+      const target = root ? templatePreviewHashTarget(root, hash) : null;
+      if (target) { target.scrollIntoView({ block: "start" }); return; }
+      if (++attempts < 60) scrollFrame.current = requestAnimationFrame(tick);
+    };
+    tick();
+  }, []);
+  useEffect(() => () => { if (scrollFrame.current !== undefined) cancelAnimationFrame(scrollFrame.current); }, []);
+  // Scrolls are requested together with the site path they belong to and run once that render has committed,
+  // so a section is never looked up in the page being left (a product page going back to a home section).
+  const [scrollRequest, setScrollRequest] = useState<{ hash: string; id: number }>();
+  const requestPreviewScroll = useCallback((hash: string) => setScrollRequest((current) => ({ hash, id: (current?.id ?? 0) + 1 })), []);
+  useEffect(() => { if (scrollRequest) scrollToPreviewHash(scrollRequest.hash); }, [scrollRequest, scrollToPreviewHash]);
+  // The preview renders after its catalog loads, so the browser's own reload scroll restoration would land
+  // before (and then fight) the section in the hash. Let the hash decide while this page is open.
+  useEffect(() => {
+    if (typeof history === "undefined" || !("scrollRestoration" in history)) return;
+    const previous = history.scrollRestoration;
+    history.scrollRestoration = "manual";
+    return () => { history.scrollRestoration = previous; };
+  }, []);
+
+  const openPreviewPath = useCallback((path: string) => {
+    if (!activeTemplate || !previewBase) return;
+    const url = new URL(path, "https://preview.invalid");
+    // Renderers may pass a path relative to their site ("/products"); anchor it to the preview site.
+    const absolute = url.pathname.startsWith(previewBase) ? path : `${previewBase}${url.pathname === "/" ? "" : url.pathname}${url.search}${url.hash}`;
+    const link = resolveTemplatePreviewLink(absolute, window.location.origin, previewBase);
+    if (!link) return;
+    const here = `${window.location.pathname}${window.location.search}`;
+    if (link.kind === "home") {
+      setSitePath(`${previewBase}${link.hash}`);
+      const leavingProject = isPortfolioProjectPreview(activeTemplate, previewBase, sitePathRef.current);
+      if (leavingProject || `${here}${window.location.hash}` !== `${here}${link.hash}`) navigate(`${here}${link.hash}`);
+      requestPreviewScroll(link.hash);
+      return;
+    }
+    const pageUrl = new URL(link.path, "https://preview.invalid");
+    const suffix = pageUrl.pathname.slice(previewBase.length) || "/";
+    const nextSitePath = `${previewBase}${templateSupportsPath(activeTemplate, suffix) ? suffix === "/" ? "" : suffix : ""}${pageUrl.search}${pageUrl.hash}`;
+    setSitePath(nextSitePath);
+    // The Portfolio's project pages get their own history entry so back/forward move between them.
+    if (isPortfolioProjectPreview(activeTemplate, previewBase, nextSitePath)) navigate(here, { state: { portfolioPreviewPath: nextSitePath } });
+    // Other pages are not part of this route's URL, so drop a stale section hash.
+    else if (window.location.hash) navigate(here);
+    requestPreviewScroll(pageUrl.hash);
+  }, [activeTemplate, navigate, previewBase, requestPreviewScroll]);
+
+  // The route's hash is the preview's section: direct loads, refreshes and back/forward land on it.
+  useEffect(() => {
+    if (!activeTemplate || !previewBase) return;
+    setSitePath((current) => {
+      if (location.hash) return `${previewBase}${location.hash}`;
+      const currentUrl = new URL(current, "https://preview.invalid");
+      return currentUrl.hash ? `${currentUrl.pathname}${currentUrl.search}` : current;
+    });
+    if (location.hash || navigationType === "POP") requestPreviewScroll(location.hash);
+    // Re-run only when the hash or the previewed template changes, not on every render of the callbacks.
+  }, [location.hash, activeTemplate?.id]);
+
+  // Back/forward onto (or off) a Portfolio project page: restore the page its history entry recorded.
+  useEffect(() => {
+    if (!activeTemplate || !previewBase || activeTemplate.rendererKey !== PORTFOLIO_RENDERER_KEY || navigationType !== "POP") return;
+    const recorded = (location.state as { portfolioPreviewPath?: unknown } | null)?.portfolioPreviewPath;
+    if (typeof recorded === "string" && isPortfolioProjectPreview(activeTemplate, previewBase, recorded)) {
+      setSitePath(recorded);
+      requestPreviewScroll("");
+    } else {
+      setSitePath((current) => isPortfolioProjectPreview(activeTemplate, previewBase, current) ? `${previewBase}${location.hash}` : current);
+    }
+  }, [location.key]);
+
+  const handlePreviewClick = (event: MouseEvent<HTMLDivElement>) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !previewBase) return;
+    const anchor = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
+    if (!anchor || anchor.hasAttribute("download") || (anchor.target && anchor.target !== "_self")) return;
+    const link = resolveTemplatePreviewLink(anchor.getAttribute("href") ?? anchor.href, window.location.origin, previewBase);
+    if (!link) return;
+    event.preventDefault();
+    openPreviewPath(link.kind === "home" ? `${previewBase}${link.hash}` : link.path);
+  };
+
   const rendererContext = useMemo<PublicRendererContext | undefined>(() => {
     if (!activeTemplate || !previewContent) return undefined;
+    const previewBasePath = `/site/${previewSiteSlug(activeTemplate)}`;
+    const previewPathname = new URL(sitePath, "https://preview.invalid").pathname;
+    const personalProject = activeTemplate.rendererKey === PORTFOLIO_RENDERER_KEY && previewPathname.startsWith(`${previewBasePath}/`)
+      ? findPortfolioProject(previewContent as PersonalWebsiteContentV1, previewPathname.slice(previewBasePath.length))
+      : undefined;
     return {
       template: activeTemplate,
       content: previewContent,
+      ...(personalProject ? { personalProject } : {}),
       designConfiguration,
       mode: "preview",
       media: {
@@ -360,17 +478,11 @@ function TemplatePreviewPageContent() {
       },
       navigation: {
         path: sitePath,
-        navigate(path) {
-          const url = new URL(path, "https://preview.invalid");
-          const basePath = `/site/${previewSiteSlug(activeTemplate)}`;
-          const pathname = url.pathname.startsWith(basePath) ? url.pathname : `${basePath}${url.pathname === "/" ? "" : url.pathname}`;
-          const suffix = pathname.startsWith(basePath) ? pathname.slice(basePath.length) || "/" : "/";
-          setSitePath(`${basePath}${templateSupportsPath(activeTemplate, suffix) ? suffix === "/" ? "" : suffix : ""}${url.search}${url.hash}`);
-        },
+        navigate: openPreviewPath,
       },
       actions: {},
     };
-  }, [activeTemplate, designConfiguration, previewContent, sitePath]);
+  }, [activeTemplate, designConfiguration, openPreviewPath, previewContent, sitePath]);
 
   const changePalette = (next: PreviewPaletteId) => {
     setPaletteId(next);
@@ -412,11 +524,11 @@ function TemplatePreviewPageContent() {
 
   return <div className="template-gallery marketing-home template-preview-page">
     <header className="template-preview-site-header">
-      <Link className="template-gallery-brand" to="/templates"><span className="template-gallery-brand__icon"><Coffee aria-hidden="true" size={18} /></span><span>Habesha Sites</span></Link>
+      <Link className="template-gallery-brand" to="/templates"><span className="template-gallery-brand__icon"><Coffee aria-hidden="true" size={18} /></span><span>Ethio Sites</span></Link>
       <Link className="template-preview-back" to="/templates"><ArrowLeft aria-hidden="true" size={15} /> All templates</Link>
     </header>
     <TemplatePreviewToolbar template={activeTemplate} templates={switchTemplates} paletteId={paletteId} onTemplateChange={(target) => applyTemplate(target, true)} onPaletteChange={changePalette} showPalette={activeTemplate.category !== "e-commerce"} onGetTemplate={getThisTemplate} />
-    <div className={`template-preview-renderer${activeTemplate.category === "restaurant" ? " template-preview-renderer--restaurant" : ""}`} style={previewStyle}>
+    <div ref={rendererRootRef} onClick={handlePreviewClick} className={`template-preview-renderer${activeTemplate.category === "restaurant" ? " template-preview-renderer--restaurant" : ""}`} style={previewStyle}>
       <Renderer context={rendererContext} />
     </div>
   </div>;

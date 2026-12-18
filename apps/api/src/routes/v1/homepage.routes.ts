@@ -4,17 +4,17 @@ import { SelectableCafeTemplateIdSchema, GeneratedTemplateIdSchema, HomepageWebs
 import { requireAuthenticatedAdmin, requireSessionCsrf } from "../../auth/authMiddleware.js";
 import type { DatabasePoolProvider } from "./health.routes.js";
 import { validateRequest } from "../../middleware/validateRequest.js";
-import { DEFAULT_HOMEPAGE_CONTENT, HomepageContentSchema, HomepageSectionSchema } from "@habesha/contracts";
+import { DEFAULT_HOMEPAGE_CONTENT, HomepageContentSchema } from "@habesha/contracts";
 import { ApiError } from "../../errors/apiError.js";
 import express from "express";
 import { randomUUID } from "node:crypto";
 import type { MediaStorage } from "../../media/mediaStorage.js";
 import { inspectImage, MAX_MEDIA_FILE_BYTES } from "../../media/imageValidation.js";
+import { registerHomepageEditorRoutes } from "./homepageEditor.js";
 
 const builtInSelectionSchema = z.object({ templateId: SelectableCafeTemplateIdSchema, reason: z.string().trim().min(1).max(500) }).strict();
 const generatedSelectionSchema = z.object({ generatedTemplateId: GeneratedTemplateIdSchema, reason: z.string().trim().min(1).max(500) }).strict();
 const updateSchema = z.union([builtInSelectionSchema, generatedSelectionSchema]);
-const homepageDemoContentSchema = z.object({ templateId: SelectableCafeTemplateIdSchema, generatedTemplateId: GeneratedTemplateIdSchema.optional() }).strict();
 
 type HomepageDemoRow = { homepage_content?: unknown; setting_value?: string | null; generated_template_id?: string | null; design_config?: unknown };
 const activeDemoTemplateId = (value: unknown) => SelectableCafeTemplateIdSchema.safeParse(value).success
@@ -135,36 +135,8 @@ export function createAdminHomepageRouter(getPool: DatabasePoolProvider,storage?
   router.post("/examples",requireSessionCsrf,validateRequest({body:homepageExampleInputSchema}),async(req,res,next)=>{const client=await getPool().connect();try{const body=res.locals.validated?.body as z.infer<typeof homepageExampleInputSchema>;const media=await client.query("SELECT id FROM public.platform_homepage_example_media WHERE id=$1",[body.previewMediaId]);if(!media.rows.length)throw new ApiError(422,"INVALID_HOMEPAGE_MEDIA","Upload a homepage preview image first.");const result=await client.query("INSERT INTO public.platform_homepage_website_examples(display_name,website_url,preview_media_id,description,display_order,enabled,created_by_admin_user_id) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id,display_name AS \"displayName\",website_url AS \"websiteUrl\",preview_media_id AS \"previewMediaId\",'/api/v1/admin/homepage/examples/media/'||preview_media_id::text AS \"imageUrl\",description,display_order AS \"displayOrder\",enabled,created_at AS \"createdAt\",updated_at AS \"updatedAt\"",[body.displayName,body.websiteUrl,body.previewMediaId,body.description||null,body.displayOrder,body.enabled,req.authenticatedUser!.id]);res.status(201).json(makeApiSuccessResponse(result.rows[0]));}catch(error){next(error);}finally{client.release();}});
   router.put("/examples/:id",requireSessionCsrf,validateRequest({params:z.object({id:z.uuid()}).strict(),body:homepageExampleInputSchema}),async(req,res,next)=>{const client=await getPool().connect();try{const {id}=res.locals.validated?.params as {id:string};const body=res.locals.validated?.body as z.infer<typeof homepageExampleInputSchema>;const old=await client.query<{preview_media_id:string}>("SELECT preview_media_id FROM public.platform_homepage_website_examples WHERE id=$1",[id]);const result=await client.query("UPDATE public.platform_homepage_website_examples SET display_name=$2,website_url=$3,preview_media_id=$4,description=$5,display_order=$6,enabled=$7,updated_at=clock_timestamp() WHERE id=$1 AND EXISTS(SELECT 1 FROM public.platform_homepage_example_media WHERE id=$4) RETURNING id,display_name AS \"displayName\",website_url AS \"websiteUrl\",preview_media_id AS \"previewMediaId\",'/api/v1/admin/homepage/examples/media/'||preview_media_id::text AS \"imageUrl\",description,display_order AS \"displayOrder\",enabled,created_at AS \"createdAt\",updated_at AS \"updatedAt\"",[id,body.displayName,body.websiteUrl,body.previewMediaId,body.description||null,body.displayOrder,body.enabled]);if(!result.rows[0])throw new ApiError(404,"HOMEPAGE_EXAMPLE_NOT_FOUND","The homepage example was not found.");if(old.rows[0]&&old.rows[0].preview_media_id!==body.previewMediaId){const removed=await client.query("DELETE FROM public.platform_homepage_example_media WHERE id=$1 AND NOT EXISTS(SELECT 1 FROM public.platform_homepage_website_examples WHERE preview_media_id=$1) RETURNING storage_key",[old.rows[0].preview_media_id]);if(removed.rows[0]&&storage)await storage.remove(String(removed.rows[0].storage_key));}res.json(makeApiSuccessResponse(result.rows[0]));}catch(error){next(error);}finally{client.release();}});
   router.delete("/examples/:id",requireSessionCsrf,validateRequest({params:z.object({id:z.uuid()}).strict()}),async(req,res,next)=>{const client=await getPool().connect();try{const {id}=res.locals.validated?.params as {id:string};const removed=await client.query("DELETE FROM public.platform_homepage_website_examples WHERE id=$1 RETURNING preview_media_id",[id]);if(!removed.rows[0])throw new ApiError(404,"HOMEPAGE_EXAMPLE_NOT_FOUND","The homepage example was not found.");const mediaId=removed.rows[0].preview_media_id;const media=await client.query("DELETE FROM public.platform_homepage_example_media WHERE id=$1 AND NOT EXISTS(SELECT 1 FROM public.platform_homepage_website_examples WHERE preview_media_id=$1) RETURNING storage_key",[mediaId]);if(media.rows[0]&&storage)await storage.remove(String(media.rows[0].storage_key));res.json(makeApiSuccessResponse({deletedId:id}));}catch(error){next(error);}finally{client.release();}});
-  router.put("/content/:section", requireSessionCsrf, validateRequest({ params: z.object({ section: HomepageSectionSchema }).strict(), body: z.object({ content: z.unknown(), reason: z.string().trim().min(1).max(500) }).strict() }), async (req, res, next) => {
-    const section = (res.locals.validated?.params as { section: z.infer<typeof HomepageSectionSchema> }).section;
-    const body = res.locals.validated?.body as { content: unknown; reason: string };
-    const parsed = HomepageContentSchema.shape[section].safeParse(body.content);
-    if (!parsed.success) { next(new ApiError(400, "INVALID_HOMEPAGE_CONTENT", "Check the submitted homepage section fields.", { cause: parsed.error })); return; }
-    if (section === "demo" && !homepageDemoContentSchema.safeParse(parsed.data).success) { next(new ApiError(400, "INVALID_HOMEPAGE_CONTENT", "Choose one of the active Café & Bakery templates.")); return; }
-    const client = await getPool().connect();
-    try {
-      await client.query("BEGIN");
-      const result = await client.query<HomepageDemoRow>("SELECT homepage_content,setting_value,generated_template_id FROM public.platform_homepage_settings WHERE setting_key='demo_template_id' FOR UPDATE");
-      const row = result.rows[0] ?? {};
-      const current = setPersistedDemoSelection(row.homepage_content, row);
-      const previous = section === "demo" ? selectionKey(row.setting_value, row.generated_template_id) : current[section];
-      const updatedContent = { ...current, [section]: parsed.data };
-      const selected = section === "demo" ? parsed.data as { templateId: string; generatedTemplateId?: string } : current.demo;
-      updatedContent.demo = { ...updatedContent.demo, templateId: selected.templateId as typeof current.demo.templateId, ...(selected.generatedTemplateId ? { generatedTemplateId: selected.generatedTemplateId } : {}) };
-      if (!selected.generatedTemplateId) delete updatedContent.demo.generatedTemplateId;
-      const templateId = selected.generatedTemplateId ? null : selected.templateId;
-      const generatedTemplateId = selected.generatedTemplateId ?? null;
-      if (section === "demo" && generatedTemplateId) await assertDemoTemplateSelectable(client, generatedTemplateId);
-      else if (section === "demo") await assertBuiltInTemplateSelectable(client, selected.templateId);
-      const dbTemplateId = section === "demo" ? templateId : row.setting_value ?? null;
-      await client.query("UPDATE public.platform_homepage_settings SET homepage_content=$1::jsonb,setting_value=$2,generated_template_id=$3,updated_by_user_id=$4,updated_at=clock_timestamp() WHERE setting_key='demo_template_id'", [JSON.stringify(updatedContent), dbTemplateId, generatedTemplateId, req.authenticatedUser!.id]);
-      const next = section === "demo" ? selectionKey(dbTemplateId, generatedTemplateId) : parsed.data;
-      const auditChanged = JSON.stringify(previous) !== JSON.stringify(next);
-      if (auditChanged) await client.query("INSERT INTO public.platform_homepage_setting_audit_events(admin_user_id,previous_value,new_value,reason) VALUES($1,$2,$3,$4)", [req.authenticatedUser!.id, JSON.stringify({ section, value: previous }), JSON.stringify({ section, value: next }), body.reason]);
-      await client.query("COMMIT");
-      res.status(200).json(makeApiSuccessResponse(updatedContent[section], "Homepage section saved."));
-    } catch (error) { await client.query("ROLLBACK"); next(error); } finally { client.release(); }
-  });
+  // Content is edited as a draft and published through the Home page editor endpoints.
+  registerHomepageEditorRoutes(router, getPool, storage);
   router.get("/demo-template", async (_req, res, next) => {
     const client = await getPool().connect();
     try {

@@ -23,6 +23,7 @@ export * from "./adminWebsites.js";
 export * from "./platformAnalytics.js";
 export * from "./menuItemRoute.js";
 export * from "./homepage.js";
+export * from "./homepageMigration.js";
 export * from "./ecommerce.js";
 export { normalizeWebsiteSlug } from "./websiteSlug.js";
 export * from "./websites.js";

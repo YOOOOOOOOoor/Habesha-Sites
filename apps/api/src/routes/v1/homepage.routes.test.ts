@@ -57,7 +57,7 @@ test("public homepage content returns the seeded public fields and omits interna
   await withServer(createApp({databasePoolProvider:()=>pool}),async url=>{
     const response=await fetch(`${url}/api/v1/public/homepage/content`);assert.equal(response.status,200);
     const body=await response.json() as {success:boolean;data:Record<string,unknown>};assert.equal(body.success,true);
-    assert.deepEqual(Object.keys(body.data).sort(),["contact","demo","examples","faq","features","footer","hero","pricing","sections","steps"]);
+    assert.deepEqual(Object.keys(body.data).sort(),["categoryBand","contact","cta","demo","examples","faq","features","footer","hero","pricing","sections","steps","trust","version"]);
     assert.equal(body.data.demo&&typeof body.data.demo,"object");
     assert.equal("audit" in body.data,false);assert.equal("overrides" in body.data,false);
   });
@@ -71,35 +71,7 @@ test("homepage configuration mutations require platform-admin authentication",as
   });
 });
 
-test("an administrator saves a section through the database and the public homepage reads the saved copy",async()=>{
-  const secret="c".repeat(43);const secretHash=createHash("sha256").update(secret).digest("hex");
-  let content=structuredClone(DEFAULT_HOMEPAGE_CONTENT);let templateId="modern-editorial";const statements:string[]=[];
-  const client:DatabaseClient={async query<Row extends Record<string,unknown>=Record<string,unknown>>(sql:string,values?:unknown[]){
-    statements.push(sql);
-    if(sql.startsWith("WITH touched AS"))return {rows:[{id:"50b0d584-7be4-4b75-8d92-cb6077a68741",secret_hash:secretHash,expires_at:new Date(Date.now()+60_000),created_at:new Date(),last_seen_at:new Date(),user_id:"fa23bc30-16a3-4888-93c7-c89d62b4f518",email:"admin@example.test",display_name:"Admin",platform_role:"admin"}],rowCount:1} as unknown as QueryResult<Row>;
-    if(sql.startsWith("SELECT homepage_content"))return {rows:[{homepage_content:content,setting_value:templateId}],rowCount:1} as unknown as QueryResult<Row>;
-    if(sql.startsWith("UPDATE public.platform_homepage_settings")){content=JSON.parse(String(values?.[0])) as typeof content;templateId=String(values?.[1]);return {rows:[],rowCount:1} as unknown as QueryResult<Row>;}
-    return {rows:[],rowCount:1} as unknown as QueryResult<Row>;
-  },release(){}};
-  const pool:ManagedDatabasePool={async connect(){return client;},async end(){}};
-  await withServer(createApp({databasePoolProvider:()=>pool}),async url=>{
-    const response=await fetch(`${url}/api/v1/admin/homepage/content/hero`,{method:"PUT",headers:{"Content-Type":"application/json",Origin:"http://localhost:4173",cookie:`habesha_session=${secret}`,"x-csrf-token":createSessionCsrfToken({id:"50b0d584-7be4-4b75-8d92-cb6077a68741",secretHash})},body:JSON.stringify({content:{...content.hero,heading:"A new public headline"},reason:"Homepage refresh"})});
-    assert.equal(response.status,200);
-    const publicResponse=await fetch(`${url}/api/v1/public/homepage/content`);const body=await publicResponse.json() as {data:{hero:{heading:string}}};assert.equal(body.data.hero.heading,"A new public headline");
-    assert.ok(statements.some(sql=>sql.startsWith("UPDATE public.platform_homepage_settings")));
-    assert.equal(statements.some(sql=>/UPDATE public\.(websites|website_drafts|website_versions)/u.test(sql)),false);
-  });
-});
-
-test("homepage section writes reject invalid contact data server-side",async()=>{
-  const secret="d".repeat(43);const secretHash=createHash("sha256").update(secret).digest("hex");
-  const client:DatabaseClient={async query<Row extends Record<string,unknown>=Record<string,unknown>>(sql:string){if(sql.startsWith("WITH touched AS"))return {rows:[{id:"50b0d584-7be4-4b75-8d92-cb6077a68741",secret_hash:secretHash,expires_at:new Date(Date.now()+60_000),created_at:new Date(),last_seen_at:new Date(),user_id:"fa23bc30-16a3-4888-93c7-c89d62b4f518",email:"admin@example.test",display_name:"Admin",platform_role:"admin"}],rowCount:1} as unknown as QueryResult<Row>;throw new Error("Invalid data must be rejected before database writes.");},release(){}};
-  const pool:ManagedDatabasePool={async connect(){return client;},async end(){}};
-  await withServer(createApp({databasePoolProvider:()=>pool}),async url=>{
-    const response=await fetch(`${url}/api/v1/admin/homepage/content/contact`,{method:"PUT",headers:{"Content-Type":"application/json",Origin:"http://localhost:4173",cookie:`habesha_session=${secret}`,"x-csrf-token":createSessionCsrfToken({id:"50b0d584-7be4-4b75-8d92-cb6077a68741",secretHash})},body:JSON.stringify({content:{...DEFAULT_HOMEPAGE_CONTENT.contact,email:"bad"},reason:"Test"})});
-    assert.equal(response.status,400);
-  });
-});
+// Saving and publishing homepage content is covered in homepageEditor.routes.test.ts.
 
 test("public homepage demo resolves the saved generated configuration",async()=>{
   const client:DatabaseClient={async query<Row extends Record<string,unknown>=Record<string,unknown>>(sql:string){
@@ -216,7 +188,7 @@ test("homepage demo switching stores exactly one active built-in or generated re
     // Retired Café & Bakery designs are no longer selectable as the homepage demo.
     const retired = await select({ templateId: "ethiopian-heritage" }); assert.equal(retired.status, 400);
     assert.equal(settingValue, "butter-crumb");
-    const sectionResponse = await fetch(`${url}/api/v1/admin/homepage/content/demo`, { method: "PUT", headers, body: JSON.stringify({ content: { templateId: "modern-editorial", generatedTemplateId: "generated-demo-roastery" }, reason: "Select generated demo from content editor" }) });
+    const sectionResponse = await fetch(`${url}/api/v1/admin/homepage/demo-template`, { method: "PUT", headers, body: JSON.stringify({ generatedTemplateId: "generated-demo-roastery", reason: "Select generated demo" }) });
     assert.equal(sectionResponse.status, 200);
     assert.equal(settingValue, null);
     assert.equal(generatedTemplateId, "generated-demo-roastery");
@@ -237,10 +209,10 @@ test("saved demo selection round-trips through admin and public reads with gener
       if (sql.startsWith("SELECT homepage_content,setting_value,generated_template_id")) return { rows: settingExists ? [{ homepage_content: homepageContent, setting_value: settingValue, generated_template_id: generatedTemplateId }] : [], rowCount: settingExists ? 1 : 0 } as unknown as QueryResult<Row>;
       if (sql.startsWith("SELECT template.status,visibility.is_visible")) return { rows: [{ status: "draft", is_visible: visibility }], rowCount: 1 } as unknown as QueryResult<Row>;
       if (sql.startsWith("SELECT is_visible FROM public.platform_template_visibility")) return { rows: [{ is_visible: visibility }], rowCount: 1 } as unknown as QueryResult<Row>;
-      if (sql.startsWith("UPDATE public.platform_homepage_settings")) {
-        homepageContent = JSON.parse(String(values?.[0])) as typeof homepageContent;
-        settingValue = values?.[1] as string | null;
-        generatedTemplateId = values?.[2] as string | null;
+      if (sql.startsWith("SELECT setting_value,generated_template_id FROM public.platform_homepage_settings")) return { rows: settingExists ? [{ setting_value: settingValue, generated_template_id: generatedTemplateId }] : [], rowCount: settingExists ? 1 : 0 } as unknown as QueryResult<Row>;
+      if (sql.trimStart().startsWith("INSERT INTO public.platform_homepage_settings")) {
+        settingValue = values?.[0] as string | null;
+        generatedTemplateId = values?.[1] as string | null;
         settingExists = true;
         return { rows: [], rowCount: 1 } as unknown as QueryResult<Row>;
       }
@@ -255,7 +227,8 @@ test("saved demo selection round-trips through admin and public reads with gener
   await withServer(createApp({ databasePoolProvider: () => pool }), async (url) => {
     const headers = { "Content-Type": "application/json", Origin: "http://localhost:4173", cookie: `habesha_session=${secret}`, "x-csrf-token": createSessionCsrfToken({ id: adminId, secretHash }) };
     const save = async (content: object) => {
-      const response = await fetch(`${url}/api/v1/admin/homepage/content/demo`, { method: "PUT", headers, body: JSON.stringify({ content, reason: "Verify public demo selection" }) });
+      const selection = "generatedTemplateId" in content ? { generatedTemplateId: (content as { generatedTemplateId: string }).generatedTemplateId } : { templateId: (content as { templateId: string }).templateId };
+      const response = await fetch(`${url}/api/v1/admin/homepage/demo-template`, { method: "PUT", headers, body: JSON.stringify({ ...selection, reason: "Verify public demo selection" }) });
       assert.equal(response.status, 200);
     };
     const readAdmin = async () => {

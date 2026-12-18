@@ -1,6 +1,6 @@
 import { apiClient } from "@/lib/apiClient";
 import { apiSuccessDataOf } from "@/features/customer/customerApiResponse";
-import { SelectableCafeTemplateIdSchema, GeneratedTemplateDesignConfigSchema, HomepageContentSchema, type CatalogTemplate, type GeneratedTemplate, type SelectableCafeTemplateId, type GeneratedTemplateDesignConfig, type HomepageContent, type HomepageSection, type HomepageWebsiteExample as SharedHomepageWebsiteExample } from "@habesha/contracts";
+import { SelectableCafeTemplateIdSchema, GeneratedTemplateDesignConfigSchema, HomepageContentSchema, migrateHomepageContent, type CatalogTemplate, type GeneratedTemplate, type SelectableCafeTemplateId, type GeneratedTemplateDesignConfig, type HomepageContent, type HomepageWebsiteExample as SharedHomepageWebsiteExample } from "@habesha/contracts";
 import { adaptGeneratedCafeTemplate } from "@/templates/catalog";
 import { publicGalleryTemplates } from "@/templates/templatePreviewCatalog";
 import { fetchPublicHomepageTemplateData } from "@/features/admin/templateVisibilityApi";
@@ -25,10 +25,15 @@ export async function saveAdminDemoTemplate(templateId: DemoTemplateId, reason: 
   const response = await apiClient.put("/admin/homepage/demo-template", {templateId, reason});
   return apiSuccessDataOf(response.data) as HomepageDemoSettings;
 }
-export async function fetchHomepageContent(signal?: AbortSignal) {
+/**
+ * Published homepage content, read through the contract migration: v1 content gets the v2 defaults for
+ * sections an administrator never edited, and an unreadable section falls back to its default instead of
+ * failing the page. Only a failed request throws.
+ */
+export async function fetchHomepageContent(signal?: AbortSignal): Promise<HomepageContent> {
   const response=await fetch("/api/v1/public/homepage/content",{headers:{Accept:"application/json"},cache:"no-cache",signal});
   if(!response.ok)throw new Error("Homepage content could not be loaded.");
-  return normalizeLegacyHomepageCopy(HomepageContentSchema.parse(apiSuccessDataOf(await response.json())));
+  return migrateHomepageContent(apiSuccessDataOf(await response.json())).content;
 }
 
 /** Replace only the exact platform defaults that became inaccurate as the public catalog expanded. */
@@ -55,7 +60,7 @@ function normalizeLegacyHomepageCopy(content: HomepageContent): HomepageContent 
 }
 
 /** Resolve the public hero selection through the same visibility and generated-template catalogs used elsewhere. */
-export async function fetchPublicHomepageFeaturedTemplates(signal?: AbortSignal): Promise<{ templates: CatalogTemplate[]; publicTemplateCount: number }> {
+export async function fetchPublicHomepageFeaturedTemplates(signal?: AbortSignal, { limit = 3 }: { limit?: number } = {}): Promise<{ templates: CatalogTemplate[]; publicTemplateCount: number }> {
   const publicData = await fetchPublicHomepageTemplateData(signal);
   const featuredAt = new Map([
     ...publicData.builtInTemplates.map((template) => [template.templateId, template.featuredAt] as const),
@@ -74,16 +79,12 @@ export async function fetchPublicHomepageFeaturedTemplates(signal?: AbortSignal)
     });
   const templates = [...builtIns, ...generatedPreviews]
     .sort((left, right) => (Date.parse(featuredAt.get(right.id) ?? "") || 0) - (Date.parse(featuredAt.get(left.id) ?? "") || 0) || left.id.localeCompare(right.id))
-    .slice(0, 3);
+    .slice(0, limit);
   return { templates, publicTemplateCount: publicData.publicTemplateCount };
 }
 export async function fetchAdminHomepageContent() {
   const response=await apiClient.get("/admin/homepage/content");
   return normalizeLegacyHomepageCopy(HomepageContentSchema.parse(apiSuccessDataOf(response.data)));
-}
-export async function saveAdminHomepageSection(section:HomepageSection,content:unknown,reason:string) {
-  const response=await apiClient.put(`/admin/homepage/content/${section}`,{content,reason});
-  return response.data;
 }
 
 export type HomepageWebsiteExample=Omit<SharedHomepageWebsiteExample,"imageUrl"> & {previewMediaId:string;imageUrl:string;enabled:boolean;createdAt?:string;updatedAt?:string};

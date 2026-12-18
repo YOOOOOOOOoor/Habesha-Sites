@@ -8,11 +8,11 @@
 .public-marketing--home,.public-marketing--templates { background-color: var(--public-route-background); }
 .public-marketing--home,.public-marketing--templates { transition: none; }
 .public-marketing--home > .marketing-home,.public-marketing--templates > .template-gallery { background: transparent; }
-.public-route-transition { position: fixed; z-index: 20; inset: 0; display: grid; align-content: center; justify-items: center; gap: 1.25rem; background: #101010; color: #FFFFFF; pointer-events: none; animation: public-route-transition .24s ease both; }
+.public-route-transition { position: fixed; z-index: 20; inset: 0; display: grid; align-content: center; justify-items: center; gap: 1.25rem; background: var(--brand-black); color: #FFFFFF; pointer-events: none; animation: public-route-transition .24s ease both; }
 .public-route-transition__brand { display: flex; align-items: center; gap: .7rem; font-size: .95rem; letter-spacing: -.02em; }
-.public-route-transition__brand>span { display: grid; width: 2.25rem; height: 2.25rem; place-items: center; border: 1px solid #D5A642; border-radius: .65rem; color: #D5A642; font-family: var(--public-body-font); font-size: 1.2rem; }
+.public-route-transition__brand>span { display: grid; width: 2.25rem; height: 2.25rem; place-items: center; border: 1px solid var(--brand-gold); border-radius: .65rem; color: var(--brand-gold); font-family: var(--public-body-font); font-size: 1.2rem; }
 .public-route-transition__indicator { position: relative; width: 5rem; height: 2px; overflow: hidden; border-radius: 999px; background: #38342B; }
-.public-route-transition__indicator::after { position: absolute; inset: 0 auto 0 -45%; width: 45%; border-radius: inherit; background: #D5A642; animation: public-route-progress .9s ease-in-out infinite; content: ""; }
+.public-route-transition__indicator::after { position: absolute; inset: 0 auto 0 -45%; width: 45%; border-radius: inherit; background: var(--brand-gold); animation: public-route-progress .9s ease-in-out infinite; content: ""; }
 .public-marketing--transitioning > .marketing-home > main,
 .public-marketing--transitioning > .marketing-home > footer,
 .public-marketing--transitioning > .template-gallery > main,

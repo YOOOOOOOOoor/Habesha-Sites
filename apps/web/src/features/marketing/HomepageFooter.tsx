@@ -25,7 +25,7 @@ export function HomepageFooter({ homepage, showCustomerLinks, sectionLinksReady 
   return <footer className="homepage-footer">
     <PublicEntranceReveal once className="homepage-entrance-group"><div className="homepage-footer__inner">
       <div className="homepage-footer__brand">
-        <Link to="/"><span className="homepage-footer__brand-icon"><Coffee aria-hidden="true" size={16} /></span>Habesha Sites</Link>
+        <Link to="/"><span className="homepage-footer__brand-icon"><Coffee aria-hidden="true" size={16} /></span>Ethio Sites</Link>
         <p>{homepage.footer.description}</p>
         <div aria-label="Contact information" className="homepage-footer__contact">
           {homepage.contact.email && <a href={`mailto:${homepage.contact.email}`}>{homepage.contact.email}</a>}
@@ -34,14 +34,29 @@ export function HomepageFooter({ homepage, showCustomerLinks, sectionLinksReady 
         </div>
       </div>
       <nav className="homepage-footer__links" aria-label="Footer navigation">
-        {homepage.footer.links.filter(({ destination }) => isHomepageDestinationAvailable(destination, homepage.sections, sectionLinksReady)).map(({ label, destination }) => {
-          const sectionId = destination.startsWith("#") ? destination.slice(1) : undefined;
-          return sectionId
-            ? <Link key={`${label}-${destination}`} onClick={(event) => handleHomepageSectionClick(event, sectionId)} to={`/${destination}`}>{label}</Link>
-            : <Link key={`${label}-${destination}`} to={destination}>{label}</Link>;
-        })}
-        {showCustomerLinks && <><Link to="/customer/login">Customer sign in</Link><Link to="/customer/register">Create an account</Link></>}
+        <div className="homepage-footer__group">
+          <h2>Product</h2>
+          <Link to="/templates">Templates</Link>
+          {homepage.footer.links.filter(({ destination }) => isHomepageDestinationAvailable(destination, homepage.sections, sectionLinksReady)).map(({ label, destination }) => {
+            const sectionId = destination.startsWith("#") ? destination.slice(1) : undefined;
+            return sectionId
+              ? <Link key={`${label}-${destination}`} onClick={(event) => handleHomepageSectionClick(event, sectionId)} to={`/${destination}`}>{label}</Link>
+              : <Link key={`${label}-${destination}`} to={destination}>{label}</Link>;
+          })}
+        </div>
+        {showCustomerLinks && <>
+          <div className="homepage-footer__group">
+            <h2>Get started</h2>
+            <Link to="/customer/register">Create an account</Link>
+            <Link to="/customer/login">Customer sign in</Link>
+          </div>
+          <div className="homepage-footer__group">
+            <h2>Help</h2>
+            <Link to="/customer/support">Support</Link>
+          </div>
+        </>}
       </nav>
+      <p aria-hidden="true" className="homepage-footer__wordmark">Ethio <span>Websites</span></p>
       <div className="homepage-footer__copyright">{homepage.footer.copyrightText.replace("{year}", String(new Date().getFullYear()))}</div>
     </div></PublicEntranceReveal>
   </footer>;

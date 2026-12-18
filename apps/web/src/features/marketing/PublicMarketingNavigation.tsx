@@ -9,14 +9,15 @@ import { DEFAULT_HOMEPAGE_CONTENT, type HomepageSectionSettings } from "@habesha
 import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer";
 import "@/styles/publicMarketingNavigation.css";
 
+/** Order follows the prototype header: How it works, Features, Pricing, FAQ. */
 const homepageSections = [
-  ["features", "Features", "features"],
   ["how-it-works", "How it works", "steps"],
+  ["features", "Features", "features"],
   ["pricing", "Pricing", "pricing"],
   ["faq", "FAQ", "faq"],
 ] as const;
 
-function HomepageSectionMenu({ mobile = false, onNavigate, sections }: { mobile?: boolean; onNavigate?: () => void; sections: HomepageSectionSettings }) {
+function HomepageSectionMenu({ mobile = false, inline = false, onNavigate, sections }: { mobile?: boolean; inline?: boolean; onNavigate?: () => void; sections: HomepageSectionSettings }) {
   const menuRef = useRef<HTMLDetailsElement>(null);
 
   useEffect(() => {
@@ -58,8 +59,9 @@ function HomepageSectionMenu({ mobile = false, onNavigate, sections }: { mobile?
 
   const visibleSections = homepageSections.filter(([, , sectionId]) => sections.visibility[sectionId]);
   if (visibleSections.length === 0) return null;
-  const links = <>{visibleSections.map(([id, label]) => <a href={`/#${id}`} key={id} onClick={selectSection}>{label}</a>)}</>;
+  const links = <>{visibleSections.map(([id, label]) => <a className={inline ? "public-marketing-header__section-link" : undefined} href={`/#${id}`} key={id} onClick={selectSection}>{label}</a>)}</>;
 
+  if (inline) return <>{links}</>;
   if (mobile) return <div aria-label="Homepage sections" className="public-mobile-drawer__sections" role="group">{links}</div>;
   return <details className="public-marketing-header__sections" ref={menuRef}>
     <summary>On this page <ChevronDown aria-hidden="true" size={14} /></summary>
@@ -73,7 +75,7 @@ export function PublicMarketingNavigation({ currentPage }: { currentPage: "home"
   const homeLinkRef = useRef<HTMLAnchorElement>(null);
   const templatesLinkRef = useRef<HTMLAnchorElement>(null);
   const [activeHighlight, setActiveHighlight] = useState({ left: 0, width: 0 });
-  const [homepageSectionsSettings, setHomepageSectionsSettings] = useState(DEFAULT_HOMEPAGE_CONTENT.sections);
+  const [homepageSectionsSettings, setHomepageSectionsSettings] = useState<HomepageSectionSettings>(DEFAULT_HOMEPAGE_CONTENT.sections);
   const [homepageContentReady, setHomepageContentReady] = useState(false);
   const customerAuth = useCustomerAuth();
   const adminAuth = useAuth();
@@ -141,15 +143,20 @@ export function PublicMarketingNavigation({ currentPage }: { currentPage: "home"
 
   return <header className="public-marketing-header">
     <div className="public-marketing-header__inner">
-      <Link aria-label="Habesha Sites home" aria-current={currentPage === "home" ? "page" : undefined} className="public-marketing-header__brand" onClick={closeMenu} to="/">
+      <Link aria-label="Ethio Sites home" aria-current={currentPage === "home" ? "page" : undefined} className="public-marketing-header__brand" onClick={closeMenu} to="/">
         <span className="public-marketing-header__brand-icon"><Coffee aria-hidden="true" size={19} /></span>
-        <span>Habesha Sites</span>
+        <span className="public-marketing-header__brand-name">Ethio Sites</span>
       </Link>
       <nav aria-label="Main navigation" className="public-marketing-header__nav" ref={navRef}>
-        <span aria-hidden="true" className="public-marketing-header__active-highlight" style={{ left: activeHighlight.left, width: activeHighlight.width }} />
-        <Link aria-current={currentPage === "home" ? "page" : undefined} className="public-marketing-header__page-link" onClick={closeMenu} ref={homeLinkRef} to="/">Home</Link>
-        <Link aria-current={currentPage === "templates" ? "page" : undefined} className="public-marketing-header__page-link" onClick={closeMenu} ref={templatesLinkRef} to="/templates">Templates</Link>
-        {currentPage === "home" && homepageContentReady && <HomepageSectionMenu sections={homepageSectionsSettings} />}
+        {currentPage === "templates" && <>
+          <span aria-hidden="true" className="public-marketing-header__active-highlight" style={{ left: activeHighlight.left, width: activeHighlight.width }} />
+          <Link className="public-marketing-header__page-link" onClick={closeMenu} ref={homeLinkRef} to="/">Home</Link>
+          <Link aria-current="page" className="public-marketing-header__page-link" onClick={closeMenu} ref={templatesLinkRef} to="/templates">Templates</Link>
+        </>}
+        {currentPage === "home" && <>
+          <Link className="public-marketing-header__page-link" onClick={closeMenu} to="/templates">Templates</Link>
+          {homepageContentReady && <HomepageSectionMenu inline sections={homepageSectionsSettings} />}
+        </>}
       </nav>
       <div className="public-marketing-header__actions">
         <div className="public-marketing-header__account"><CustomerAccountNavigation dashboardTo={dashboardTo} status={navigationStatus} /></div>
@@ -158,7 +165,7 @@ export function PublicMarketingNavigation({ currentPage }: { currentPage: "home"
         <DrawerTrigger render={<button aria-label="Open navigation menu" className="public-marketing-header__toggle" type="button"><Menu aria-hidden="true" size={20} /></button>} />
         <DrawerContent>
           <DrawerHeader>
-            <div><DrawerTitle>Habesha Sites</DrawerTitle><DrawerDescription>{currentPage === "home" ? "Homepage navigation" : "Templates navigation"}</DrawerDescription></div>
+            <div><DrawerTitle>Ethio Sites</DrawerTitle><DrawerDescription>{currentPage === "home" ? "Homepage navigation" : "Templates navigation"}</DrawerDescription></div>
             <DrawerClose render={<button aria-label="Close navigation menu" className="public-mobile-drawer__close" type="button"><X aria-hidden="true" size={19} /></button>} />
           </DrawerHeader>
           <nav aria-label={currentPage === "home" ? "Homepage navigation" : "Templates navigation"} className="public-mobile-drawer__nav" id="public-mobile-navigation">

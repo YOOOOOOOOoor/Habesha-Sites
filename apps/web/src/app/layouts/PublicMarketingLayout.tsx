@@ -27,8 +27,9 @@ export function PublicMarketingLayout() {
 
   const pageClass = normalizedPath === "/" ? "public-marketing--home" : normalizedPath === "/templates" ? "public-marketing--templates" : "";
   return <div className={`public-marketing ${pageClass}${transitioning ? " public-marketing--transitioning" : ""}`}>
-    {isLandingPage && <PublicMarketingNavigation currentPage={normalizedPath === "/" ? "home" : "templates"} />}
+    {/* The homepage renders its own navigation; the templates gallery relies on this one. */}
+    {normalizedPath === "/templates" && <PublicMarketingNavigation currentPage="templates" />}
     <Outlet />
-    {transitioning && <div aria-label="Loading Habesha Sites page" className="public-route-transition" role="status"><div className="public-route-transition__brand"><span aria-hidden="true">H</span><strong>Habesha Sites</strong></div><span aria-hidden="true" className="public-route-transition__indicator" /></div>}
+    {transitioning && <div aria-label="Loading Ethio Sites page" className="public-route-transition" role="status"><div className="public-route-transition__brand"><span aria-hidden="true">E</span><strong>Ethio Sites</strong></div><span aria-hidden="true" className="public-route-transition__indicator" /></div>}
   </div>;
 }
