@@ -51,7 +51,7 @@ export function StudioImagePicker({ title, intro, current, currentAlt, uploads, 
   const choose = (image: StudioLibraryImage) => { setSelected(image.url); if (!alt.trim() || alt === all.concat(studioCuratedImages).find((entry) => entry.url === selected)?.alt) setAlt(image.alt ?? image.label); };
   const upload = async (file?: File) => {
     if (!file || !onUpload) return;
-    if (!/^image\/(jpeg|png)$/u.test(file.type)) { setError("Choose a JPEG or PNG image."); return; }
+    if (!/^image\/(jpeg|png|webp)$/u.test(file.type)) { setError("Choose a JPEG, PNG or WebP image."); return; }
     if (file.size > 5 * 1024 * 1024) { setError("Images can be up to 5 MB."); return; }
     setUploading(true); setError("");
     try { const image = await onUpload(file); setAdded((list) => [image, ...list]); setSelected(image.url); setAlt((value) => value.trim() ? value : image.alt ?? ""); }
@@ -70,7 +70,7 @@ export function StudioImagePicker({ title, intro, current, currentAlt, uploads, 
     <div className="ts-pick-body">
       <div className="ts-pick-current">{selected ? <img src={resolve(selected)} alt="" /> : <span>No photo chosen</span>}</div>
       <div className="ts-pick-side">
-        {onUpload && <label className="ts-pick-upload">{uploading ? <LoaderCircle className="ts-spin" size={18} /> : <ImagePlus size={18} />}<span>{uploading ? "Uploading…" : "Upload a photo"}<small>JPEG or PNG, up to 5 MB</small></span><input type="file" accept="image/jpeg,image/png" className="ts-sr" disabled={uploading} onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; void upload(file); }} /></label>}
+        {onUpload && <label className="ts-pick-upload">{uploading ? <LoaderCircle className="ts-spin" size={18} /> : <ImagePlus size={18} />}<span>{uploading ? "Uploading…" : "Upload a photo"}<small>JPEG, PNG or WebP, up to 5 MB</small></span><input type="file" accept="image/jpeg,image/png,image/webp" className="ts-sr" disabled={uploading} onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; void upload(file); }} /></label>}
         {error && <p className="ts-error" role="alert">{error}</p>}
         <label className="ts-field"><span>Describe the photo</span><input value={alt} maxLength={300} onChange={(event) => setAlt(event.target.value)} placeholder="What is in the picture?" /><small>Read aloud to visitors who use screen readers. Required.</small></label>
       </div>

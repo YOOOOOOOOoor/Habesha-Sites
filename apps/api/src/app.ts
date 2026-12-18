@@ -15,6 +15,7 @@ import type { LoginAttemptLimiter } from "./auth/loginRateLimiter.js";
 import type { MediaStorage } from "./media/mediaStorage.js";
 import { createConfiguredMediaStorage } from "./media/configuredMediaStorage.js";
 import { readPublishedWebsiteMedia } from "./media/mediaService.js";
+import { requestedWidth, sendImage } from "./media/publicImages.js";
 import { readTemplateDefaultMedia } from "./settings/templateDefaults.js";
 import { readHomepageExampleMedia } from "./routes/v1/homepage.routes.js";
 import { serveHomepageMedia } from "./routes/v1/homepageEditor.js";
@@ -63,7 +64,8 @@ export function createApp(options: CreateAppOptions = {}) {
       contentSecurityPolicy: {
         directives: {
           "connect-src": ["'self'", "https://tiles.openfreemap.org", ...(env.NODE_ENV === "development" ? ["ws:"] : [])],
-          "img-src": ["'self'", "data:", "blob:", "https://tiles.openfreemap.org"],
+          // res.cloudinary.com: /media/<id> redirects Cloudinary-hosted website images there.
+          "img-src": ["'self'", "data:", "blob:", "https://tiles.openfreemap.org", "https://res.cloudinary.com"],
           "worker-src": ["'self'", "blob:"],
           "font-src": ["'self'", "https://fonts.gstatic.com", "data:"],
           "style-src": ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
@@ -101,12 +103,12 @@ export function createApp(options: CreateAppOptions = {}) {
     }
     try {
       const image = await readPublishedWebsiteMedia(id.data, mediaStorage, () => (options.databasePoolProvider ?? getApiDatabasePool)());
-      response.type(image.mediaType).set("Cache-Control", "no-store").set("X-Content-Type-Options", "nosniff").set("Content-Disposition", "inline").send(image.bytes);
+      sendImage(response, mediaStorage, image, { cacheControl: "no-store", width: requestedWidth(request.query.w) });
     } catch (error) {
       if (error instanceof ApiError && error.statusCode === 404 && error.code === "MEDIA_NOT_FOUND") {
         try {
           const image = await readTemplateDefaultMedia(id.data, templateMediaStorage, () => (options.databasePoolProvider ?? getApiDatabasePool)());
-          response.type(image.mediaType).set("Cache-Control", "no-store").set("X-Content-Type-Options", "nosniff").set("Content-Disposition", "inline").send(image.bytes);
+          sendImage(response, templateMediaStorage, image, { cacheControl: "no-store", width: requestedWidth(request.query.w) });
         } catch (templateMediaError) {
           if (templateMediaError instanceof ApiError && templateMediaError.statusCode === 404) {
             try { const image=await readHomepageExampleMedia(id.data,templateMediaStorage,()=> (options.databasePoolProvider ?? getApiDatabasePool)());response.type(image.mediaType).set("Cache-Control","public, max-age=60, must-revalidate").set("X-Content-Type-Options","nosniff").set("Content-Disposition","inline").send(image.bytes); }

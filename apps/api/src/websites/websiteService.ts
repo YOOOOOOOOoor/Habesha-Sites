@@ -32,7 +32,8 @@ const STUDIO_SAMPLE_DESIGNS: ReadonlySet<string> = new Set(["cafe-urban", "cafe-
 import { createInitialCafeTemplateDefaults, CafeWebsiteContentV3Schema, GeneratedTemplateDesignConfigSchema, normalizeGeneratedTemplateDesignConfig } from "@habesha/contracts";
 import type { MediaStorage } from "../media/mediaStorage.js";
 import type { CafeWebsiteContentV3 } from "@habesha/contracts";
-import { inspectImage } from "../media/imageValidation.js";
+import { inspectWebsiteImage } from "../media/imageValidation.js";
+import { discardImage, locationValues, storeImage, type StoredImage } from "../media/publicImages.js";
 import { accountCategoryOfTemplate, assertTemplateCategoryForNewWebsite } from "../subscriptions/accountCategoryService.js";
 
 type GetPool = () => Pick<ManagedDatabasePool, "connect">;
@@ -313,7 +314,28 @@ export async function createWebsite(
   const restaurantTemplateId = selectedCatalogId === "restaurant-heritage" || selectedCatalogId === "restaurant-modern" ? selectedCatalogId : undefined;
   const personalTemplateId = PersonalBuiltInTemplateIdSchema.safeParse(selectedCatalogId).success ? selectedCatalogId as PersonalBuiltInTemplateId : undefined;
   const generatedTemplateId = generatedSelection.success ? generatedSelection.data : undefined;
-  const stagedStorageKeys: string[] = [];
+  const stagedImages: StoredImage[] = [];
+  /**
+   * Copies one template default image into the new website's own media (its storage, or its Cloudinary folder
+   * under the website's Owner) and records it. Returns the copy's asset id.
+   */
+  const copyTemplateImage = async (transaction: DatabaseQueryExecutor, websiteId: string, source: { bytes: Buffer; mediaType: string }): Promise<string> => {
+    let image: ReturnType<typeof inspectWebsiteImage>;
+    try { image = inspectWebsiteImage(source.bytes); }
+    catch (error) { throw new ApiError(500, "TEMPLATE_DEFAULT_MEDIA_INVALID", "A saved template image is invalid.", { cause: error }); }
+    if (image.mediaType !== source.mediaType) throw new ApiError(500, "TEMPLATE_DEFAULT_MEDIA_INVALID", "A saved template image is invalid.");
+    const copyId = randomUUID();
+    const websiteStorage = templateMedia!.websiteStorage;
+    const stored = await storeImage(websiteStorage, { kind: "website", customerAccountId: ownerUserId ?? null, websiteId }, copyId, source.bytes, image);
+    stagedImages.push(stored);
+    registerTransactionRollbackCleanup(transaction, async () => discardImage(websiteStorage, stored).catch(() => undefined));
+    await transaction.query(
+      `INSERT INTO public.media_assets(id,website_id,provider,storage_key,media_type,width,height,size_bytes,created_by_user_id,original_filename,cloudinary_public_id,cloudinary_version,cloudinary_format)
+       VALUES($1,$2,$9,$3,$4,$5,$6,$7,$8,'Template default image',$10,$11,$12)`,
+      [copyId, websiteId, stored.storageKey, image.mediaType, image.width, image.height, source.bytes.length, actorId, ...locationValues(stored, "local")],
+    );
+    return copyId;
+  };
   try {
     const create = async (transaction: DatabaseQueryExecutor) => {
       const websiteExpiry: string | Date | null = input.expiresAt ?? null;
@@ -409,12 +431,7 @@ export async function createWebsite(
         if (mediaIds.length && !templateMedia) throw new ApiError(503, "TEMPLATE_MEDIA_COPY_UNAVAILABLE", "Template images cannot be copied into this website right now.");
         for (const sourceId of mediaIds) {
           const source = await readTemplateDefaultMediaForCopy(transaction, personalTemplateId, sourceId, templateMedia!.templateStorage);
-          const image = inspectImage(source.bytes);
-          if (image.mediaType !== source.mediaType) throw new ApiError(500, "TEMPLATE_DEFAULT_MEDIA_INVALID", "A saved template image is invalid.");
-          const copyId = randomUUID(); const storageKey = `${copyId}.${image.extension}`;
-          await templateMedia!.websiteStorage.write(storageKey, source.bytes); stagedStorageKeys.push(storageKey);
-          registerTransactionRollbackCleanup(transaction, async () => templateMedia!.websiteStorage.remove(storageKey).catch(() => undefined));
-          await transaction.query(`INSERT INTO public.media_assets(id,website_id,provider,storage_key,media_type,width,height,size_bytes,created_by_user_id,original_filename) VALUES($1,$2,'local',$3,$4,$5,$6,$7,$8,'Template default image')`, [copyId, websiteId, storageKey, image.mediaType, image.width, image.height, source.bytes.length, actorId]);
+          const copyId = await copyTemplateImage(transaction, websiteId, source);
           replaceTemplateMediaReference(personalContent, sourceId, copyId);
         }
         const finalContent = PersonalWebsiteContentV1Schema.parse(personalContent);
@@ -441,12 +458,7 @@ export async function createWebsite(
         if (mediaIds.length && !templateMedia) throw new ApiError(503, "TEMPLATE_MEDIA_COPY_UNAVAILABLE", "Template images cannot be copied into this website right now.");
         for (const sourceId of mediaIds) {
           const source = await readTemplateDefaultMediaForCopy(transaction, restaurantTemplateId, sourceId, templateMedia!.templateStorage);
-          const image = inspectImage(source.bytes);
-          if (image.mediaType !== source.mediaType) throw new ApiError(500, "TEMPLATE_DEFAULT_MEDIA_INVALID", "A saved template image is invalid.");
-          const copyId = randomUUID(); const storageKey = `${copyId}.${image.extension}`;
-          await templateMedia!.websiteStorage.write(storageKey, source.bytes); stagedStorageKeys.push(storageKey);
-          registerTransactionRollbackCleanup(transaction, async () => templateMedia!.websiteStorage.remove(storageKey).catch(() => undefined));
-          await transaction.query(`INSERT INTO public.media_assets(id,website_id,provider,storage_key,media_type,width,height,size_bytes,created_by_user_id,original_filename) VALUES($1,$2,'local',$3,$4,$5,$6,$7,$8,'Template default image')`, [copyId, websiteId, storageKey, image.mediaType, image.width, image.height, source.bytes.length, actorId]);
+          const copyId = await copyTemplateImage(transaction, websiteId, source);
           replaceTemplateMediaReference(sharedContent, sourceId, copyId);
         }
         const finalContent = transformInitialContent
@@ -479,20 +491,7 @@ export async function createWebsite(
       const copiedMediaIds = new Map<string, string>();
       for (const sourceId of mediaIds) {
         const source = await readTemplateDefaultMediaForCopy(transaction, generatedTemplateId ?? ecommerceTemplateId ?? designId, sourceId, templateMedia!.templateStorage);
-        let image: ReturnType<typeof inspectImage>;
-        try { image = inspectImage(source.bytes); }
-        catch (error) { throw new ApiError(500, "TEMPLATE_DEFAULT_MEDIA_INVALID", "A saved template image is invalid.", { cause: error }); }
-        if (image.mediaType !== source.mediaType) throw new ApiError(500, "TEMPLATE_DEFAULT_MEDIA_INVALID", "A saved template image is invalid.");
-        const copyId = randomUUID();
-        const storageKey = `${copyId}.${image.extension}`;
-        await templateMedia!.websiteStorage.write(storageKey, source.bytes);
-        stagedStorageKeys.push(storageKey);
-        registerTransactionRollbackCleanup(transaction, async () => templateMedia!.websiteStorage.remove(storageKey).catch(() => undefined));
-        await transaction.query(
-          `INSERT INTO public.media_assets(id,website_id,provider,storage_key,media_type,width,height,size_bytes,created_by_user_id,original_filename)
-           VALUES($1,$2,'local',$3,$4,$5,$6,$7,$8,'Template default image')`,
-          [copyId, websiteId, storageKey, image.mediaType, image.width, image.height, source.bytes.length, actorId],
-        );
+        const copyId = await copyTemplateImage(transaction, websiteId, source);
         replaceTemplateMediaReference(copiedContent, sourceId, copyId);
         copiedMediaIds.set(sourceId, copyId);
       }
@@ -528,7 +527,7 @@ export async function createWebsite(
     };
     return await (transactionOverride ? create(transactionOverride) : withTransaction(create, getPool));
   } catch (error) {
-    if (templateMedia) await Promise.all(stagedStorageKeys.map((key) => templateMedia.websiteStorage.remove(key).catch(() => undefined)));
+    if (templateMedia) await Promise.all(stagedImages.map((stored) => discardImage(templateMedia.websiteStorage, stored).catch(() => undefined)));
     throwIfSlugConflict(error);
   }
 }

@@ -17,7 +17,8 @@ import {
 import type { DatabaseQueryExecutor, ManagedDatabasePool } from "../database/pool.js";
 import { withTransaction } from "../database/transaction.js";
 import { ApiError } from "../errors/apiError.js";
-import { inspectImage, MAX_MEDIA_FILE_BYTES } from "../media/imageValidation.js";
+import { inspectWebsiteImage, MAX_MEDIA_FILE_BYTES } from "../media/imageValidation.js";
+import { discardDeletedImage, discardImage, imageBytes, imageLocationColumns, loadImage, locationValues, storeImage, type LoadedImage, type StoredImageRow } from "../media/publicImages.js";
 import type { MediaStorage } from "../media/mediaStorage.js";
 import { PUBLIC_WEBSITE_ACCESS_SQL } from "../publicSites/publicWebsiteLifecycle.js";
 
@@ -53,7 +54,7 @@ function createEcommerceTemplateDefaults() {
 }
 
 interface DefaultsRow { template_id: PlatformBuiltInTemplateId; content: unknown; revision: number | string; updated_at: Date | string }
-interface MediaRow { id: string; template_id: PlatformBuiltInTemplateId; storage_key: string; media_type: "image/jpeg" | "image/png"; width: number; height: number; size_bytes: number | string; original_filename: string | null; created_at: Date | string }
+interface MediaRow { id: string; template_id: PlatformBuiltInTemplateId; storage_key: string; media_type: "image/jpeg" | "image/png" | "image/webp"; width: number; height: number; size_bytes: number | string; original_filename: string | null; created_at: Date | string }
 
 function asIso(value: Date | string): string { return (value instanceof Date ? value : new Date(value)).toISOString(); }
 
@@ -121,14 +122,14 @@ export async function readTemplateDefaultMediaForCopy(
   templateId: string,
   assetId: string,
   storage: MediaStorage,
-): Promise<{ bytes: Buffer; mediaType: "image/jpeg" | "image/png" }> {
-  const result = await executor.query<{ storage_key: string; media_type: "image/jpeg" | "image/png" }>(
-    "SELECT storage_key,media_type FROM public.platform_template_media WHERE template_id=$1 AND id=$2 FOR KEY SHARE",
+): Promise<{ bytes: Buffer; mediaType: "image/jpeg" | "image/png" | "image/webp" }> {
+  const result = await executor.query<StoredImageRow & { media_type: "image/jpeg" | "image/png" | "image/webp" }>(
+    `SELECT storage_key,media_type,${imageLocationColumns()} FROM public.platform_template_media WHERE template_id=$1 AND id=$2 FOR KEY SHARE`,
     [templateId, assetId],
   );
   const row = result.rows[0];
   if (!row) throw new ApiError(500, "TEMPLATE_DEFAULT_MEDIA_MISSING", "Saved template defaults refer to an unavailable image.");
-  try { return { bytes: await storage.read(row.storage_key), mediaType: row.media_type }; }
+  try { return { bytes: await imageBytes(row, storage), mediaType: row.media_type }; }
   catch (error) {
     throw new ApiError(500, "TEMPLATE_DEFAULT_MEDIA_UNAVAILABLE", "A saved template image could not be loaded for website creation.", { cause: error });
   }
@@ -216,31 +217,31 @@ export async function uploadTemplateDefaultMedia(
   originalFilename?: string,
 ): Promise<TemplateDefaultMedia> {
   if (!bytes.length || bytes.length > MAX_MEDIA_FILE_BYTES) throw new ApiError(413, "IMAGE_SIZE_UNSUPPORTED", "Images must be no larger than 5 MiB.");
-  const image = inspectImage(bytes);
+  const image = inspectWebsiteImage(bytes);
   const id = randomUUID();
-  const storageKey = `${id}.${image.extension}`;
-  await storage.write(storageKey, bytes);
+  const stored = await storeImage(storage, { kind: "template", templateId }, id, bytes, image);
+  const storageKey = stored.storageKey;
   try {
     const createdAt = await withTransaction(async (tx) => {
       await ensureDefault(tx, templateId);
       const result = await tx.query<{ created_at: Date | string }>(
-        `INSERT INTO public.platform_template_media(id,template_id,storage_key,media_type,width,height,size_bytes,original_filename,created_by_admin_user_id)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING created_at`,
-        [id, templateId, storageKey, image.mediaType, image.width, image.height, bytes.length, originalFilename?.slice(0, 255) || null, actorId],
+        `INSERT INTO public.platform_template_media(id,template_id,storage_key,media_type,width,height,size_bytes,original_filename,created_by_admin_user_id,provider,cloudinary_public_id,cloudinary_version,cloudinary_format)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING created_at`,
+        [id, templateId, storageKey, image.mediaType, image.width, image.height, bytes.length, originalFilename?.slice(0, 255) || null, actorId, ...locationValues(stored, "storage")],
       );
       return result.rows[0]!.created_at;
     }, getPool);
     return mediaRecord({ id, template_id: templateId, storage_key: storageKey, media_type: image.mediaType, width: image.width, height: image.height, size_bytes: bytes.length, original_filename: originalFilename?.slice(0, 255) || null, created_at: createdAt });
   } catch (error) {
-    await storage.remove(storageKey).catch(() => undefined);
+    await discardImage(storage, stored).catch(() => undefined);
     throw error;
   }
 }
 
 export async function deleteTemplateDefaultMedia(templateId: PlatformBuiltInTemplateId, assetId: string, storage: MediaStorage, getPool: GetPool): Promise<void> {
-  const storageKey = await withTransaction(async (tx) => {
-    const media = await tx.query<{ storage_key: string }>(
-      `SELECT media.storage_key FROM public.platform_template_media media
+  const deleted = await withTransaction(async (tx) => {
+    const media = await tx.query<StoredImageRow>(
+      `SELECT media.storage_key,media.media_type,${imageLocationColumns("media")} FROM public.platform_template_media media
        JOIN public.platform_template_defaults defaults ON defaults.template_id=media.template_id
        WHERE media.template_id=$1 AND media.id=$2 FOR UPDATE OF media,defaults`,
       [templateId, assetId],
@@ -260,17 +261,17 @@ export async function deleteTemplateDefaultMedia(templateId: PlatformBuiltInTemp
     );
     if (references.rows[0]?.in_use) throw new ApiError(409, "TEMPLATE_MEDIA_IN_USE", "This image is still referenced by a customer website and cannot be deleted.");
     await tx.query("DELETE FROM public.platform_template_media WHERE template_id=$1 AND id=$2", [templateId, assetId]);
-    return media.rows[0]!.storage_key;
+    return media.rows[0]!;
   }, getPool);
-  await storage.remove(storageKey);
+  await discardDeletedImage(storage, deleted);
 }
 
-export async function readTemplateDefaultMedia(assetId: string, storage: MediaStorage, getPool: GetPool): Promise<{ bytes: Buffer; mediaType: "image/jpeg" | "image/png" }> {
+export async function readTemplateDefaultMedia(assetId: string, storage: MediaStorage, getPool: GetPool): Promise<LoadedImage> {
   const client = await getPool().connect();
-  let row: { storage_key: string; media_type: "image/jpeg" | "image/png" } | undefined;
+  let row: StoredImageRow | undefined;
   try {
-    const result = await client.query<{ storage_key: string; media_type: "image/jpeg" | "image/png" }>(
-      `SELECT media.storage_key,media.media_type
+    const result = await client.query<StoredImageRow>(
+      `SELECT media.storage_key,media.media_type,${imageLocationColumns("media")}
        FROM public.platform_template_media media
        WHERE media.id=$1 AND EXISTS (
          SELECT 1 FROM public.website_versions version
@@ -285,28 +286,20 @@ export async function readTemplateDefaultMedia(assetId: string, storage: MediaSt
     row = result.rows[0];
   } finally { client.release(); }
   if (!row) throw new ApiError(404, "MEDIA_NOT_FOUND", "The requested image was not found.");
-  try { return { bytes: await storage.read(row.storage_key), mediaType: row.media_type }; }
-  catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new ApiError(404, "MEDIA_NOT_FOUND", "The requested image was not found.");
-    throw error;
-  }
+  return loadImage(row, storage);
 }
 
 /** Authenticated admin preview path for platform template media. */
-export async function readAdminTemplateMedia(templateId: string, assetId: string, storage: MediaStorage, getPool: GetPool): Promise<{ bytes: Buffer; mediaType: "image/jpeg" | "image/png" }> {
+export async function readAdminTemplateMedia(templateId: string, assetId: string, storage: MediaStorage, getPool: GetPool): Promise<LoadedImage> {
   const client = await getPool().connect();
-  let row: { storage_key: string; media_type: "image/jpeg" | "image/png" } | undefined;
+  let row: StoredImageRow | undefined;
   try {
-    const result = await client.query<{ storage_key: string; media_type: "image/jpeg" | "image/png" }>(
-      "SELECT storage_key,media_type FROM public.platform_template_media WHERE template_id=$1 AND id=$2",
+    const result = await client.query<StoredImageRow>(
+      `SELECT storage_key,media_type,${imageLocationColumns()} FROM public.platform_template_media WHERE template_id=$1 AND id=$2`,
       [templateId, assetId],
     );
     row = result.rows[0];
   } finally { client.release(); }
   if (!row) throw new ApiError(404, "MEDIA_NOT_FOUND", "The requested image was not found.");
-  try { return { bytes: await storage.read(row.storage_key), mediaType: row.media_type }; }
-  catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new ApiError(404, "MEDIA_NOT_FOUND", "The requested image was not found.");
-    throw error;
-  }
+  return loadImage(row, storage);
 }

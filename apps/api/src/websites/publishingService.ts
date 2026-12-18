@@ -3,7 +3,7 @@ import { CafeWebsiteContentV3Schema, CafeWebsiteEditorAnyContentSchema, WebsiteC
 import type { ManagedDatabasePool } from "../database/pool.js";
 import { withTransaction } from "../database/transaction.js";
 import { ApiError } from "../errors/apiError.js";
-import { inspectImage } from "../media/imageValidation.js";
+import { inspectWebsiteImage } from "../media/imageValidation.js";
 import { getPublishedProductCatalog } from "../products/productService.js";
 import type { MediaStorage } from "../media/mediaStorage.js";
 import { enforceCustomerLifecycle } from "../customers/customerLifecycleService.js";
@@ -43,7 +43,7 @@ interface DraftRow {
   catalog_template_id?: string | null;
 }
 
-interface MediaRow { id: string; provider: string; storage_key: string; media_type: "image/jpeg" | "image/png" }
+interface MediaRow { id: string; provider: string; storage_key: string; media_type: "image/jpeg" | "image/png" | "image/webp"; cloudinary_public_id: string | null }
 
 export async function getWebsitePublication(websiteId: string, getPool: GetPool): Promise<WebsitePublication> {
   const client = await getPool().connect();
@@ -150,7 +150,7 @@ export async function publishWebsite(
     const mediaIds = [...referencedMediaIds(publishedContent)];
     if (mediaIds.length > 0) {
       const mediaResult = await transaction.query<MediaRow>(
-        `SELECT id, provider, storage_key, media_type FROM public.media_assets asset
+        `SELECT id, provider, storage_key, media_type, cloudinary_public_id FROM public.media_assets asset
          WHERE asset.id = ANY($3::uuid[]) AND (asset.website_id=$1 OR (asset.owner_user_id=$2 AND EXISTS (
            SELECT 1 FROM public.website_customer_review_selections selection
            JOIN public.customer_review_library review ON review.id=selection.review_id AND review.owner_user_id=selection.owner_user_id
@@ -163,8 +163,10 @@ export async function publishWebsite(
       }
       for (const media of mediaResult.rows) {
         try {
+          // A Cloudinary image was checked byte by byte and its upload verified before its record was saved.
+          if (media.provider === "cloudinary" && media.cloudinary_public_id) continue;
           if (media.provider !== "local") throw new Error("Unsupported media provider.");
-          const inspected = inspectImage(await storage.read(media.storage_key));
+          const inspected = inspectWebsiteImage(await storage.read(media.storage_key));
           if (inspected.mediaType !== media.media_type) throw new Error("Stored media metadata did not match its bytes.");
         } catch {
           throw new ApiError(422, "WEBSITE_MEDIA_INVALID", "One or more selected images are unavailable for this website.");

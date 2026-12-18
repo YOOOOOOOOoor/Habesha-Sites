@@ -69,7 +69,7 @@ function makePool(options: { existing?: boolean; missingDraft?: boolean; duplica
       if (sql.startsWith("SELECT template_id,content,revision,updated_at FROM public.platform_template_defaults")) {
         return options.masterContent === undefined ? { rows: [], rowCount: 0 } as unknown as QueryResult<Row> : { rows: [{ template_id: values?.[0], content: options.masterContent, revision: 1, updated_at: now }], rowCount: 1 } as unknown as QueryResult<Row>;
       }
-      if (sql.startsWith("SELECT storage_key,media_type FROM public.platform_template_media")) {
+      if (sql.startsWith("SELECT storage_key,media_type,provider,cloudinary_public_id,cloudinary_version,cloudinary_format FROM public.platform_template_media")) {
         return options.defaultMediaId === values?.[1] ? { rows: [{ storage_key: `${options.defaultMediaId}.png`, media_type: "image/png" }], rowCount: 1 } as unknown as QueryResult<Row> : { rows: [], rowCount: 0 } as unknown as QueryResult<Row>;
       }
       if (sql.startsWith("INSERT INTO public.media_assets")) return { rows: [], rowCount: 1 } as unknown as QueryResult<Row>;
@@ -297,7 +297,7 @@ test("generated-template media is copied into website-owned storage and remains 
   const copiedUrl = (fake.state.content?.hero as { imageUrl: string }).imageUrl;
   assert.match(copiedUrl, /^\/media\/(?!3eb130e2-ff5f-46ac-951f-503643b54c8b)[0-9a-f-]{36}$/u);
   assert.equal(websiteObjects.size, 1);
-  const sourceLookup = fake.sqlCalls.find(({ sql }) => sql.startsWith("SELECT storage_key,media_type FROM public.platform_template_media"));
+  const sourceLookup = fake.sqlCalls.find(({ sql }) => sql.startsWith("SELECT storage_key,media_type,provider,cloudinary_public_id,cloudinary_version,cloudinary_format FROM public.platform_template_media"));
   assert.deepEqual(sourceLookup?.values, [generatedTemplateId, sourceId]);
   sourceObjects.delete(`${sourceId}.png`);
   assert.equal(websiteObjects.size, 1);

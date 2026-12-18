@@ -81,6 +81,74 @@ function inspectJpeg(bytes: Buffer): InspectedImage {
   return { mediaType: "image/jpeg", extension: "jpg", ...dimensions };
 }
 
+/** A public website image: JPEG, PNG or WebP. SVG and other formats are never accepted (SVG can carry script). */
+export interface InspectedWebsiteImage {
+  mediaType: "image/jpeg" | "image/png" | "image/webp";
+  extension: "jpg" | "png" | "webp";
+  width: number;
+  height: number;
+}
+
+function invalidWebsiteImage(): ApiError {
+  return new ApiError(415, "UNSUPPORTED_IMAGE", "Upload a valid JPEG, PNG or WebP image.");
+}
+
+/** Checks the RIFF container chunk by chunk and reads the canvas size; animated WebP is rejected. */
+function inspectWebp(bytes: Buffer): InspectedWebsiteImage {
+  if (bytes.length < 20 || bytes.toString("ascii", 0, 4) !== "RIFF" || bytes.toString("ascii", 8, 12) !== "WEBP") throw invalidWebsiteImage();
+  const riffEnd = bytes.readUInt32LE(4) + 8;
+  if (riffEnd !== bytes.length) throw invalidWebsiteImage();
+  let offset = 12;
+  let dimensions: { width: number; height: number } | undefined;
+  let hasImageData = false;
+  let first = true;
+  while (offset + 8 <= riffEnd) {
+    const type = bytes.toString("ascii", offset, offset + 4);
+    const size = bytes.readUInt32LE(offset + 4);
+    const data = offset + 8;
+    if (size > riffEnd - data) throw invalidWebsiteImage();
+    if (type === "ANIM" || type === "ANMF") throw new ApiError(415, "UNSUPPORTED_IMAGE", "Animated WebP uploads are not supported.");
+    if (type === "VP8X") {
+      if (!first || size < 10) throw invalidWebsiteImage();
+      if ((bytes[data]! & 0x02) !== 0) throw new ApiError(415, "UNSUPPORTED_IMAGE", "Animated WebP uploads are not supported.");
+      dimensions = { width: bytes.readUIntLE(data + 4, 3) + 1, height: bytes.readUIntLE(data + 7, 3) + 1 };
+    } else if (type === "VP8 ") {
+      if (size < 10 || bytes[data + 3] !== 0x9d || bytes[data + 4] !== 0x01 || bytes[data + 5] !== 0x2a) throw invalidWebsiteImage();
+      dimensions ??= { width: bytes.readUInt16LE(data + 6) & 0x3fff, height: bytes.readUInt16LE(data + 8) & 0x3fff };
+      hasImageData = true;
+    } else if (type === "VP8L") {
+      if (size < 5 || bytes[data] !== 0x2f) throw invalidWebsiteImage();
+      const bits = bytes.readUInt32LE(data + 1);
+      dimensions ??= { width: (bits & 0x3fff) + 1, height: ((bits >>> 14) & 0x3fff) + 1 };
+      hasImageData = true;
+    } else if (first) {
+      throw invalidWebsiteImage();
+    }
+    first = false;
+    offset = data + size + (size % 2);
+  }
+  if (offset !== riffEnd || !hasImageData || !dimensions) throw invalidWebsiteImage();
+  validateDimensions(dimensions.width, dimensions.height);
+  return { mediaType: "image/webp", extension: "webp", ...dimensions };
+}
+
+/**
+ * Validates a public website image (website media, template defaults, Home page images) from its bytes:
+ * JPEG, PNG or WebP, with the same size and dimension limits as every other upload. Browser MIME/name are ignored.
+ */
+export function inspectWebsiteImage(bytes: Buffer): InspectedWebsiteImage {
+  if (bytes.length >= 12 && bytes.toString("ascii", 0, 4) === "RIFF") {
+    if (bytes.length > MAX_MEDIA_FILE_BYTES) throw new ApiError(413, "IMAGE_SIZE_UNSUPPORTED", "Images must be no larger than 5 MiB.");
+    return inspectWebp(bytes);
+  }
+  try {
+    return inspectImage(bytes);
+  } catch (error) {
+    if (error instanceof ApiError && error.statusCode === 415 && error.message === "Upload a valid JPEG or PNG image.") throw invalidWebsiteImage();
+    throw error;
+  }
+}
+
 /** Detects JPEG/PNG from bytes and checks the encoded structure and dimensions; browser MIME/name are ignored. */
 export function inspectImage(bytes: Buffer): InspectedImage {
   if (bytes.length < 8 || bytes.length > MAX_MEDIA_FILE_BYTES) {

@@ -313,7 +313,7 @@ export const AdminHomepageMediaSchema = z.object({
   id: z.uuid(),
   src: HomepageImageSrcSchema,
   fileName: z.string(),
-  mediaType: z.enum(["image/jpeg", "image/png"]),
+  mediaType: z.enum(["image/jpeg", "image/png", "image/webp"]),
   width: z.number().int().positive(),
   height: z.number().int().positive(),
   sizeBytes: z.number().int().positive(),

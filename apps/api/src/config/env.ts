@@ -277,6 +277,53 @@ function readS3KeyPrefix(value: string | undefined): string {
   return prefix.endsWith("/") ? prefix : `${prefix}/`;
 }
 
+export type ImageUploadProvider = "storage" | "cloudinary";
+
+/** Cloudinary account for public website images. The API secret is server-only and never sent to a browser. */
+export interface CloudinarySettings {
+  cloudName: string;
+  apiKey: string;
+  apiSecret: string;
+  /** Optional first folder segment (e.g. "dev"), so environments sharing one account keep separate folders. */
+  folderPrefix?: string;
+}
+
+export interface ImageHostingSettings {
+  /** Where new website, template-default and homepage images are uploaded. Payment receipts never use this. */
+  uploadProvider: ImageUploadProvider;
+  /** Present whenever the account is configured, also with uploadProvider=storage, so existing Cloudinary images keep working. */
+  cloudinary?: CloudinarySettings;
+}
+
+function readImageHostingSettings(source: NodeJS.ProcessEnv, runtimeMode: HabeshaRuntimeMode): ImageHostingSettings {
+  const provider = source.IMAGE_UPLOAD_PROVIDER?.trim().toLowerCase() || "storage";
+  if (provider !== "storage" && provider !== "cloudinary") throw new Error("IMAGE_UPLOAD_PROVIDER must be storage or cloudinary.");
+  const names = ["CLOUDINARY_CLOUD_NAME", "CLOUDINARY_API_KEY", "CLOUDINARY_API_SECRET"] as const;
+  const present = names.filter((name) => source[name]?.trim());
+  const folderPrefixValue = source.CLOUDINARY_FOLDER_PREFIX?.trim();
+  if (present.length === 0) {
+    if (provider === "cloudinary") throw new Error(`IMAGE_UPLOAD_PROVIDER=cloudinary requires ${names.join(", ")}.`);
+    if (folderPrefixValue) throw new Error("CLOUDINARY_FOLDER_PREFIX requires the Cloudinary account settings.");
+    return Object.freeze({ uploadProvider: provider });
+  }
+  if (present.length !== names.length) throw new Error(`${names.join(", ")} must be configured together.`);
+  // QA keeps its isolated local media; it must never upload into a real Cloudinary account.
+  if (runtimeMode === "qa") throw new Error("Cloudinary image hosting is not supported in QA mode.");
+  const cloudName = source.CLOUDINARY_CLOUD_NAME!.trim();
+  if (!/^[A-Za-z0-9_-]{1,64}$/u.test(cloudName)) throw new Error("CLOUDINARY_CLOUD_NAME must contain only letters, numbers, underscores, and hyphens.");
+  const apiKey = source.CLOUDINARY_API_KEY!.trim();
+  if (!/^[0-9]{6,32}$/u.test(apiKey)) throw new Error("CLOUDINARY_API_KEY must be the numeric API key from the Cloudinary console.");
+  const apiSecret = source.CLOUDINARY_API_SECRET!.trim();
+  if (!/^[A-Za-z0-9_-]{16,128}$/u.test(apiSecret)) throw new Error("CLOUDINARY_API_SECRET must be the API secret from the Cloudinary console.");
+  if (folderPrefixValue !== undefined && folderPrefixValue !== "" && !/^[a-z0-9][a-z0-9-]{0,39}$/u.test(folderPrefixValue)) {
+    throw new Error("CLOUDINARY_FOLDER_PREFIX must be 1-40 lowercase letters, numbers, or hyphens.");
+  }
+  return Object.freeze({
+    uploadProvider: provider,
+    cloudinary: Object.freeze({ cloudName, apiKey, apiSecret, ...(folderPrefixValue ? { folderPrefix: folderPrefixValue } : {}) }),
+  });
+}
+
 function readMediaStorageSettings(source: NodeJS.ProcessEnv, nodeEnvironment: NodeEnvironment, runtimeMode: HabeshaRuntimeMode): MediaStorageSettings {
   const driver = source.MEDIA_STORAGE_DRIVER?.trim().toLowerCase() || "local";
   if (driver !== "local" && driver !== "s3") throw new Error("MEDIA_STORAGE_DRIVER must be local or s3.");
@@ -388,6 +435,7 @@ export function parseEnvironment(
     MEDIA_STORAGE_DIR,
     STANDARD_MEDIA_STORAGE_DIR,
     MEDIA_STORAGE,
+    IMAGE_HOSTING: readImageHostingSettings(source, HABESHA_RUNTIME_MODE),
     MAIL: HABESHA_RUNTIME_MODE === "qa" ? undefined : readMailSettings(source),
     GEMINI_API_KEY: source.GEMINI_API_KEY?.trim() || undefined,
     GEMINI_MODEL: readGeminiModel(source.GEMINI_MODEL),

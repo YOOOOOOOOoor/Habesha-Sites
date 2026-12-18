@@ -3,6 +3,7 @@ import { GeneratedTemplateIdSchema, PublicGeneratedTemplateCollectionSchema, Pub
 import { z } from "zod";
 import type { ManagedDatabasePool } from "../../database/pool.js";
 import { getPublicGeneratedTemplatePreview, listGeneratedTemplates, listPublicGeneratedTemplatePreviews, readPublicGeneratedTemplatePreviewMedia } from "../../generatedTemplates/databaseGeneratedTemplateService.js";
+import { requestedWidth, sendImage } from "../../media/publicImages.js";
 import type { MediaStorage } from "../../media/mediaStorage.js";
 import { ApiError } from "../../errors/apiError.js";
 
@@ -26,7 +27,7 @@ export function createPublicGeneratedTemplatesRouter(getPool: GetPool, mediaStor
     }
     try {
       const image = await readPublicGeneratedTemplatePreviewMedia(templateId.data, assetId.data, mediaStorage, getPool);
-      response.type(image.mediaType).set("Cache-Control", "public, no-store").set("X-Content-Type-Options", "nosniff").set("Content-Disposition", "inline").send(image.bytes);
+      sendImage(response, mediaStorage, image, { cacheControl: "public, no-store", width: requestedWidth(request.query.w) });
     } catch (error) { next(error); }
   });
   router.get("/previews/:templateId", async (request, response, next) => {

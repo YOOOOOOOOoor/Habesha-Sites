@@ -13,6 +13,7 @@ import type { MediaStorage } from "../../media/mediaStorage.js";
 import { MAX_MEDIA_FILE_BYTES } from "../../media/imageValidation.js";
 import { deleteGeneratedTemplateMedia, uploadGeneratedTemplateMedia, updateGeneratedTemplateDefaults } from "../../generatedTemplates/databaseGeneratedTemplateService.js";
 import { readAdminTemplateMedia } from "../../settings/templateDefaults.js";
+import { requestedWidth, sendImage } from "../../media/publicImages.js";
 import { getGoogleProviderQuota } from "../../generatedTemplates/googleProviderQuota.js";
 import { getGeneratedTemplateModelUsage, recordGeneratedTemplateOperation, recordGeneratedTemplateProviderCall } from "../../generatedTemplates/databaseGeneratedTemplateUsage.js";
 
@@ -96,12 +97,12 @@ export function createAdminGeneratedTemplatesRouter(getPool: GetPool, service: G
     } catch (error) { next(error); }
   });
 
-  router.get("/:templateId/media/:assetId", validateRequest({ params: templateParamsSchema.extend({ assetId: z.uuid() }) }), async (_request, response, next) => {
+  router.get("/:templateId/media/:assetId", validateRequest({ params: templateParamsSchema.extend({ assetId: z.uuid() }) }), async (request, response, next) => {
     try {
       if (!storage) throw new ApiError(503, "TEMPLATE_MEDIA_UNAVAILABLE", "Template image storage is unavailable.");
       const { templateId, assetId } = response.locals.validated?.params as { templateId: string; assetId: string };
       const image = await readAdminTemplateMedia(templateId, assetId, storage, getPool);
-      response.type(image.mediaType).set("Cache-Control", "private, no-store").set("X-Content-Type-Options", "nosniff").set("Content-Disposition", "inline").send(image.bytes);
+      sendImage(response, storage, image, { cacheControl: "private, no-store", width: requestedWidth(request.query.w) });
     } catch (error) { next(error); }
   });
 
@@ -128,7 +129,7 @@ export function createAdminGeneratedTemplatesRouter(getPool: GetPool, service: G
       if (!storage) throw new ApiError(503, "TEMPLATE_MEDIA_UNAVAILABLE", "Template image storage is unavailable.");
       const { templateId } = response.locals.validated?.params as z.infer<typeof templateParamsSchema>;
       const mediaType = request.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
-      if (!mediaType || !["application/octet-stream", "image/jpeg", "image/png"].includes(mediaType)) throw new ApiError(415, "UNSUPPORTED_IMAGE", "Upload a JPEG or PNG image as a binary request body.");
+      if (!mediaType || !["application/octet-stream", "image/jpeg", "image/png", "image/webp"].includes(mediaType)) throw new ApiError(415, "UNSUPPORTED_IMAGE", "Upload a JPEG, PNG or WebP image as a binary request body.");
       if (!Buffer.isBuffer(request.body)) throw new ApiError(400, "INVALID_IMAGE_BODY", "The image upload body is invalid.");
       const filename = request.get("x-original-filename")?.split(/[\\/]/u).at(-1)?.replace(/[\u0000-\u001f\u007f]/gu, "").trim().slice(0, 255) || undefined;
       const uploaded = await uploadGeneratedTemplateMedia(templateId, request.authenticatedUser!.id, request.body, storage, getPool, filename);

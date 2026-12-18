@@ -3,7 +3,8 @@ import type { ManagedDatabasePool, DatabaseQueryExecutor } from "../database/poo
 import { withTransaction } from "../database/transaction.js";
 import { ApiError } from "../errors/apiError.js";
 import { randomUUID } from "node:crypto";
-import { inspectImage, MAX_MEDIA_FILE_BYTES } from "../media/imageValidation.js";
+import { inspectWebsiteImage, MAX_MEDIA_FILE_BYTES } from "../media/imageValidation.js";
+import { discardDeletedImage, discardImage, imageLocationColumns, loadImage, locationValues, storeImage, type LoadedImage, type StoredImageRow } from "../media/publicImages.js";
 import type { MediaStorage } from "../media/mediaStorage.js";
 
 type GetPool = () => Pick<ManagedDatabasePool, "connect">;
@@ -95,36 +96,36 @@ export async function updateGeneratedTemplateDefaults(templateId: string, expect
   }, getPool);
 }
 
-interface GeneratedMediaRow { id: string; template_id: string; storage_key: string; media_type: "image/jpeg" | "image/png"; width: number; height: number; size_bytes: number | string; original_filename: string | null; created_at: Date | string }
+interface GeneratedMediaRow { id: string; template_id: string; storage_key: string; media_type: "image/jpeg" | "image/png" | "image/webp"; width: number; height: number; size_bytes: number | string; original_filename: string | null; created_at: Date | string }
 function generatedMediaRecord(row: GeneratedMediaRow): TemplateDefaultMedia {
   return TemplateDefaultMediaSchema.parse({ id: row.id, templateId: row.template_id, imageUrl: `/media/${row.id}`, mediaType: row.media_type, width: Number(row.width), height: Number(row.height), sizeBytes: Number(row.size_bytes), originalFilename: row.original_filename, createdAt: (row.created_at instanceof Date ? row.created_at : new Date(row.created_at)).toISOString() });
 }
 
 export async function uploadGeneratedTemplateMedia(templateId: string, actorId: string, bytes: Buffer, storage: MediaStorage, getPool: GetPool, originalFilename?: string): Promise<TemplateDefaultMedia> {
   if (!bytes.length || bytes.length > MAX_MEDIA_FILE_BYTES) throw new ApiError(413, "IMAGE_SIZE_UNSUPPORTED", "Images must be no larger than 5 MiB.");
-  const image = inspectImage(bytes); const id = randomUUID(); const storageKey = `${id}.${image.extension}`;
-  await storage.write(storageKey, bytes);
+  const image = inspectWebsiteImage(bytes); const id = randomUUID();
+  const stored = await storeImage(storage, { kind: "template", templateId }, id, bytes, image); const storageKey = stored.storageKey;
   try {
     const createdAt = await withTransaction(async (tx) => {
       const template = await tx.query("SELECT template_id FROM public.generated_cafe_templates WHERE template_id=$1 AND status='draft' FOR KEY SHARE", [templateId]);
       if (!template.rows[0]) throw new ApiError(409, "GENERATED_TEMPLATE_NOT_EDITABLE", "Only saved draft templates can be edited.");
-      const inserted = await tx.query<{ created_at: Date | string }>(`INSERT INTO public.platform_template_media(id,template_id,storage_key,media_type,width,height,size_bytes,original_filename,created_by_admin_user_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING created_at`, [id, templateId, storageKey, image.mediaType, image.width, image.height, bytes.length, originalFilename?.slice(0,255) || null, actorId]);
+      const inserted = await tx.query<{ created_at: Date | string }>(`INSERT INTO public.platform_template_media(id,template_id,storage_key,media_type,width,height,size_bytes,original_filename,created_by_admin_user_id,provider,cloudinary_public_id,cloudinary_version,cloudinary_format) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING created_at`, [id, templateId, storageKey, image.mediaType, image.width, image.height, bytes.length, originalFilename?.slice(0,255) || null, actorId, ...locationValues(stored, "storage")]);
       return inserted.rows[0]!.created_at;
     }, getPool);
     return generatedMediaRecord({ id, template_id: templateId, storage_key: storageKey, media_type: image.mediaType, width: image.width, height: image.height, size_bytes: bytes.length, original_filename: originalFilename?.slice(0,255) || null, created_at: createdAt });
-  } catch (error) { await storage.remove(storageKey).catch(() => undefined); throw error; }
+  } catch (error) { await discardImage(storage, stored).catch(() => undefined); throw error; }
 }
 
 export async function deleteGeneratedTemplateMedia(templateId: string, assetId: string, storage: MediaStorage, getPool: GetPool): Promise<void> {
-  const storageKey = await withTransaction(async (tx) => {
-    const media = await tx.query<{ storage_key: string }>(`SELECT media.storage_key FROM public.platform_template_media media JOIN public.generated_cafe_templates template ON template.template_id=media.template_id WHERE media.template_id=$1 AND media.id=$2 AND template.status='draft' FOR UPDATE OF media,template`, [templateId, assetId]);
+  const deleted = await withTransaction(async (tx) => {
+    const media = await tx.query<StoredImageRow>(`SELECT media.storage_key,media.media_type,${imageLocationColumns("media")} FROM public.platform_template_media media JOIN public.generated_cafe_templates template ON template.template_id=media.template_id WHERE media.template_id=$1 AND media.id=$2 AND template.status='draft' FOR UPDATE OF media,template`, [templateId, assetId]);
     if (!media.rows[0]) throw new ApiError(404, "TEMPLATE_MEDIA_NOT_FOUND", "The template image was not found.");
     const saved = await tx.query<{ content_config: unknown }>("SELECT content_config FROM public.generated_cafe_templates WHERE template_id=$1", [templateId]);
     if (imageReferences(saved.rows[0]?.content_config).ids.has(assetId)) throw new ApiError(409, "TEMPLATE_MEDIA_IN_USE", "Remove this image from the template defaults and save before deleting it.");
     await tx.query("DELETE FROM public.platform_template_media WHERE template_id=$1 AND id=$2", [templateId, assetId]);
-    return media.rows[0]!.storage_key;
+    return media.rows[0]!;
   }, getPool);
-  await storage.remove(storageKey);
+  await discardDeletedImage(storage, deleted);
 }
 
 function imageReferences(value: unknown): { ids: Set<string>; invalid: boolean } {
@@ -266,12 +267,12 @@ export async function getPublicGeneratedTemplatePreview(templateId: string, getP
 }
 
 /** Serves only an image owned by and referenced from an active public generated template. */
-export async function readPublicGeneratedTemplatePreviewMedia(templateId: string, assetId: string, storage: MediaStorage, getPool: GetPool): Promise<{ bytes: Buffer; mediaType: "image/jpeg" | "image/png" }> {
+export async function readPublicGeneratedTemplatePreviewMedia(templateId: string, assetId: string, storage: MediaStorage, getPool: GetPool): Promise<LoadedImage> {
   const client = await getPool().connect();
-  let row: { storage_key: string; media_type: "image/jpeg" | "image/png"; content_config: unknown } | undefined;
+  let row: (StoredImageRow & { content_config: unknown }) | undefined;
   try {
-    const result = await client.query<{ storage_key: string; media_type: "image/jpeg" | "image/png"; content_config: unknown }>(
-      `SELECT media.storage_key,media.media_type,template.content_config
+    const result = await client.query<StoredImageRow & { content_config: unknown }>(
+      `SELECT media.storage_key,media.media_type,${imageLocationColumns("media")},template.content_config
        FROM public.generated_cafe_templates template
        JOIN public.platform_template_visibility visibility ON visibility.template_id=template.template_id
        JOIN public.platform_template_media media ON media.template_id=template.template_id
@@ -283,9 +284,9 @@ export async function readPublicGeneratedTemplatePreviewMedia(templateId: string
   if (!row || !row.content_config || !imageReferences(parseJsonObject(row.content_config)).ids.has(assetId)) {
     throw new ApiError(404, "TEMPLATE_MEDIA_NOT_FOUND", "The requested image was not found.");
   }
-  try { return { bytes: await storage.read(row.storage_key), mediaType: row.media_type }; }
+  try { return await loadImage(row, storage); }
   catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new ApiError(404, "TEMPLATE_MEDIA_NOT_FOUND", "The requested image was not found.");
+    if (error instanceof ApiError && error.statusCode === 404) throw new ApiError(404, "TEMPLATE_MEDIA_NOT_FOUND", "The requested image was not found.");
     throw error;
   }
 }

@@ -7,6 +7,7 @@ import type { MediaStorage } from "../../media/mediaStorage.js";
 import { MAX_MEDIA_FILE_BYTES } from "../../media/imageValidation.js";
 import { validateRequest } from "../../middleware/validateRequest.js";
 import { deleteTemplateDefaultMedia, getTemplateDefaults, listTemplateDefaults, readAdminTemplateMedia, updateTemplateDefaults, uploadTemplateDefaultMedia } from "../../settings/templateDefaults.js";
+import { requestedWidth, sendImage } from "../../media/publicImages.js";
 import { ApiError } from "../../errors/apiError.js";
 
 type GetPool = () => Pick<ManagedDatabasePool, "connect">;
@@ -29,11 +30,11 @@ export function createAdminTemplateDefaultsRouter(getPool: GetPool, storage: Med
     } catch (error) { next(error); }
   });
 
-  router.get("/:templateId/media/:assetId", validateRequest({ params: mediaParamsSchema }), async (_request, response, next) => {
+  router.get("/:templateId/media/:assetId", validateRequest({ params: mediaParamsSchema }), async (request, response, next) => {
     try {
       const { templateId, assetId } = response.locals.validated?.params as { templateId: string; assetId: string };
       const image = await readAdminTemplateMedia(templateId, assetId, storage, getPool);
-      response.type(image.mediaType).set("Cache-Control", "private, no-store").set("X-Content-Type-Options", "nosniff").set("Content-Disposition", "inline").send(image.bytes);
+      sendImage(response, storage, image, { cacheControl: "private, no-store", width: requestedWidth(request.query.w) });
     } catch (error) { next(error); }
   });
 
@@ -50,7 +51,7 @@ export function createAdminTemplateDefaultsRouter(getPool: GetPool, storage: Med
     try {
       const { templateId } = response.locals.validated?.params as z.infer<typeof paramsSchema>;
       const mediaType = request.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
-      if (!mediaType || !["application/octet-stream", "image/jpeg", "image/png"].includes(mediaType)) throw new ApiError(415, "UNSUPPORTED_IMAGE", "Upload a JPEG or PNG image as a binary request body.");
+      if (!mediaType || !["application/octet-stream", "image/jpeg", "image/png", "image/webp"].includes(mediaType)) throw new ApiError(415, "UNSUPPORTED_IMAGE", "Upload a JPEG, PNG or WebP image as a binary request body.");
       if (!Buffer.isBuffer(request.body)) throw new ApiError(400, "INVALID_IMAGE_BODY", "The image upload body is invalid.");
       const filename = request.get("x-original-filename")?.split(/[\\/]/u).at(-1)?.replace(/[\u0000-\u001f\u007f]/gu, "").trim().slice(0, 255) || undefined;
       const uploaded = await uploadTemplateDefaultMedia(templateId, request.authenticatedUser!.id, request.body, storage, getPool, filename);

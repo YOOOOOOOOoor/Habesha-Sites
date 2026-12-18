@@ -46,7 +46,8 @@ test("every homepage image is listed with the section that shows it", () => {
 
 test("uploads convert WebP and scale large images, and keep small JPEG and PNG files as they are", () => {
   assert.deepEqual(uploadPlan({ type: "image/png", size: 1000 }, { width: 800, height: 600 }), { redraw: false, type: "image/png", width: 800, height: 600 });
-  assert.equal(uploadPlan({ type: "image/webp", size: 1000 }, { width: 800, height: 600 }).type, "image/jpeg");
+  assert.deepEqual(uploadPlan({ type: "image/webp", size: 1000 }, { width: 800, height: 600 }), { redraw: false, type: "image/webp", width: 800, height: 600 });
+  assert.equal(uploadPlan({ type: "image/webp", size: 1000 }, { width: 4800, height: 2400 }).type, "image/jpeg");
   assert.deepEqual(uploadPlan({ type: "image/jpeg", size: 1000 }, { width: 4800, height: 2400 }), { redraw: true, type: "image/jpeg", width: 2400, height: 1200 });
   assert.equal(uploadFileName("photo.webp", "image/jpeg"), "photo.jpg");
 });

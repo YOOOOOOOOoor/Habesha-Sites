@@ -142,7 +142,7 @@ export const PublishWebsiteInputSchema = z.object({
 
 export const WebsiteMediaAssetSchema = z.object({
   id: z.uuid(),
-  mediaType: z.enum(["image/jpeg", "image/png"]),
+  mediaType: z.enum(["image/jpeg", "image/png", "image/webp"]),
   width: z.number().int().positive(),
   height: z.number().int().positive(),
   sizeBytes: z.number().int().positive(),

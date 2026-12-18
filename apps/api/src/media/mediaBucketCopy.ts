@@ -28,7 +28,7 @@ export interface MediaCopyResult {
 }
 
 const NAMESPACE_DIRECTORIES = new Set<string>(MEDIA_NAMESPACES.filter((namespace) => namespace !== "media"));
-const CONTENT_TYPES: Record<string, string> = { jpg: "image/jpeg", png: "image/png" };
+const CONTENT_TYPES: Record<string, string> = { jpg: "image/jpeg", png: "image/png", webp: "image/webp" };
 
 function isStorageKey(name: string): boolean {
   try {

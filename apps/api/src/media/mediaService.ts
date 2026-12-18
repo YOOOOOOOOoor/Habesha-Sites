@@ -3,7 +3,8 @@ import { CafeWebsiteAnyContentSchema, CafeWebsiteContentV3Schema, CafeWebsiteEdi
 import type { ManagedDatabasePool } from "../database/pool.js";
 import { withTransaction } from "../database/transaction.js";
 import { ApiError } from "../errors/apiError.js";
-import { inspectImage, MAX_MEDIA_FILE_BYTES, type InspectedImage } from "./imageValidation.js";
+import { inspectWebsiteImage, MAX_MEDIA_FILE_BYTES, type InspectedWebsiteImage } from "./imageValidation.js";
+import { discardDeletedImage, discardImage, imageLocationColumns, loadImage, locationValues, storeImage, uploadsToCloudinary, type LoadedImage, type StoredImageRow } from "./publicImages.js";
 import type { MediaStorage } from "./mediaStorage.js";
 import { enforceAdditionalLimit, requireEnabledFeature } from "../entitlements/entitlementService.js";
 import { upgradeCafeWebsiteContent } from "@habesha/contracts";
@@ -32,7 +33,11 @@ interface AssetRow {
   id: string;
   storage_key: string;
   original_filename?: string | null;
-  media_type: "image/jpeg" | "image/png";
+  media_type: "image/jpeg" | "image/png" | "image/webp";
+  provider?: string | null;
+  cloudinary_public_id?: string | null;
+  cloudinary_version?: string | number | null;
+  cloudinary_format?: string | null;
   width: number;
   height: number;
   size_bytes: string | number;
@@ -45,7 +50,7 @@ interface AssetRow {
 export interface MediaUploadResult {
   asset: WebsiteMediaAsset;
   bytes: Buffer;
-  image: InspectedImage;
+  image: InspectedWebsiteImage;
 }
 
 function dateIso(value: Date | string): string {
@@ -389,10 +394,12 @@ export async function uploadWebsiteMedia(
   originalFilename?: string,
 ): Promise<WebsiteMediaAsset> {
   if (bytes.length < 1 || bytes.length > MAX_MEDIA_FILE_BYTES) throw new ApiError(413, "IMAGE_SIZE_UNSUPPORTED", "Images must be no larger than 5 MiB.");
-  const image = inspectImage(bytes);
+  const image = inspectWebsiteImage(bytes);
   const id = randomUUID();
-  const storageKey = `${id}.${image.extension}`;
-  await storage.write(storageKey, bytes);
+  // The Cloudinary folder belongs to the website's Owner (the customer account), chosen here, never by the request.
+  const ownerId = uploadsToCloudinary(storage) ? await websiteOwnerId(websiteId, getPool) : null;
+  const stored = await storeImage(storage, { kind: "website", customerAccountId: ownerId, websiteId }, id, bytes, image);
+  const storageKey = stored.storageKey;
   try {
     const createdAt = await withTransaction(async (transaction) => {
       const website = await transaction.query<{ id: string }>("SELECT id FROM public.websites WHERE id = $1 FOR UPDATE", [websiteId]);
@@ -407,9 +414,9 @@ export async function uploadWebsiteMedia(
         throw new ApiError(413, "WEBSITE_MEDIA_QUOTA_EXCEEDED", "This website has reached its image storage limit.");
       }
       const inserted = await transaction.query<{ created_at: Date | string }>(
-        `INSERT INTO public.media_assets (id, website_id, provider, storage_key, media_type, width, height, size_bytes, created_by_user_id, original_filename)
-         VALUES ($1, $2, 'local', $3, $4, $5, $6, $7, $8, $9) RETURNING created_at`,
-        [id, websiteId, storageKey, image.mediaType, image.width, image.height, bytes.length, actorId, originalFilename?.slice(0, 255) || null],
+        `INSERT INTO public.media_assets (id, website_id, provider, storage_key, media_type, width, height, size_bytes, created_by_user_id, original_filename, cloudinary_public_id, cloudinary_version, cloudinary_format)
+         VALUES ($1, $2, $10, $3, $4, $5, $6, $7, $8, $9, $11, $12, $13) RETURNING created_at`,
+        [id, websiteId, storageKey, image.mediaType, image.width, image.height, bytes.length, actorId, originalFilename?.slice(0, 255) || null, ...locationValues(stored, "local")],
       );
       await transaction.query(
         `INSERT INTO public.activity_events (id, website_id, actor_user_id, action_type, target_type, target_id)
@@ -420,9 +427,18 @@ export async function uploadWebsiteMedia(
     }, getPool);
     return mediaRecord({ id, storage_key: storageKey, original_filename: originalFilename?.slice(0, 255), media_type: image.mediaType, width: image.width, height: image.height, size_bytes: bytes.length, created_at: createdAt }, new Set(), new Set());
   } catch (error) {
-    await storage.remove(storageKey).catch(() => undefined);
+    await discardImage(storage, stored).catch(() => undefined);
     throw error;
   }
+}
+
+/** The website's Owner (its customer account), or null while an administrator-created website has none. */
+async function websiteOwnerId(websiteId: string, getPool: GetPool): Promise<string | null> {
+  const client = await getPool().connect();
+  try {
+    const result = await client.query<{ user_id: string }>("SELECT user_id FROM public.website_memberships WHERE website_id = $1 AND role = 'owner'", [websiteId]);
+    return result.rows[0]?.user_id ?? null;
+  } finally { client.release(); }
 }
 
 export async function listWebsiteMedia(websiteId: string, getPool: GetPool): Promise<WebsiteMediaAsset[]> {
@@ -445,11 +461,11 @@ export async function listWebsiteMedia(websiteId: string, getPool: GetPool): Pro
   }, getPool);
 }
 
-export async function readAdminWebsiteMedia(websiteId: string, assetId: string, storage: MediaStorage, getPool: GetPool): Promise<{ bytes: Buffer; mediaType: string }> {
+export async function readAdminWebsiteMedia(websiteId: string, assetId: string, storage: MediaStorage, getPool: GetPool): Promise<LoadedImage> {
   const client = await getPool().connect();
   let asset: AssetRow | undefined;
   try {
-    const result = await client.query<AssetRow>("SELECT id, storage_key, media_type FROM public.media_assets WHERE website_id = $1 AND id = $2", [websiteId, assetId]);
+    const result = await client.query<AssetRow>(`SELECT id, storage_key, media_type, ${imageLocationColumns()} FROM public.media_assets WHERE website_id = $1 AND id = $2`, [websiteId, assetId]);
     asset = result.rows[0];
   } catch (error) {
     client.release(error instanceof Error ? error : new Error("Media metadata lookup failed.", { cause: error }));
@@ -457,19 +473,15 @@ export async function readAdminWebsiteMedia(websiteId: string, assetId: string, 
   }
   client.release();
   if (!asset) throw new ApiError(404, "MEDIA_NOT_FOUND", "The requested image was not found.");
-  try { return { bytes: await storage.read(asset.storage_key), mediaType: asset.media_type }; }
-  catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new ApiError(404, "MEDIA_NOT_FOUND", "The requested image was not found.");
-    throw error;
-  }
+  return loadImage(asset as StoredImageRow, storage);
 }
 
-export async function readPublishedWebsiteMedia(assetId: string, storage: MediaStorage, getPool: GetPool): Promise<{ bytes: Buffer; mediaType: string }> {
+export async function readPublishedWebsiteMedia(assetId: string, storage: MediaStorage, getPool: GetPool): Promise<LoadedImage> {
   const client = await getPool().connect();
   let asset: AssetRow | undefined;
   try {
     const result = await client.query<AssetRow>(
-      `SELECT asset.id, asset.storage_key, asset.media_type, version.content_snapshot
+      `SELECT asset.id, asset.storage_key, asset.media_type, ${imageLocationColumns("asset")}, version.content_snapshot
        FROM public.media_assets AS asset
        JOIN public.websites AS site ON site.id = asset.website_id
        JOIN public.website_memberships AS owner ON owner.website_id=site.id AND owner.role='owner'
@@ -485,17 +497,13 @@ export async function readPublishedWebsiteMedia(assetId: string, storage: MediaS
   }
   client.release();
   if (!asset || !referencedMediaIds(asset.content_snapshot).has(assetId)) throw new ApiError(404, "MEDIA_NOT_FOUND", "The requested image was not found.");
-  try { return { bytes: await storage.read(asset.storage_key), mediaType: asset.media_type }; }
-  catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new ApiError(404, "MEDIA_NOT_FOUND", "The requested image was not found.");
-    throw error;
-  }
+  return loadImage(asset as StoredImageRow, storage);
 }
 
 export async function deleteWebsiteMedia(websiteId: string, assetId: string, actorId: string, storage: MediaStorage, getPool: GetPool): Promise<void> {
-  const storageKey = await withTransaction(async (transaction) => {
+  const deleted = await withTransaction(async (transaction) => {
     const result = await transaction.query<AssetRow>(
-      `SELECT asset.id, asset.storage_key, asset.media_type, draft.content AS draft_content, version.content_snapshot,
+      `SELECT asset.id, asset.storage_key, asset.media_type, ${imageLocationColumns("asset")}, draft.content AS draft_content, version.content_snapshot,
          EXISTS (SELECT 1 FROM public.website_products product, jsonb_array_elements(product.images) image
            WHERE product.website_id = asset.website_id AND image->>'id' = asset.id::text) AS product_referenced_by_draft
        FROM public.websites AS site JOIN public.media_assets AS asset ON asset.website_id = site.id
@@ -515,7 +523,7 @@ export async function deleteWebsiteMedia(websiteId: string, assetId: string, act
        VALUES ($1, $2, $3, 'website.media.deleted', 'media_asset', $4)`,
       [randomUUID(), websiteId, actorId, assetId],
     );
-    return asset.storage_key;
+    return asset;
   }, getPool);
-  await storage.remove(storageKey);
+  await discardDeletedImage(storage, deleted as StoredImageRow);
 }

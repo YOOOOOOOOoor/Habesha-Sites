@@ -21,7 +21,7 @@ export interface S3MediaStorageOptions {
   keyPrefix: string;
 }
 
-const CONTENT_TYPES: Record<string, string> = { jpg: "image/jpeg", png: "image/png" };
+const CONTENT_TYPES: Record<string, string> = { jpg: "image/jpeg", png: "image/png", webp: "image/webp" };
 
 /** Creates an S3 client that works with AWS and S3-compatible providers (custom endpoint, path-style). */
 export function createS3Client(settings: S3ClientSettings): S3Client {

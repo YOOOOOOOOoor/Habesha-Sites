@@ -29,6 +29,7 @@ import type { MediaStorage } from "../../media/mediaStorage.js";
 import { createConfiguredMediaStorage } from "../../media/configuredMediaStorage.js";
 import { MAX_MEDIA_FILE_BYTES } from "../../media/imageValidation.js";
 import { deleteWebsiteMedia, getWebsiteEditorData, listWebsiteMedia, readAdminWebsiteMedia, updateWebsiteEditorContent, uploadWebsiteMedia } from "../../media/mediaService.js";
+import { requestedWidth, sendImage } from "../../media/publicImages.js";
 import { getWebsitePublication, publishWebsite } from "../../websites/publishingService.js";
 import { createProduct, createProductCategory, deleteProduct, deleteProductCategory, listAdminProducts, updateProduct } from "../../products/productService.js";
 import { getWebsiteEditorAccess } from "../../entitlements/entitlementService.js";
@@ -308,8 +309,7 @@ export function createWebsitesRouter(
       try {
         const { websiteId, assetId } = response.locals.validated?.params as z.infer<typeof WebsiteMediaParamsSchema>;
         const image = await readAdminWebsiteMedia(websiteId, assetId, mediaStorage, getPool);
-        response.type(image.mediaType).set("Cache-Control", "private, no-store").set("X-Content-Type-Options", "nosniff").set("Content-Disposition", `inline; filename="${assetId}"`);
-        response.send(image.bytes);
+        sendImage(response, mediaStorage, image, { cacheControl: "private, no-store", width: requestedWidth(request.query.w), contentDisposition: `inline; filename="${assetId}"` });
       } catch (error) { next(error); }
     },
   );
@@ -323,8 +323,8 @@ export function createWebsitesRouter(
       try {
         const { websiteId } = response.locals.validated?.params as z.infer<typeof WebsiteIdParamsSchema>;
         const mediaType = request.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
-        if (!mediaType || !["application/octet-stream", "image/jpeg", "image/png"].includes(mediaType)) {
-          throw new ApiError(415, "UNSUPPORTED_IMAGE", "Upload a JPEG or PNG image as a binary request body.");
+        if (!mediaType || !["application/octet-stream", "image/jpeg", "image/png", "image/webp"].includes(mediaType)) {
+          throw new ApiError(415, "UNSUPPORTED_IMAGE", "Upload a JPEG, PNG or WebP image as a binary request body.");
         }
         if (!Buffer.isBuffer(request.body)) throw new ApiError(400, "INVALID_IMAGE_BODY", "The image upload body is invalid.");
         const actor = request.authenticatedUser;

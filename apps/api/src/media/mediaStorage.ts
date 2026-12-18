@@ -1,4 +1,5 @@
 import { mkdir, open, unlink } from "node:fs/promises";
+import type { CloudinaryImages } from "./cloudinary.js";
 import { constants } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -6,11 +7,16 @@ export interface MediaStorage {
   write(storageKey: string, bytes: Buffer): Promise<void>;
   read(storageKey: string): Promise<Buffer>;
   remove(storageKey: string): Promise<void>;
+  /**
+   * Cloudinary, for public website images only (the "media" and "template-defaults" namespaces). Never set on
+   * the payment-receipts namespace, so private files cannot reach Cloudinary.
+   */
+  readonly cloudinary?: CloudinaryImages;
 }
 
-/** Storage keys are generated `<uuid>.jpg|png` names; every provider rejects anything else. */
+/** Storage keys are generated `<uuid>.jpg|png|webp` names; every provider rejects anything else. */
 export function assertStorageKey(storageKey: string): void {
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(?:jpg|png)$/u.test(storageKey)) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(?:jpg|png|webp)$/u.test(storageKey)) {
     throw new Error("Invalid internal media storage key.");
   }
 }

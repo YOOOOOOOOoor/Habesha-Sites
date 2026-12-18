@@ -30,7 +30,7 @@ export const TemplateDefaultMediaSchema = z.object({
   id: z.uuid(),
   templateId: z.union([PlatformBuiltInTemplateIdSchema, GeneratedTemplateIdSchema]),
   imageUrl: z.string().regex(/^\/media\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u),
-  mediaType: z.enum(["image/jpeg", "image/png"]),
+  mediaType: z.enum(["image/jpeg", "image/png", "image/webp"]),
   width: z.number().int().positive(),
   height: z.number().int().positive(),
   sizeBytes: z.number().int().positive(),

@@ -56,9 +56,10 @@ export const HOMEPAGE_UPLOAD_MAX_SIDE = 2400;
 export function uploadPlan(file: { type: string; size: number }, size: { width: number; height: number }) {
   const longest = Math.max(size.width, size.height);
   const scale = longest > HOMEPAGE_UPLOAD_MAX_SIDE ? HOMEPAGE_UPLOAD_MAX_SIDE / longest : 1;
-  // WebP is converted (the server stores JPEG and PNG only); oversized images are scaled down.
-  const redraw = file.type === "image/webp" || scale < 1 || file.size > SERVER_MAX_BYTES;
-  const type = file.type === "image/png" ? "image/png" : "image/jpeg";
+  // JPEG, PNG and WebP upload as they are; oversized images are scaled down (a redrawn WebP becomes JPEG,
+  // which every browser can encode).
+  const redraw = scale < 1 || file.size > SERVER_MAX_BYTES;
+  const type = file.type === "image/png" ? "image/png" : file.type === "image/webp" && !redraw ? "image/webp" : "image/jpeg";
   return { redraw, type, width: Math.max(1, Math.round(size.width * scale)), height: Math.max(1, Math.round(size.height * scale)) };
 }
 export const uploadFileName = (name: string, type: string) => type === "image/jpeg" ? name.replace(/\.(webp|png)$/iu, ".jpg") : name;

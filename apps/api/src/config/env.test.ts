@@ -348,3 +348,23 @@ test("QA mode refuses the s3 media driver so QA never shares a bucket", () => {
     /MEDIA_STORAGE_DRIVER=s3 is not supported in QA mode/u,
   );
 });
+
+test("image hosting defaults to storage and validates the Cloudinary keys as a set", () => {
+  const cloudinary = { CLOUDINARY_CLOUD_NAME: "demo-cloud", CLOUDINARY_API_KEY: "123456789012345", CLOUDINARY_API_SECRET: "s3cr3t-Value_ForTests-Only1" };
+  assert.deepEqual(parseEnvironment({ NODE_ENV: "development" }).IMAGE_HOSTING, { uploadProvider: "storage" });
+  const enabled = parseEnvironment({ NODE_ENV: "development", IMAGE_UPLOAD_PROVIDER: "cloudinary", ...cloudinary, CLOUDINARY_FOLDER_PREFIX: "staging" }).IMAGE_HOSTING;
+  assert.equal(enabled.uploadProvider, "cloudinary");
+  assert.deepEqual(enabled.cloudinary, { cloudName: "demo-cloud", apiKey: "123456789012345", apiSecret: "s3cr3t-Value_ForTests-Only1", folderPrefix: "staging" });
+  // Keys without the switch keep existing Cloudinary images served while new uploads go to storage.
+  assert.equal(parseEnvironment({ NODE_ENV: "development", ...cloudinary }).IMAGE_HOSTING.cloudinary?.cloudName, "demo-cloud");
+  for (const [overrides, pattern] of [
+    [{ IMAGE_UPLOAD_PROVIDER: "cloudinary" }, /CLOUDINARY/u],
+    [{ IMAGE_UPLOAD_PROVIDER: "s3" }, /IMAGE_UPLOAD_PROVIDER/u],
+    [{ ...cloudinary, CLOUDINARY_API_SECRET: "" }, /CLOUDINARY/u],
+    [{ ...cloudinary, CLOUDINARY_CLOUD_NAME: "bad/name" }, /CLOUDINARY_CLOUD_NAME/u],
+    [{ ...cloudinary, CLOUDINARY_API_KEY: "not-a-key" }, /CLOUDINARY_API_KEY/u],
+    [{ ...cloudinary, CLOUDINARY_FOLDER_PREFIX: "../platform" }, /CLOUDINARY_FOLDER_PREFIX/u],
+  ] as const) {
+    assert.throws(() => parseEnvironment({ NODE_ENV: "development", ...overrides }), (error) => error instanceof Error && pattern.test(error.message) && !error.message.includes("s3cr3t"));
+  }
+});

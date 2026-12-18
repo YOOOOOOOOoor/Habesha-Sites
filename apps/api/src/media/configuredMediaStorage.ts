@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
-import { env, type MediaStorageSettings } from "../config/env.js";
+import { env, type ImageHostingSettings, type MediaStorageSettings } from "../config/env.js";
+import { createCloudinaryImages, type CloudinaryImages } from "./cloudinary.js";
 import { createLocalMediaStorage, type MediaStorage } from "./mediaStorage.js";
 import { createS3Client, createS3MediaStorage, type S3MediaClient } from "./s3MediaStorage.js";
 
@@ -42,7 +43,23 @@ export function createMediaStorageFromSettings(
   });
 }
 
-/** The storage provider selected by MEDIA_STORAGE_DRIVER for one namespace. */
+/** Namespaces holding public website images, which may use Cloudinary. payment-receipts is never one of them. */
+export const PUBLIC_IMAGE_NAMESPACES: readonly MediaNamespace[] = ["media", "template-defaults"];
+
+let sharedCloudinary: CloudinaryImages | undefined;
+
+/** Adds Cloudinary (IMAGE_UPLOAD_PROVIDER / CLOUDINARY_*) to a public image namespace; others are returned as they are. */
+export function withImageHosting(namespace: MediaNamespace, storage: MediaStorage, settings: ImageHostingSettings, cloudinary?: CloudinaryImages): MediaStorage {
+  if (!PUBLIC_IMAGE_NAMESPACES.includes(namespace)) return storage;
+  const images = cloudinary ?? (settings.cloudinary ? createCloudinaryImages(settings.cloudinary, { uploadsEnabled: settings.uploadProvider === "cloudinary" }) : undefined);
+  if (!images) return storage;
+  return { write: storage.write.bind(storage), read: storage.read.bind(storage), remove: storage.remove.bind(storage), cloudinary: images };
+}
+
+/** The storage provider selected by MEDIA_STORAGE_DRIVER for one namespace, with Cloudinary for public images when configured. */
 export function createConfiguredMediaStorage(namespace: MediaNamespace): MediaStorage {
-  return createMediaStorageFromSettings(namespace, env.MEDIA_STORAGE, env.MEDIA_STORAGE_DIR);
+  const storage = createMediaStorageFromSettings(namespace, env.MEDIA_STORAGE, env.MEDIA_STORAGE_DIR);
+  const hosting = env.IMAGE_HOSTING;
+  if (hosting.cloudinary) sharedCloudinary ??= createCloudinaryImages(hosting.cloudinary, { uploadsEnabled: hosting.uploadProvider === "cloudinary" });
+  return withImageHosting(namespace, storage, hosting, sharedCloudinary);
 }

@@ -9,6 +9,8 @@ import { createApp } from "../../app.js";
 import { createSessionCsrfToken } from "../../auth/sessionService.js";
 import type { DatabaseClient, ManagedDatabasePool } from "../../database/pool.js";
 import type { MediaStorage } from "../../media/mediaStorage.js";
+import { createCloudinaryImages, type FetchLike } from "../../media/cloudinary.js";
+import { withImageHosting } from "../../media/configuredMediaStorage.js";
 import { changedHomepageSections, cleanFileName } from "./homepageEditor.js";
 
 const SESSION_ID = "50b0d584-7be4-4b75-8d92-cb6077a68741";
@@ -24,7 +26,7 @@ async function withServer(app: Express, run: (url: string) => Promise<void>) {
 }
 
 /** An in-memory homepage settings row and media table behind the SQL the routes send. */
-function fakeHomepageDatabase(options: { signedIn?: boolean; published?: unknown } = {}) {
+function fakeHomepageDatabase(options: { signedIn?: boolean; published?: unknown; role?: string } = {}) {
   const secret = "e".repeat(43);
   const secretHash = createHash("sha256").update(secret).digest("hex");
   const row: Record<string, unknown> = {
@@ -39,7 +41,7 @@ function fakeHomepageDatabase(options: { signedIn?: boolean; published?: unknown
     async query<Row extends Record<string, unknown> = Record<string, unknown>>(sql: string, values: unknown[] = []) {
       statements.push(sql);
       if (sql.startsWith("WITH touched AS")) {
-        return options.signedIn === false ? result<Row>([]) : result<Row>([{ id: SESSION_ID, secret_hash: secretHash, expires_at: new Date(Date.now() + 60_000), created_at: new Date(), last_seen_at: new Date(), user_id: ADMIN_ID, email: "admin@example.test", display_name: "Admin", platform_role: "admin" }]);
+        return options.signedIn === false ? result<Row>([]) : result<Row>([{ id: SESSION_ID, secret_hash: secretHash, expires_at: new Date(Date.now() + 60_000), created_at: new Date(), last_seen_at: new Date(), user_id: ADMIN_ID, email: "admin@example.test", display_name: "Admin", platform_role: options.role ?? "admin" }]);
       }
       if (/^(BEGIN|COMMIT|ROLLBACK)/u.test(sql)) return result<Row>([]);
       if (sql.includes("FROM public.platform_homepage_settings") && sql.trimStart().startsWith("SELECT homepage_content,homepage_draft_content")) return result<Row>([{ ...row }]);
@@ -62,20 +64,20 @@ function fakeHomepageDatabase(options: { signedIn?: boolean; published?: unknown
       if (sql.startsWith("INSERT INTO public.platform_homepage_setting_audit_events")) { audit.push(values); return result<Row>([]); }
       if (sql.startsWith("SELECT id FROM public.platform_homepage_media")) return result<Row>((values[0] as string[]).filter((id) => media.has(id)).map((id) => ({ id })));
       if (sql.startsWith("INSERT INTO public.platform_homepage_media")) {
-        const [id, storage_key, media_type, original_filename, width, height, size_bytes] = values;
-        const record = { id, storage_key, media_type, original_filename, width, height, size_bytes, created_at: new Date() };
+        const [id, storage_key, media_type, original_filename, width, height, size_bytes, , provider = "storage", cloudinary_public_id = null, cloudinary_version = null, cloudinary_format = null] = values;
+        const record = { id, storage_key, media_type, original_filename, width, height, size_bytes, created_at: new Date(), provider, cloudinary_public_id, cloudinary_version, cloudinary_format };
         media.set(String(id), record);
         return result<Row>([record]);
       }
       if (sql.startsWith("SELECT id,storage_key,media_type")) return result<Row>([...media.values()]);
       if (sql.startsWith("DELETE FROM public.platform_homepage_media")) {
         const record = media.get(String(values[0])); media.delete(String(values[0]));
-        return result<Row>(record ? [{ storage_key: record.storage_key }] : []);
+        return result<Row>(record ? [record] : []);
       }
       if (sql.includes("FROM public.platform_homepage_media media WHERE media.id=$1")) {
         const record = media.get(String(values[0]));
         const published = JSON.stringify(row.homepage_content).includes(`/media/${String(values[0])}`);
-        return result<Row>(record ? [{ storage_key: record.storage_key, media_type: record.media_type, published }] : []);
+        return result<Row>(record ? [{ ...record, published }] : []);
       }
       // Other media tables (website and template images) have nothing for these tests.
       if (/^\s*SELECT/u.test(sql)) return result<Row>([]);
@@ -219,4 +221,52 @@ test("publish audit lists changed sections and upload names are cleaned", () => 
   assert.equal(cleanFileName(encodeURIComponent("C:\\photos\\shop.jpg")), "shop.jpg");
   assert.equal(cleanFileName(undefined), "image");
   assert.equal(cleanFileName("%E0%A4%A"), "%E0%A4%A");
+});
+
+test("with Cloudinary on, an admin replaces a homepage image: platform/homepage upload, redirect, old image destroyed", async () => {
+  const db = fakeHomepageDatabase();
+  const secret = "s3cr3t-Value_ForTests-Only1";
+  const uploads: string[] = [];
+  const destroyed: string[] = [];
+  const sign = (params: Record<string, string>) => createHash("sha1").update(Object.keys(params).sort().map((key) => `${key}=${params[key]}`).join("&") + secret).digest("hex");
+  const fetchImpl: FetchLike = async (input, init) => {
+    const fields = Object.fromEntries([...(init!.body as FormData).entries()].filter(([, value]) => typeof value === "string")) as Record<string, string>;
+    if (input.endsWith("/destroy")) { destroyed.push(fields.public_id!); return Response.json({ result: "ok" }); }
+    uploads.push(fields.public_id!);
+    return Response.json({ public_id: fields.public_id, version: 42, signature: sign({ public_id: fields.public_id!, version: "42" }), format: "png", resource_type: "image", type: "upload", bytes: PNG.length, width: 1, height: 1 });
+  };
+  const settings = { cloudName: "demo-cloud", apiKey: "123456789012345", apiSecret: secret };
+  const storage = withImageHosting("template-defaults", db.storage, { uploadProvider: "cloudinary", cloudinary: settings }, createCloudinaryImages(settings, { uploadsEnabled: true, fetch: fetchImpl }));
+  await withServer(createApp({ databasePoolProvider: () => db.pool, templateMediaStorage: storage }), async (url) => {
+    const upload = async () => json<{ id: string; src: string }>(await fetch(`${url}/api/v1/admin/homepage/media`, { method: "POST", headers: { ...db.headers(false), "Content-Type": "image/png" }, body: PNG }));
+    const publish = async (src: string, revision: number) => {
+      const content = { ...DEFAULT_HOMEPAGE_CONTENT, trust: { ...DEFAULT_HOMEPAGE_CONTENT.trust, image: { src, alt: "Bakery", decorative: false } } };
+      assert.equal((await fetch(`${url}/api/v1/admin/homepage/draft`, { method: "PUT", headers: db.headers(), body: JSON.stringify({ content, revision }) })).status, 200);
+      assert.equal((await fetch(`${url}/api/v1/admin/homepage/publish`, { method: "POST", headers: db.headers(), body: JSON.stringify({ revision: revision + 1 }) })).status, 200);
+    };
+    const first = await upload();
+    await publish(first.src, 0);
+    const served = await fetch(`${url}${first.src}?w=1280`, { redirect: "manual" });
+    assert.equal(served.status, 302);
+    assert.equal(served.headers.get("location"), `https://res.cloudinary.com/demo-cloud/image/upload/f_auto,q_auto,c_limit,w_1280/v42/platform/homepage/${first.id}`);
+    const second = await upload();
+    await publish(second.src, 2);
+    assert.equal((await fetch(`${url}/api/v1/admin/homepage/media/${first.id}`, { method: "DELETE", headers: db.headers(false) })).status, 200);
+    assert.deepEqual(uploads, [`platform/homepage/${first.id}`, `platform/homepage/${second.id}`]);
+    assert.deepEqual(destroyed, [`platform/homepage/${first.id}`]);
+    assert.equal(db.files.size, 0, "nothing was written to MEDIA_STORAGE");
+  });
+});
+
+test("a customer session cannot upload into the platform homepage folder", async () => {
+  const db = fakeHomepageDatabase({ role: "customer" });
+  let cloudinaryCalls = 0;
+  const settings = { cloudName: "demo-cloud", apiKey: "123456789012345", apiSecret: "s3cr3t-Value_ForTests-Only1" };
+  const storage = withImageHosting("template-defaults", db.storage, { uploadProvider: "cloudinary", cloudinary: settings }, createCloudinaryImages(settings, { uploadsEnabled: true, fetch: async () => { cloudinaryCalls++; throw new Error("must not be called"); } }));
+  await withServer(createApp({ databasePoolProvider: () => db.pool, templateMediaStorage: storage }), async (url) => {
+    const response = await fetch(`${url}/api/v1/admin/homepage/media`, { method: "POST", headers: { ...db.headers(false), "Content-Type": "image/png" }, body: PNG });
+    assert.equal(response.status, 403);
+  });
+  assert.equal(cloudinaryCalls, 0);
+  assert.equal(db.media.size, 0);
 });

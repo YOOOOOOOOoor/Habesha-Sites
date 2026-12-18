@@ -18,7 +18,8 @@ import {
 } from "@habesha/contracts";
 import { requireAuthenticatedAdmin, requireSessionCsrf } from "../../auth/authMiddleware.js";
 import { ApiError } from "../../errors/apiError.js";
-import { inspectImage, MAX_MEDIA_FILE_BYTES } from "../../media/imageValidation.js";
+import { inspectWebsiteImage, MAX_MEDIA_FILE_BYTES } from "../../media/imageValidation.js";
+import { discardDeletedImage, discardImage, imageLocationColumns, loadImage, locationValues, requestedWidth, sendImage, storeImage, type StoredImage, type StoredImageRow } from "../../media/publicImages.js";
 import type { MediaStorage } from "../../media/mediaStorage.js";
 import { validateRequest } from "../../middleware/validateRequest.js";
 import type { DatabasePoolProvider } from "./health.routes.js";
@@ -33,7 +34,7 @@ type EditorRow = {
   setting_value?: string | null;
   generated_template_id?: string | null;
 };
-type MediaRow = { id: string; storage_key: string; media_type: "image/jpeg" | "image/png"; original_filename: string; width: number; height: number; size_bytes: string | number; created_at: Date | string };
+type MediaRow = { id: string; storage_key: string; media_type: "image/jpeg" | "image/png" | "image/webp"; original_filename: string; width: number; height: number; size_bytes: string | number; created_at: Date | string };
 
 const EDITOR_COLUMNS = "homepage_content,homepage_draft_content,homepage_revision,homepage_draft_updated_at,homepage_published_at,setting_value,generated_template_id";
 const iso = (value: Date | string | null | undefined) => value == null ? null : new Date(value).toISOString();
@@ -207,25 +208,24 @@ export function registerHomepageEditorRoutes(router: Router, getPool: DatabasePo
   });
 
   router.post("/media", requireSessionCsrf, express.raw({ type: () => true, limit: MAX_MEDIA_FILE_BYTES }), async (req, res, next) => {
-    let key = "";
+    let stored: StoredImage | undefined;
     try {
       if (!storage) throw new ApiError(503, "HOMEPAGE_MEDIA_UNAVAILABLE", "Homepage image storage is unavailable.");
       const type = req.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
-      if (!type || !["application/octet-stream", "image/jpeg", "image/png"].includes(type)) throw new ApiError(415, "UNSUPPORTED_IMAGE", "Upload a JPEG or PNG image.");
+      if (!type || !["application/octet-stream", "image/jpeg", "image/png", "image/webp"].includes(type)) throw new ApiError(415, "UNSUPPORTED_IMAGE", "Upload a JPEG, PNG or WebP image.");
       if (!Buffer.isBuffer(req.body) || req.body.length === 0) throw new ApiError(400, "INVALID_IMAGE_BODY", "The image upload body is invalid.");
-      const image = inspectImage(req.body);
+      const image = inspectWebsiteImage(req.body);
       const id = randomUUID();
-      key = `${id}.${image.extension}`;
-      await storage.write(key, req.body);
+      stored = await storeImage(storage, { kind: "homepage" }, id, req.body, image);
       const client = await getPool().connect();
       try {
-        const inserted = await client.query<MediaRow>(`INSERT INTO public.platform_homepage_media(id,storage_key,media_type,original_filename,width,height,size_bytes,created_by_admin_user_id)
-          VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,storage_key,media_type,original_filename,width,height,size_bytes,created_at`,
-          [id, key, image.mediaType, cleanFileName(req.get("x-original-filename")), image.width, image.height, req.body.length, req.authenticatedUser!.id]);
+        const inserted = await client.query<MediaRow>(`INSERT INTO public.platform_homepage_media(id,storage_key,media_type,original_filename,width,height,size_bytes,created_by_admin_user_id,provider,cloudinary_public_id,cloudinary_version,cloudinary_format)
+          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id,storage_key,media_type,original_filename,width,height,size_bytes,created_at`,
+          [id, stored.storageKey, image.mediaType, cleanFileName(req.get("x-original-filename")), image.width, image.height, req.body.length, req.authenticatedUser!.id, ...locationValues(stored, "storage")]);
         res.status(201).json(makeApiSuccessResponse(toMedia(inserted.rows[0]!, new Set(), new Set()), "Image uploaded."));
       } finally { client.release(); }
     } catch (error) {
-      if (key && storage) await storage.remove(key).catch(() => undefined);
+      if (stored && storage) await discardImage(storage, stored).catch(() => undefined);
       next(error);
     }
   });
@@ -233,21 +233,21 @@ export function registerHomepageEditorRoutes(router: Router, getPool: DatabasePo
   router.delete("/media/:id", requireSessionCsrf, validateRequest({ params: z.object({ id: z.uuid() }).strict() }), async (req, res, next) => {
     const { id } = res.locals.validated?.params as { id: string };
     const client = await getPool().connect();
-    let storageKey = "";
+    let removedImage: StoredImageRow | undefined;
     try {
       await client.query("BEGIN");
       const row = await lockRow(client);
       const src = `/media/${id}`;
       if (homepageMediaSources(row.homepage_content).includes(src)) throw new ApiError(409, "HOMEPAGE_IMAGE_PUBLISHED", "The published home page uses this image. Replace it and publish before deleting it.");
       if (homepageMediaSources(row.homepage_draft_content).includes(src)) throw new ApiError(409, "HOMEPAGE_IMAGE_IN_DRAFT", "The draft uses this image. Replace it in the draft before deleting it.");
-      const removed = await client.query<{ storage_key: string }>("DELETE FROM public.platform_homepage_media WHERE id=$1 RETURNING storage_key", [id]);
+      const removed = await client.query<StoredImageRow>(`DELETE FROM public.platform_homepage_media WHERE id=$1 RETURNING storage_key,media_type,${imageLocationColumns()}`, [id]);
       if (!removed.rows[0]) throw new ApiError(404, "MEDIA_NOT_FOUND", "The requested image was not found.");
-      storageKey = removed.rows[0].storage_key;
+      removedImage = removed.rows[0];
       await client.query("COMMIT");
     } catch (error) { await client.query("ROLLBACK").catch(() => undefined); client.release(); next(error); return; }
     client.release();
     // The row is gone; a file left behind is harmless, so a storage error does not fail the request.
-    if (storage) await storage.remove(storageKey).catch(() => undefined);
+    if (storage && removedImage) await discardDeletedImage(storage, removedImage).catch(() => undefined);
     res.status(200).json(makeApiSuccessResponse({ id }, "Image deleted."));
   });
 }
@@ -258,9 +258,9 @@ export function registerHomepageEditorRoutes(router: Router, getPool: DatabasePo
  */
 export async function serveHomepageMedia(id: string, req: Request, res: Response, storage: MediaStorage, getPool: DatabasePoolProvider): Promise<boolean> {
   const client = await getPool().connect();
-  let row: { storage_key: string; media_type: "image/jpeg" | "image/png"; published: boolean } | undefined;
+  let row: (StoredImageRow & { published: boolean }) | undefined;
   try {
-    const result = await client.query<{ storage_key: string; media_type: "image/jpeg" | "image/png"; published: boolean }>(`SELECT media.storage_key, media.media_type,
+    const result = await client.query<StoredImageRow & { published: boolean }>(`SELECT media.storage_key, media.media_type, ${imageLocationColumns("media")},
         EXISTS(SELECT 1 FROM public.platform_homepage_settings settings WHERE settings.setting_key='demo_template_id'
           AND jsonb_path_exists(settings.homepage_content, '$.** ? (@ == $src)', jsonb_build_object('src', '/media/' || media.id::text))) AS published
       FROM public.platform_homepage_media media WHERE media.id=$1`, [id]);
@@ -271,9 +271,9 @@ export async function serveHomepageMedia(id: string, req: Request, res: Response
     const isAdmin = await new Promise<boolean>((resolve) => requireAuthenticatedAdmin(getPool)(req, res, (error?: unknown) => resolve(!error)));
     if (!isAdmin) return false;
   }
-  const bytes = await storage.read(row.storage_key);
-  res.type(row.media_type)
-    .set("Cache-Control", row.published ? "public, max-age=300, must-revalidate" : "private, no-store")
-    .set("X-Content-Type-Options", "nosniff").set("Content-Disposition", "inline").send(bytes);
+  sendImage(res, storage, await loadImage(row, storage), {
+    cacheControl: row.published ? "public, max-age=300, must-revalidate" : "private, no-store",
+    width: requestedWidth(req.query.w),
+  });
   return true;
 }

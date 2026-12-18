@@ -33,7 +33,7 @@ function setup(snapshot: unknown) {
 test("public media is returned only when the active published snapshot references its ID", async () => {
   const fixture = setup({ hero: { imageUrl: pngPath } });
   const result = await readPublishedWebsiteMedia(assetId, fixture.storage, fixture.getPool);
-  assert.deepEqual(result, { bytes: Buffer.from("image bytes"), mediaType: "image/png" });
+  assert.deepEqual(result, { kind: "bytes", bytes: Buffer.from("image bytes"), mediaType: "image/png" });
   assert.deepEqual(fixture.stored, [`${assetId}.png`]);
   assert.equal(fixture.wasReleased(), true);
   assert.match(fixture.sql[0]!, /site\.status\s*=\s*'active'/u);
