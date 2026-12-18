@@ -2,6 +2,7 @@ import type { PersonalWebsiteContentV1 } from "@habesha/contracts";
 import type { PublicRendererContext } from "../rendererRegistry";
 import { PublicEntranceReveal } from "@/features/marketing/PublicEntranceReveal";
 import { colorVariables } from "@/features/websites/ColorCombinationsPanel";
+import { isStudioSectionHidden, pickFeatured } from "../studioSettings";
 import "./personalTemplates.css";
 
 const brandImages = {
@@ -29,7 +30,12 @@ export function PersonalBrandRenderer({ context }: { context: PublicRendererCont
   const person = modules.personal;
   const appearance = person?.appearance?.palette;
   const paletteStyle = appearance ? colorVariables(appearance, "--pb") : undefined;
-  const works = modules.portfolio?.projects ?? [];
+  /** Sections the owner switched off in the editor; their content is kept. Featured stories lead the work grid. */
+  const shown = (key: string) => !isStudioSectionHidden(content, key);
+  const allWorks = modules.portfolio?.projects ?? [];
+  const works = pickFeatured(content, allWorks, (work) => work.id, (items) => items);
+  for (const work of allWorks) if (!works.includes(work)) works.push(work);
+  const navigation = content.navigation.filter((item) => { const anchor = /#([\w-]+)$/u.exec(item.href)?.[1]; return !anchor || shown(anchor === "story" ? "about" : anchor); });
   const services = modules.services?.items ?? [];
   const testimonials = modules.testimonials?.items ?? [];
   const gallery = content.gallery?.length ? content.gallery : brandImages.gallery;
@@ -47,14 +53,14 @@ export function PersonalBrandRenderer({ context }: { context: PublicRendererCont
 
   if (context.personalPage && context.personalPage.path !== "/") {
     return <main className="personal-brand public-marketing" style={paletteStyle} data-template-renderer="personal-brand" data-disable-animations={content.settings?.disableAnimations ? "true" : undefined} data-personal-page={context.personalPage.path}>
-      <header className="pb-nav"><a href={siteBase}>{content.identity.logo?.url && <img className="pb-logo-image" alt={content.identity.logo.alt ?? content.identity.name} src={context.media.resolve(content.identity.logo)} />}{content.identity.name}<span> / NOTES FROM A LIFE IN PROGRESS</span></a><nav aria-label="Main navigation">{content.navigation.map((item, index) => <a href={navHref(item.href)} key={item.href + index}>{item.label}</a>)}</nav></header>
+      <header className="pb-nav"><a href={siteBase}>{content.identity.logo?.url && <img className="pb-logo-image" alt={content.identity.logo.alt ?? content.identity.name} src={context.media.resolve(content.identity.logo)} />}{content.identity.name}<span> / NOTES FROM A LIFE IN PROGRESS</span></a><nav aria-label="Main navigation">{navigation.map((item, index) => <a href={navHref(item.href)} key={item.href + index}>{item.label}</a>)}</nav></header>
       <PublicEntranceReveal><article className="pb-custom-page"><p className="pb-eyebrow">{person?.profession ?? content.identity.tagline ?? "A personal journal"}</p><h1>{context.personalPage.title}</h1>{context.personalPage.image?.url && <figure><img alt={context.personalPage.image.alt ?? ""} onError={(event) => { event.currentTarget.style.display = "none"; }} src={resolve(context.personalPage.image)} />{context.personalPage.image.caption && <figcaption>{context.personalPage.image.caption}</figcaption>}</figure>}<div className="pb-custom-page__body">{context.personalPage.content || "A new story begins here."}</div></article></PublicEntranceReveal>
       <footer className="pb-footer"><span>{content.identity.name}</span><span>{person?.location ?? "Independent practice"}</span><SocialLinks social={content.social} /><a href={siteBase + "#top"}>↑ Top</a></footer>
     </main>;
   }
 
   return <main className="personal-brand public-marketing" style={paletteStyle} data-template-renderer="personal-brand" data-disable-animations={content.settings?.disableAnimations ? "true" : undefined}>
-    <header className="pb-nav"><a href="#top">{content.identity.logo?.url && <img className="pb-logo-image" alt={content.identity.logo.alt ?? content.identity.name} src={context.media.resolve(content.identity.logo)} />}{content.identity.name}<span> / NOTES FROM A LIFE IN PROGRESS</span></a><nav aria-label="Main navigation">{content.navigation.map((item, index) => <a href={navHref(item.href)} key={item.href + index}>{item.label}</a>)}</nav></header>
+    <header className="pb-nav"><a href="#top">{content.identity.logo?.url && <img className="pb-logo-image" alt={content.identity.logo.alt ?? content.identity.name} src={context.media.resolve(content.identity.logo)} />}{content.identity.name}<span> / NOTES FROM A LIFE IN PROGRESS</span></a><nav aria-label="Main navigation">{navigation.map((item, index) => <a href={navHref(item.href)} key={item.href + index}>{item.label}</a>)}</nav></header>
 
     <section className="pb-hero" id="top">
       <PublicEntranceReveal className="pb-reveal"><div className="pb-hero-copy">
@@ -72,17 +78,17 @@ export function PersonalBrandRenderer({ context }: { context: PublicRendererCont
       <span className="pb-hero-ornament" aria-hidden="true">L.</span>
     </section>
 
-    <section className="pb-story" id="story">
-      <PublicEntranceReveal className="pb-reveal"><div className="pb-story-heading"><p className="pb-eyebrow">01 / The person behind the pictures</p><h2>{content.introduction?.title || "A practice of paying attention"}</h2><span className="pb-story-scribble" aria-hidden="true">✳</span></div></PublicEntranceReveal>
+    {shown("about") && <section className="pb-story" id="about">
+      <PublicEntranceReveal className="pb-reveal"><div className="pb-story-heading" id="story"><p className="pb-eyebrow">01 / The person behind the pictures</p><h2>{content.introduction?.title || "A practice of paying attention"}</h2><span className="pb-story-scribble" aria-hidden="true">✳</span></div></PublicEntranceReveal>
       <PublicEntranceReveal className="pb-reveal"><div className="pb-story-body">
         <img onError={(event) => { event.currentTarget.style.display = "none"; }} alt={imageAlt(content.introduction?.image, brandImages.story.alt)} loading="lazy" src={resolve(content.introduction?.image, brandImages.story)} />
         {content.introduction?.image?.caption && <span className="pb-story-caption">{content.introduction.image.caption}</span>}
         <p>{content.introduction?.body || person?.story || "I make space for good conversations, slow looking, and work with a little more meaning in it."}</p>
         <span>{person?.availability ?? "Available for select collaborations"}</span>
       </div></PublicEntranceReveal>
-    </section>
+    </section>}
 
-    <section className="pb-work" id="work">
+    {shown("work") && <section className="pb-work" id="work">
       <PublicEntranceReveal className="pb-reveal"><div className="pb-work-head"><div><p className="pb-eyebrow">02 / Collected moments & collaborations</p><h2>Selected work<span aria-hidden="true">.</span></h2></div><a href="#contact">Work with me ↗</a></div></PublicEntranceReveal>
       {works.length ? <div className="pb-work-grid">{works.map((work, index) => {
         const fallback = brandImages.projects[index];
@@ -96,9 +102,9 @@ export function PersonalBrandRenderer({ context }: { context: PublicRendererCont
           <p className="pb-eyebrow">{work.description ? "STORY / COLLABORATION" : "SELECTED WORK"}</p><h3>{work.title}</h3><p>{work.description || "A selected collaboration. More details coming soon."}</p>
         </article></PublicEntranceReveal>;
       })}</div> : <p className="pb-empty">A collection of recent stories and collaborations will appear here.</p>}
-    </section>
+    </section>}
 
-    <section className="pb-services" id="services">
+    {shown("services") && <section className="pb-services" id="services">
       <PublicEntranceReveal className="pb-reveal"><div className="pb-services-heading"><p className="pb-eyebrow">03 / Ways we can work together</p><h2>Good work,<br />in good company.</h2></div></PublicEntranceReveal>
       {services.length ? <div className="pb-service-grid">{services.map((service, index) => {
         const serviceImage = service.image ? resolve(service.image) : undefined;
@@ -108,9 +114,9 @@ export function PersonalBrandRenderer({ context }: { context: PublicRendererCont
           <span className="pb-service-number">0{index + 1}</span><h3>{service.name}</h3><p>{service.description || "Get in touch to talk through a project."}</p>{service.action && <a href={service.action.href}>{service.action.label} ↗</a>}
         </article></PublicEntranceReveal>;
       })}</div> : <p className="pb-empty">Add a service to show the ways you like to work with people.</p>}
-    </section>
+    </section>}
 
-    <section className="pb-gallery" id="journal">
+    {shown("journal") && <section className="pb-gallery" id="journal">
       <PublicEntranceReveal className="pb-reveal"><div className="pb-gallery-heading"><p className="pb-eyebrow">04 / A few frames in between</p><h2>Life in the<br /><em>margins.</em></h2><span aria-hidden="true">A VISUAL NOTEBOOK</span></div></PublicEntranceReveal>
       <PublicEntranceReveal className="pb-reveal pb-reveal--gallery"><div className="pb-gallery-grid">{gallery.map((item, index) => {
         const fallback = brandImages.gallery[index];
@@ -119,9 +125,9 @@ export function PersonalBrandRenderer({ context }: { context: PublicRendererCont
           {item.caption && <figcaption>{item.caption}</figcaption>}
         </figure>;
       })}</div></PublicEntranceReveal>
-    </section>
+    </section>}
 
-    {testimonials.length > 0 && <PublicEntranceReveal className="pb-reveal"><section className="pb-testimonials">
+    {shown("testimonials") && testimonials.length > 0 && <PublicEntranceReveal className="pb-reveal"><section className="pb-testimonials">
       <p className="pb-eyebrow">05 / Kind words from good people</p>
       {testimonials.map((item, index) => <figure key={item.id}><span className="pb-quote-mark" aria-hidden="true">“</span><blockquote>{item.quote}</blockquote><figcaption><span>0{index + 1}</span>{item.author}{item.attribution ? " · " + item.attribution : ""}</figcaption></figure>)}
     </section></PublicEntranceReveal>}

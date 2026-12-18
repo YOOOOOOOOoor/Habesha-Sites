@@ -9,6 +9,7 @@ import { UrbanCafeRenderer } from "./cafe/UrbanCafeRenderer";
 import { HeritageCafeRenderer } from "./cafe/HeritageCafeRenderer";
 import { PersonalPortfolioRenderer } from "./personal/PersonalPortfolioRenderer";
 import { PersonalBrandRenderer } from "./personal/PersonalBrandRenderer";
+import type { PortfolioProjectSelection } from "./personal/portfolioProjectRoutes";
 
 function PersonalRendererAdapter({ context, renderer }: { context: PublicRendererContext; renderer: typeof PersonalPortfolioRenderer }) {
   if (!PersonalWebsiteContentV1Schema.safeParse(context.content).success) return <UnavailableTemplateRenderer context={context} />;
@@ -22,6 +23,8 @@ export interface PublicRendererContext {
   template: CatalogTemplate;
   content: unknown;
   personalPage?: PersonalWebsiteContentV1["pages"][number];
+  /** The Portfolio's project detail page (`/projects/<id>`); set only for the personal-portfolio renderer. */
+  personalProject?: PortfolioProjectSelection;
   designConfiguration: unknown;
   mode: "preview" | "published";
   media: {

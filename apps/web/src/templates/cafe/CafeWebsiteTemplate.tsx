@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import type { CafeWebsiteAnyContent, CafeWebsiteContentV3 } from "@habesha/contracts";
-import { upgradeCafeWebsiteContent, upgradeCafeWebsiteContentV2 } from "@habesha/contracts";
+import { parseMenuItemRouteKey, upgradeCafeWebsiteContent, upgradeCafeWebsiteContentV2 } from "@habesha/contracts";
 import { ProductPublicPage } from "./ProductPublicPage";
 import { FeaturedMenuItems } from "./FeaturedMenuItems";
 import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious } from "@/components/ui/carousel";
@@ -12,6 +12,8 @@ import type { GeneratedTemplateDesignConfig } from "@habesha/contracts";
 import { PublicPlatformBrandingProvider } from "./platformBranding";
 import { PublicLocationMap } from "./PublicLocationMap";
 import { isCafeOriginalColorPalette } from "./builtInCafeContent";
+import { SignatureCafeHome } from "./SignatureCafeHome";
+import { SignatureCafeMenu, SignatureCafeMenuItem } from "./SignatureCafeMenu";
 
 const weekdayOrder = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
 
@@ -52,6 +54,25 @@ function cafeV3Navigation(content: CafeWebsiteContentV3, basePath: string) {
     }
   }
   return fallback;
+}
+
+/** Signature (modern-editorial) renders its own pages. Generated designs and v1 content keep their renderers. */
+function isSignatureDesign(content: CafeWebsiteAnyContent, generatedDesignConfig?: GeneratedTemplateDesignConfig): content is Exclude<CafeWebsiteAnyContent, { templateVersion: "1" }> {
+  return !generatedDesignConfig && content.templateVersion !== "1" && content.presentation.design === "modern-editorial";
+}
+
+function isSignatureHomeRoute(routePath: string, basePath: string) {
+  const pathname = new URL(routePath, "https://habesha.invalid").pathname.replace(/\/+$/u, "");
+  return pathname === basePath || pathname === "";
+}
+
+/** The Signature menu routes: `/menu` (with an optional `?category=`) and `/menu/<itemKey>`. */
+function signatureMenuRoute(routePath: string, basePath: string): { page: "menu" } | { page: "item"; key: string } | undefined {
+  const pathname = new URL(routePath, "https://habesha.invalid").pathname.replace(/\/+$/u, "");
+  const relative = pathname.startsWith(`${basePath}/`) || pathname === basePath ? pathname.slice(basePath.length) : pathname;
+  if (relative === "/menu") return { page: "menu" };
+  if (relative.startsWith("/menu/")) return { page: "item", key: relative.slice("/menu/".length) };
+  return undefined;
 }
 
 function brandColorStyle(content: CafeWebsiteAnyContent): CSSProperties | undefined {
@@ -140,6 +161,23 @@ function CafeWebsiteTemplateContent({ content, mediaBasePath, routePath = "/", o
   const imageSource = (value: string) => value.startsWith("/media/") && mediaBasePath ? `${mediaBasePath}${value.slice("/media".length)}` : value;
   const sectionOrder = (id: string) => isV2 ? { order: content.presentation.sections.findIndex((section) => section.id === id) + 1 } : undefined;
 
+  // Signature menu pages come before the shared menu renderer below, which every other design keeps.
+  if (isSignatureDesign(content, generatedDesignConfig)) {
+    const menuRoute = signatureMenuRoute(routePath, basePath);
+    if (menuRoute) {
+      const signatureContent = content.templateVersion === "3" ? content : upgradeCafeWebsiteContentV2(content);
+      const shared = { content: signatureContent, navigation: cafeV3Navigation(signatureContent, basePath), mediaBasePath, previewWindow, brandStyle: brandColorStyle(content) };
+      if (menuRoute.page === "item") {
+        const ids = parseMenuItemRouteKey(menuRoute.key);
+        const category = ids ? signatureContent.menu?.categories.find((entry) => entry.id === ids[0]) : undefined;
+        const item = ids ? category?.items.find((entry) => entry.id === ids[1]) : undefined;
+        if (category && item) return <SignatureCafeMenuItem {...shared} category={category} item={item} publicReviews={publicReviews} previewReviews={previewReviews} />;
+        return <SignatureCafeMenu {...shared} routePath={routePath} missingItem />;
+      }
+      return <SignatureCafeMenu {...shared} routePath={routePath} />;
+    }
+  }
+
   if (v3) {
     const location = new URL(routePath, "https://habesha.invalid");
     const basePath = `/site/${v3.slug}`;
@@ -161,6 +199,13 @@ function CafeWebsiteTemplateContent({ content, mediaBasePath, routePath = "/", o
       const catalogContent = upgradeCafeWebsiteContentV2(version2);
       return <div className={`cafe-site cafe-site--${version2.presentation.theme} cafe-site--v2 cafe-design--${version2.presentation.design} cafe-palette--${version2.presentation.palette}`} data-mode={version2.presentation.mode} data-font={version2.presentation.font} style={brandColorStyle(version2)}><ProductPublicPage content={catalogContent} path="/products" basePath={basePath} /><CafePublicFooter content={catalogContent} basePath={basePath} /></div>;
     }
+  }
+
+  // Signature (modern-editorial) has its own home page. Generated designs, v1 content and every
+  // other route keep their existing renderers.
+  if (isSignatureDesign(content, generatedDesignConfig) && isSignatureHomeRoute(routePath, basePath)) {
+    const signatureContent = content.templateVersion === "3" ? content : upgradeCafeWebsiteContentV2(content);
+    return <SignatureCafeHome content={signatureContent} navigation={cafeV3Navigation(signatureContent, basePath)} mediaBasePath={mediaBasePath} routePath={routePath} previewWindow={previewWindow} brandStyle={brandColorStyle(content)} />;
   }
 
   const requestedPath = new URL(routePath, "https://habesha.invalid").pathname;

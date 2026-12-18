@@ -273,7 +273,7 @@ export function upgradeCafeWebsiteContent(content: CafeWebsiteContent): CafeWebs
   });
 }
 
-/** Stricter content validation used only when administrators save an editable cafÃ© draft. */
+/** Stricter content validation used only when administrators save an editable café draft. */
 export const CafeWebsiteEditorContentSchema = CafeWebsiteContentSchema.superRefine((content, context) => {
   const visible = content.presentation.visibleSections;
   if (visible.menu && (!content.menu || content.menu.categories.length === 0)) context.addIssue({ code: "custom", path: ["menu"], message: "Add at least one menu category or hide the menu section before saving." });
@@ -322,12 +322,12 @@ export function createInitialCafeSampleContent(input: { slug: string; businessNa
     hero: {
       title: "Single-origin Ethiopian coffee, roasted daily in small batches.",
       description: "Rooted in traditional jebena hospitality and crafted for calm mornings. Join us for heirloom Yirgacheffe brews, spiced macchiatos, and warm kitchen plates.",
-      supportingNote: "Freshly roasted Yirgacheffe & Sidama harvests Â· Example District",
+      supportingNote: "Freshly roasted Yirgacheffe & Sidama harvests · Example District",
       imageUrl: "/assets/templates/butter-crumb/bakery-counter.webp",
       imageAlt: "Pastries arranged in a bright cafe display counter.",
       imagePosition: "center 55%",
       primaryActionLabel: "Explore the Menu",
-      secondaryActionLabel: "Visit Our CafÃ©",
+      secondaryActionLabel: "Visit Our Café",
     },
     menu: { title: "Our Menu", intro: "Traditional jebena pours, carefully sourced coffee, and warm kitchen plates prepared fresh each day.", categories: [
       { id: "signature-coffee-ceremony", name: "Coffee & Tea", type: "drinks", description: "Freshly prepared Ethiopian coffee, espresso drinks and traditional spiced teas.", items: [
@@ -340,10 +340,10 @@ export function createInitialCafeSampleContent(input: { slug: string; businessNa
         { id: "honey-niter-kibbeh-chechebsa", name: "Honey & Niter Kibbeh Chechebsa", description: "Crisp shredded house flatbread tossed in warm spiced niter kibbeh butter and gentle berbere, finished with Tigray white honey and cool yogurt.", price: { amount: 420, currency: "ETB" }, imageUrl: "/assets/templates/butter-crumb/artisan-bread.webp", imageAlt: "Freshly sliced bread arranged in a basket.", featured: true },
         { id: "toasted-sesame-honey-twist", name: "Toasted Sesame & Honey Twist", description: "Flaky laminated morning pastry brushed with blossom honey and roasted black and white sesame seeds.", price: { amount: 195, currency: "ETB" }, featured: false },
       ] },
-      { id: "spiced-teas-refreshers", name: "Light Bites", type: "food", description: "A selection of light dishes and freshly prepared cafÃ© favorites.", items: [] },
+      { id: "spiced-teas-refreshers", name: "Light Bites", type: "food", description: "A selection of light dishes and freshly prepared café favorites.", items: [] },
     ] },
     featuredMenu: { enabled: true, title: "House Favorites", intro: "Prepared to order each morning from direct-trade highland beans and house-blended spices." },
-    about: { title: "From Highland Harvest to Your Morning Cup", story: `${businessName} began as a neighborhood roastery celebrating the farmers of Gedeb and Guji. Every morning, we wash, roast, and brew beans in small batchesâ€”honoring centuries of Ethiopian coffee ceremony while welcoming travelers, remote creatives, and families.`, supportingDescription: "Our kitchen pairs each pour with freshly baked dabo, wildflower honey chechebsa, and house-steeped herbal teas.", imageUrl: "/assets/ethiopian-coffee-ceremony.webp", imageAlt: "Traditional Ethiopian coffee ceremony with a jebena and coffee beans." },
+    about: { title: "From Highland Harvest to Your Morning Cup", story: `${businessName} began as a neighborhood roastery celebrating the farmers of Gedeb and Guji. Every morning, we wash, roast, and brew beans in small batches—honoring centuries of Ethiopian coffee ceremony while welcoming travelers, remote creatives, and families.`, supportingDescription: "Our kitchen pairs each pour with freshly baked dabo, wildflower honey chechebsa, and house-steeped herbal teas.", imageUrl: "/assets/ethiopian-coffee-ceremony.webp", imageAlt: "Traditional Ethiopian coffee ceremony with a jebena and coffee beans." },
     gallery: { title: businessName === "Zema Buna & Kitchen" ? "Inside Zema Buna" : `Inside ${businessName}`, intro: "A quiet space of warm timber, sunlight, and the aroma of freshly ground buna.", images: [
       { id: "main-dining-room", imageUrl: "/assets/templates/butter-crumb/bakery-counter.webp", alt: "Pastries arranged in a bright cafe display counter", caption: "A pastry counter ready for the morning." },
       { id: "pour-over-counter", imageUrl: "/assets/templates/butter-crumb/baker-workspace.webp", alt: "Barista preparing a hand-poured single-origin filter coffee", caption: "Hand-poured single-origin filters brewed to highlight floral jasmine notes." },
@@ -374,15 +374,15 @@ const templateDefaultAppearance: Record<CafeTemplateDesignId, Pick<CafeWebsiteCo
 
 /** Creates the platform-owned starting snapshot for one registered visual template. */
 export function createInitialCafeTemplateDefaults(templateId: CafeTemplateDesignId): CafeWebsiteContentV3 {
-  const sampleBusinessName = `${templateId === "modern-editorial" ? "Signature" : templateId === "cafe-urban" ? "Urban" : templateId === "cafe-heritage" ? "Heritage" : templateId === "butter-crumb" ? "Butter & Crumb" : templateId === "premium-coffee" ? "Noir" : templateId === "minimal-cafe" ? "Minimal" : templateId === "artisan-roastery" ? "Artisan" : templateId === "contemporary-bistro" ? "Urban" : "Heritage"} CafÃ©`;
+  const sampleBusinessName = `${templateId === "modern-editorial" ? "Signature" : templateId === "cafe-urban" ? "Urban" : templateId === "cafe-heritage" ? "Heritage" : templateId === "butter-crumb" ? "Butter & Crumb" : templateId === "premium-coffee" ? "Noir" : templateId === "minimal-cafe" ? "Minimal" : templateId === "artisan-roastery" ? "Artisan" : templateId === "contemporary-bistro" ? "Urban" : "Heritage"} Café`;
   const isSundaySocial = templateId === "sunday-social";
   const isButterCrumb = templateId === "butter-crumb";
   if (isSundaySocial || isButterCrumb) {
     const bakery = isButterCrumb;
     const businessName = bakery ? "Butter & Crumb" : "Sunday Social";
     const description = bakery
-      ? "A neighborhood bakery cafÃ© for flaky morning pastries, celebration cakes, fresh bread, and a very good cup of coffee."
-      : "A welcoming neighborhood cafÃ© for slow mornings, good coffee, generous breakfasts, and familiar faces. Open every day in Example City.";
+      ? "A neighborhood bakery café for flaky morning pastries, celebration cakes, fresh bread, and a very good cup of coffee."
+      : "A welcoming neighborhood café for slow mornings, good coffee, generous breakfasts, and familiar faces. Open every day in Example City.";
     const source = createInitialCafeSampleContent({ slug: `template-${templateId}`, businessName, description });
     const version3 = upgradeCafeWebsiteContentV2(upgradeCafeWebsiteContent(source));
     const image = (filename: string) => `/assets/templates/butter-crumb/${filename}`;
@@ -428,7 +428,7 @@ export function createInitialCafeTemplateDefaults(templateId: CafeTemplateDesign
       { id: "coffee-and-pastry", imageUrl: image("coffee-and-pastry.webp"), alt: "Coffee served beside a freshly baked pastry", caption: "The perfect reason to stay a little longer." },
     ] : [
       { id: "neighborhood-room", imageUrl: "/assets/templates/butter-crumb/bakery-counter.webp", alt: "Pastries arranged in a bright cafe display counter", caption: "A pastry counter ready for the morning." },
-      { id: "coffee-counter", imageUrl: "/assets/templates/butter-crumb/baker-workspace.webp", alt: "Barista preparing coffee at the neighborhood cafÃ© counter", caption: "Good coffee, made by people who know your name." },
+      { id: "coffee-counter", imageUrl: "/assets/templates/butter-crumb/baker-workspace.webp", alt: "Barista preparing coffee at the neighborhood café counter", caption: "Good coffee, made by people who know your name." },
       { id: "morning-table", imageUrl: "/assets/templates/butter-crumb/artisan-bread.webp", alt: "Freshly sliced bread arranged in a basket", caption: "Fresh bread prepared for a slow morning." },
     ];
     const sections = version3.presentation.sections.map((section) => {
@@ -442,7 +442,7 @@ export function createInitialCafeTemplateDefaults(templateId: CafeTemplateDesign
       ...version3,
       businessName,
       description,
-      seo: { title: `${businessName} | ${bakery ? "Bakery CafÃ©" : "Neighborhood CafÃ©"}`, description },
+      seo: { title: `${businessName} | ${bakery ? "Bakery Café" : "Neighborhood Café"}`, description },
       hero: bakery ? {
         ...version3.hero,
         title: "A little butter. A lot of love.",
@@ -459,9 +459,9 @@ export function createInitialCafeTemplateDefaults(templateId: CafeTemplateDesign
         ...version3.hero,
         title: "Good coffee. Good company.",
         description: "A neighborhood table for slow mornings, generous brunch, and coffee brewed just the way you like it.",
-        supportingNote: "Your neighborhood cafÃ© in Example City",
+        supportingNote: "Your neighborhood café in Example City",
         imageUrl: "/assets/templates/butter-crumb/bakery-counter.webp",
-        imageAlt: "Sunlit neighborhood cafÃ© interior with warm oak tables and welcoming coffee counter",
+        imageAlt: "Sunlit neighborhood café interior with warm oak tables and welcoming coffee counter",
         imagePosition: "center 55%",
         primaryActionLabel: "See the Menu",
         secondaryActionLabel: "Come Visit",
@@ -538,8 +538,8 @@ export function createInitialCafeTemplateDefaults(templateId: CafeTemplateDesign
         imageUrl: heritage ? "/assets/ethiopian-coffee-ceremony.webp" : "/assets/templates/butter-crumb/baker-workspace.webp",
         imageAlt: heritage ? "Coffee being poured from a black clay jebena during a traditional Ethiopian coffee ceremony" : "Barista preparing coffee at a cafe counter.",
         imagePosition: "center 55%",
-        primaryActionLabel: heritage ? "Explore the menu" : "See whatâ€™s brewing",
-        secondaryActionLabel: heritage ? "Plan a visit" : "Find the cafÃ©",
+        primaryActionLabel: heritage ? "Explore the menu" : "See what’s brewing",
+        secondaryActionLabel: heritage ? "Plan a visit" : "Find the café",
         primaryActionHref: "#menu",
         secondaryActionHref: "#contact",
       },
@@ -550,13 +550,13 @@ export function createInitialCafeTemplateDefaults(templateId: CafeTemplateDesign
         title: heritage ? "A tradition of welcome." : "A neighborhood, in good company.",
         story: heritage
           ? "Buna House was shaped by the generosity of Ethiopian coffee culture: take time, make space, and let a good conversation find its way to the table. We source Ethiopian beans with care and prepare each cup to bring out the character of the harvest."
-          : "Corner House began with a simple idea: make a city cafÃ© feel easy to return to. We work with Ethiopian coffee, keep the kitchen seasonal, and make room for quick catch-ups, long breakfasts, and everything between.",
+          : "Corner House began with a simple idea: make a city café feel easy to return to. We work with Ethiopian coffee, keep the kitchen seasonal, and make room for quick catch-ups, long breakfasts, and everything between.",
         supportingDescription: heritage ? "Our welcome is simple: good coffee, a seat at the table, and time to enjoy both." : "Come by before work, after a walk, or whenever the day could use a better cup.",
         imageUrl: heritage ? "/assets/ethiopian-coffee-ceremony.webp" : "/assets/templates/butter-crumb/bakery-counter.webp",
         imageAlt: heritage ? "Traditional Ethiopian coffee ceremony with a jebena and coffee beans" : "Pastries arranged in a bright cafe display counter",
         details: heritage ? ["Ethiopian coffee, prepared with care", "A welcoming table for friends and family", "Breakfast and small plates made fresh"] : ["Ethiopian coffee from trusted growers", "A seasonal breakfast and lunch menu", "A bright, relaxed space in the city"],
       },
-      gallery: { title: heritage ? "Moments Around the Buna" : "A Look Around the House", intro: heritage ? "A few details from the coffee, the room, and the people who make the welcome." : "Good light, fresh plates, and the small rituals of a city cafÃ©.", images: heritage ? heritageGallery : urbanGallery },
+      gallery: { title: heritage ? "Moments Around the Buna" : "A Look Around the House", intro: heritage ? "A few details from the coffee, the room, and the people who make the welcome." : "Good light, fresh plates, and the small rituals of a city café.", images: heritage ? heritageGallery : urbanGallery },
       contact: { ...content.contact, phone: heritage ? "+1 202 555 0120" : "+1 202 555 0121", email: heritage ? "hello@bunhouse.example" : "hello@cornerhouse.example", address: { street: "123 Example Street", locality: "Example Sub-City", region: "Example Region", country: "Example Country" }, socialHandles: { instagram: heritage ? "@examplecafe" : "@examplecoffee", facebook: "", whatsapp: heritage ? "+1 202 555 0122" : "+1 202 555 0123" } },
       presentation: { ...content.presentation, design: templateId, palette, mode: "light", font: heritage ? "elegant-serif" : "contemporary-editorial", brandColors: colors, sections },
       navigation: content.navigation.map((entry) => ({ ...entry, label: sections.find((section) => section.id === entry.sectionId)?.navLabel ?? entry.label })),

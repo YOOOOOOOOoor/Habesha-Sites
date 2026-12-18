@@ -30,6 +30,9 @@ export function createRestaurantRendererCopyDefaults(style: "luxury" | "modern")
     "menu.empty": "Our current menu will be here soon.", "menu.empty.title": "The menu is taking shape.", "menu.priceFallback": "Market", "menu.item.priceFallback": "Market price",
     "menu.item.back": "Back to the menu", "menu.item.missing": "That dish has left the menu.", "menu.item.missingLink": "See the current menu",
     "about.link": "Explore the menu", "faq.kicker": "FAQ",
+    "home.hero.note": "take your time", "home.hero.secondary": "Find us", "home.info.hours": "Hours", "home.info.address": "Find us", "home.info.phone": "Call",
+    "home.reviews.kicker": "From the dining room", "home.reviews.favourites": "Guests’ favourites", "home.reviews.cta": "Tried something? Leave a review on its dish page.", "home.reviews.ctaLink": "Browse the menu",
+    "home.visit.kicker": "Come and see us", "home.visit.title": "Pull up a chair.", "home.visit.link": "All the details", "home.visit.maps": "Open in maps",
   } : {
     "menu.priceFallback": "Market", "menu.item.priceFallback": "Market price", "menu.item.back": "All the good stuff",
     "menu.item.kickerSuffix": "MADE HERE", "menu.item.missing": "That dish is off the menu.", "menu.item.missingLink": "Find something else",
@@ -42,8 +45,8 @@ export function createRestaurantRendererCopyDefaults(style: "luxury" | "modern")
 
 export function createRestaurantAppearanceDefaults(style: "luxury" | "modern") {
   return style === "luxury" ? {
-    palette: { primary: "#A77B42", accent: "#C6A56A", background: "#171513", surface: "#211E1A", text: "#F3EBDD", mutedText: "#B9AE9D", border: "#40372B" },
-    typography: { headingFont: "Cormorant Garamond", bodyFont: "DM Sans" },
+    palette: { primary: "#C42A1C", accent: "#241A15", background: "#F6ECDC", surface: "#FFF8EE", text: "#241A15", mutedText: "#6E5E52", border: "#E3D3BC" },
+    typography: { headingFont: "Fraunces", bodyFont: "DM Sans" },
     sectionSpacing: "standard" as const,
   } : {
     palette: { primary: "#E35E36", accent: "#D6EF61", background: "#F5F2EA", surface: "#FFFFFF", text: "#1C211D", mutedText: "#5D645E", border: "#D9DDD5" },
@@ -95,7 +98,7 @@ export function createRestaurantCatalogDefaults(name: string, style: "luxury" | 
     navigation: luxury ? [{ label: "Our Story", href: "/about" }, { label: "The Menu", href: "/menu" }, { label: "The Room", href: "/gallery" }, { label: "Our People", href: "/team" }, { label: "Visit", href: "/contact" }] : [{ label: "Home", href: "/" }, { label: "Our story", href: "/about" }, { label: "Menu", href: "/menu" }, { label: "Gallery", href: "/gallery" }, { label: "Team", href: "/team" }, { label: "Find us", href: "/contact" }],
     pages: pagePaths,
     gallery: [restaurantImages.diningRoom, restaurantImages.platedDish, restaurantImages.chef, restaurantImages.table, restaurantImages.ingredients, restaurantImages.roomDetail],
-    contact: { email: "hello@example.com", phone: "+1 555 014 2020", address: "18 Market Lane, Central District", hours: [{ label: "Tuesdayâ€“Thursday", value: "5:00 pm â€“ 10:00 pm" }, { label: "Fridayâ€“Saturday", value: "5:00 pm â€“ 11:00 pm" }, { label: "Sundayâ€“Monday", value: "Closed" }] },
+    contact: { email: "hello@example.com", phone: "+1 555 014 2020", address: "18 Market Lane, Central District", hours: [{ label: "Tuesday–Thursday", value: "5:00 pm – 10:00 pm" }, { label: "Friday–Saturday", value: "5:00 pm – 11:00 pm" }, { label: "Sunday–Monday", value: "Closed" }] },
     faq: [],
     seo: { title: name, description: luxury ? "Season-led fine dining with a warm, unhurried welcome." : "A lively neighborhood restaurant for market-fresh food and good company." },
     modules: { menu: { version: 1, categories }, restaurant: { version: 1, brandDescriptor: luxury ? "Dining Room" : "KITCHEN · BAR · PEOPLE", headerAction: { label: luxury ? "Plan a visit" : "Come through", href: "/contact" }, footerDescription: luxury ? "Good food, generous company, and time well spent." : "GOOD FOOD, NO FUSS", copyrightText: luxury ? "© {year} {name}" : "GOOD FOOD, NO FUSS · © {year}", menuHeading: luxury ? "From the kitchen" : "On the table now", heroEyebrow: luxury ? "A considered table, an open door." : "GOOD FOOD, GOOD PEOPLE", heroImageCaption: luxury ? "A table for the evening" : "Market to table, every day", introductionEyebrow: luxury ? "A thoughtful kind of welcome" : "A NEIGHBORHOOD KITCHEN" }, team: { version: 1, members: [

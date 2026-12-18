@@ -27,8 +27,31 @@ test("reference homepage orders Hero, Featured, About, Gallery, Contact and keep
   const contact = html.indexOf("Visit &amp; Hours</h2>");
   assert.ok(hero >= 0 && hero < featured && featured < about && about < gallery && gallery < contact);
   assert.match(html, /Jebena Buna/u);
-  assert.doesNotMatch(html, /Our Menu/u);
-  assert.match(render(content(), "/site/reference-cafe/menu"), /Our Menu/u);
+  // The full catalog tools (search, category, price and rating filters) stay off the home page.
+  assert.doesNotMatch(html, /Search dishes and drinks|aria-label="Filter menu by rating"|aria-label="Menu category"/u);
+  // The Signature home shows its menu section, linked to the full menu, and follows that section's visibility.
+  assert.match(html, /<section class="sg-menu" id="menu"/u);
+  assert.match(html, /href="\/site\/reference-cafe\/menu"/u);
+  const withoutMenuSection = content();
+  withoutMenuSection.presentation.sections = withoutMenuSection.presentation.sections.map((section) => section.type === "menu" ? { ...section, visible: false } : section);
+  assert.doesNotMatch(render(withoutMenuSection), /id="menu"|class="sg-menu-cat"/u);
+  // The full catalog with search and filters is still on the Menu route, as the Signature editorial menu.
+  const fullMenu = render(content(), "/site/reference-cafe/menu");
+  assert.match(fullMenu, /data-signature-page="menu"/u);
+  assert.match(fullMenu, /Our Menu/u);
+  assert.match(fullMenu, /aria-label="Search dishes and drinks"/u);
+  assert.match(fullMenu, /aria-label="Filter menu by rating"/u);
+  assert.match(fullMenu, /Jebena Buna/u);
+  // The other built-in designs keep the shared catalog page with its category select.
+  const legacySite = content();
+  legacySite.presentation.design = "premium-coffee";
+  const legacyMenu = render(legacySite, "/site/reference-cafe/menu");
+  assert.match(legacyMenu, /Our Menu/u);
+  assert.match(legacyMenu, /Search dishes and drinks\.\.\./u);
+  assert.match(legacyMenu, /aria-label="Menu category"/u);
+  assert.match(legacyMenu, /aria-label="Filter menu by rating"/u);
+  assert.match(legacyMenu, /Jebena Buna/u);
+  assert.doesNotMatch(legacyMenu, /sg-site|sg-mn/u);
 });
 
 test("homepage omits saved customer testimonials for all six built-in designs",()=>{
@@ -195,6 +218,16 @@ test("the four generated menu presentations use different structures and reuse t
   assert.notEqual(outputs[2]!.html, outputs[3]!.html);
 });
 
+test("generated designs keep the shared menu and item pages even on Signature content", () => {
+  const site = content();
+  assert.equal(site.presentation.design, "modern-editorial");
+  for (const routePath of ["/site/reference-cafe/menu", `/site/reference-cafe/menu/${createMenuItemRouteKey("coffee", "jebena")}`]) {
+    const html = renderToStaticMarkup(createElement(CafeWebsiteTemplate, { content: site, routePath, generatedDesignConfig: generatedConfig }));
+    assert.doesNotMatch(html, /sg-site|sg-mn|sg-item-/u, routePath);
+    assert.match(html, /Jebena Buna/u);
+  }
+});
+
 test("generated image-card menu stays single-column in a mobile preview", () => {
   const html = renderToStaticMarkup(createElement(CafeWebsiteTemplate, { content: content(), routePath: "/site/reference-cafe/menu", viewportWidth: 390, generatedDesignConfig: { ...generatedConfig, menu: { ...generatedConfig.menu, presentation: "image-card", imagePlacement: "left" } } }));
   assert.match(html, /cafe-generated-image-grid is-compact/u);
@@ -225,6 +258,10 @@ test("draft brand colors are rendered into the public template and reference pre
 
 test("new default cafe renders its homepage, full menu, and category-aware item route", () => {
   const created = createInitialWebsiteTemplateContent("cafe", "3", { slug: "luna-cafe", businessName: "Luna Cafe", description: "A neighborhood cafe." }).content as Parameters<typeof CafeWebsiteTemplate>[0]["content"];
+  // The default design is Signature, whose menu pages are covered in SignatureCafeMenu.test.tsx.
+  // The shared catalog and item pages are exercised here through another built-in design.
+  const legacy = structuredClone(created) as CafeWebsiteContentV3;
+  legacy.presentation.design = "premium-coffee";
   const home = renderToStaticMarkup(createElement(CafeWebsiteTemplate, { content: created, routePath: "/site/luna-cafe" }));
   assert.match(home, /Single-origin Ethiopian coffee, roasted daily/u);
   assert.match(home, /House Favorites/u);
@@ -237,7 +274,7 @@ test("new default cafe renders its homepage, full menu, and category-aware item 
   assert.match(home, /Powered by Habesha Sites/u);
   assert.doesNotMatch(home, /Footer navigation|Back to top/u);
 
-  const menu = renderToStaticMarkup(createElement(CafeWebsiteTemplate, { content: created, routePath: "/site/luna-cafe/menu" }));
+  const menu = renderToStaticMarkup(createElement(CafeWebsiteTemplate, { content: legacy, routePath: "/site/luna-cafe/menu" }));
   assert.match(menu, /Search dishes and drinks\.\.\./u);
   assert.match(menu, /aria-label="Menu category"/u);
   assert.match(menu, /<option[^>]*>All Categories<\/option>/u);
@@ -260,7 +297,7 @@ test("new default cafe renders its homepage, full menu, and category-aware item 
   assert.match(menu, /Shai Beshenna \(Spiced Black Tea\)/u);
   assert.match(menu, /Toasted Sesame &amp; Honey Twist/u);
 
-  const emptyCategories = structuredClone(created);
+  const emptyCategories = structuredClone(legacy);
   emptyCategories.menu!.categories = [];
   const menuWithoutCategories = renderToStaticMarkup(createElement(CafeWebsiteTemplate, { content: emptyCategories, routePath: "/site/luna-cafe/menu" }));
   assert.match(menuWithoutCategories, /aria-label="Menu category"/u);
@@ -268,7 +305,7 @@ test("new default cafe renders its homepage, full menu, and category-aware item 
   assert.doesNotMatch(menuWithoutCategories, /Browse categories|aria-label="Menu categories"/u);
 
   const itemKey = createMenuItemRouteKey("signature-coffee-ceremony", "traditional-jebena-buna");
-  const item = renderToStaticMarkup(createElement(CafeWebsiteTemplate, { content: created, routePath: `/site/luna-cafe/menu/${itemKey}`, publicReviews: createElement("section", { id: "public-reviews" }, createElement("h2", null, "Customer Reviews"), "Approved guest reviews") }));
+  const item = renderToStaticMarkup(createElement(CafeWebsiteTemplate, { content: legacy, routePath: `/site/luna-cafe/menu/${itemKey}`, publicReviews: createElement("section", { id: "public-reviews" }, createElement("h2", null, "Customer Reviews"), "Approved guest reviews") }));
   assert.match(item, /Traditional Jebena Buna/u);
   assert.match(item, /Slow-brewed in a seasoned black clay jebena/u);
   assert.match(item, /aria-label="Breadcrumb"/u);
@@ -291,7 +328,7 @@ test("new default cafe renders its homepage, full menu, and category-aware item 
   assert.doesNotMatch(previewHome, /preview-reviews|Reviews for Luna Cafe|Add a Review|No reviews yet for Luna Cafe/u);
   const previewMenu = renderToStaticMarkup(createElement(CafeWebsiteTemplate, { content: created, routePath: "/site/luna-cafe/menu", previewReviews }));
   assert.doesNotMatch(previewMenu, /preview-reviews|Reviews for Luna Cafe|Add a Review|No reviews yet for Luna Cafe/u);
-  const previewItem = renderToStaticMarkup(createElement(CafeWebsiteTemplate, { content: created, routePath: `/site/luna-cafe/menu/${itemKey}`, previewReviews }));
+  const previewItem = renderToStaticMarkup(createElement(CafeWebsiteTemplate, { content: legacy, routePath: `/site/luna-cafe/menu/${itemKey}`, previewReviews }));
   assert.equal((previewItem.match(/id="preview-reviews"/gu) ?? []).length, 1);
   assert.ok(previewItem.indexOf("Visit the") < previewItem.indexOf("preview-reviews"));
   assert.ok(previewItem.indexOf("preview-reviews") < previewItem.indexOf("You May Also Like"));
@@ -307,7 +344,7 @@ test("new default cafe renders its homepage, full menu, and category-aware item 
   assert.ok(productPreview.indexOf("preview-reviews") < productPreview.indexOf("You may also like"));
 
   const teaKey = createMenuItemRouteKey("signature-coffee-ceremony", "shai-beshenna");
-  const tea = renderToStaticMarkup(createElement(CafeWebsiteTemplate, { content: created, routePath: `/site/luna-cafe/menu/${teaKey}` }));
+  const tea = renderToStaticMarkup(createElement(CafeWebsiteTemplate, { content: legacy, routePath: `/site/luna-cafe/menu/${teaKey}` }));
   assert.match(tea, /Coffee &amp; Tea/u);
   assert.match(tea, /About This Drink/u);
   assert.doesNotMatch(tea, /House Favorite/u);

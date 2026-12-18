@@ -2,12 +2,12 @@ import type { ColorCombination } from "./ColorCombinationsPanel";
 import { builtInCafeOriginalColors } from "@/templates/cafe/builtInCafeContent";
 
 const originalRestaurantPalettes: Record<string, Record<string, string>> = {
-  "restaurant-heritage": { primary: "#A77B42", accent: "#C6A56A", background: "#171513", surface: "#211E1A", text: "#F3EBDD", mutedText: "#B9AE9D", border: "#40372B" },
+  "restaurant-heritage": { primary: "#C42A1C", accent: "#241A15", background: "#F6ECDC", surface: "#FFF8EE", text: "#241A15", mutedText: "#6E5E52", border: "#E3D3BC" },
   "restaurant-modern": { primary: "#E35E36", accent: "#D6EF61", background: "#F5F2EA", surface: "#FFFFFF", text: "#1C211D", mutedText: "#5D645E", border: "#D9DDD5" },
 };
 
 const originalPersonalPalettes: Record<string, Record<string, string>> = {
-  "personal-portfolio": { primary: "#E9A04C", accent: "#E9A04C", background: "#111317", surface: "#1A1D22", text: "#F3F2ED", mutedText: "#A0A29F", border: "rgba(255, 255, 255, 0.1)" },
+  "personal-portfolio": { primary: "#F28A3C", accent: "#5DB8E8", background: "#2E3033", surface: "#33363A", text: "#ECEAE5", mutedText: "#A3A6A8", border: "#3A3D41" },
   "personal-brand": { primary: "#6949DF", secondary: "#D8EF68", accent: "#FF654D", background: "#F4F0E8", surface: "#F4F0E8", text: "#221C29", mutedText: "#756D78", border: "#D9D2D2" },
 };
 
@@ -55,6 +55,7 @@ function combosFromProfile(id: string): ColorCombination[] {
 
 const restaurantPalettes: Record<string, ColorCombination[]> = {
   "restaurant-heritage": [
+    { id: "heritage-evening", name: "Evening (Black & Gold)", colors: { primary: "#A77B42", accent: "#C6A56A", background: "#171513", surface: "#211E1A", text: "#F3EBDD", mutedText: "#B9AE9D", border: "#40372B" } },
     { id: "heritage-wine", name: "Wine & Brass", colors: { primary: "#743D43", accent: "#C49A62", background: "#21191A", surface: "#2B2021", text: "#F3E9DC", mutedText: "#C1AA9D", border: "#493435" } },
     { id: "heritage-forest", name: "Forest & Copper", colors: { primary: "#47614D", accent: "#C47A4A", background: "#1C211D", surface: "#272D28", text: "#F0EBDD", mutedText: "#B5B9A9", border: "#3D493F" } },
     { id: "heritage-midnight", name: "Midnight & Champagne", colors: { primary: "#465A70", accent: "#D1B579", background: "#191D23", surface: "#242A31", text: "#F0EEE8", mutedText: "#B5BBC3", border: "#3B4652" } },

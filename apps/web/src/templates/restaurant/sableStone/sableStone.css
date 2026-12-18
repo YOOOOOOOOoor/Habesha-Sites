@@ -1,0 +1,496 @@
+/* Sable & Stone — "Supper Club". Everything is scoped to .restaurant-luxury and prefixed ss-.
+   Colours come only from the --restaurant-* palette tokens (plus color-mix derivatives). */
+
+.restaurant-luxury {
+  --ss-on-primary: var(--restaurant-paper);
+  --ss-on-accent: var(--restaurant-paper);
+  --ss-display: var(--restaurant-heading-font, "Fraunces", Georgia, serif);
+  --ss-body: var(--restaurant-body-font, "DM Sans", Arial, sans-serif);
+  --ss-hand-font: "Caveat", "Segoe Print", "Bradley Hand", cursive;
+  --ss-gutter: clamp(1.15rem, 5vw, 4rem);
+  --ss-space: calc(clamp(4rem, 9vw, 8rem) * var(--restaurant-section-spacing-scale, 1));
+  --ss-header-h: 5.25rem;
+  --ss-header-h-compact: 4rem;
+  --ss-radius: 20px;
+  --ss-shadow: 0 1.25rem 2.5rem color-mix(in srgb, var(--restaurant-ink) 14%, transparent);
+  --ss-pattern-opacity: .14;
+  font-family: var(--ss-body);
+  font-size: 1.0625rem;
+  line-height: 1.6;
+}
+
+.restaurant-shell.restaurant-luxury :is(h1, h2, h3, h4) {
+  margin: 0;
+  font-family: var(--ss-display);
+  font-weight: 800;
+  font-optical-sizing: auto;
+  font-variation-settings: "SOFT" 100, "WONK" 0;
+  letter-spacing: -.025em;
+  line-height: 1;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.restaurant-luxury .ss-home h2 { font-size: clamp(2.25rem, 5vw, 4.25rem); }
+.restaurant-luxury .ss-wrap { width: min(100% - 2 * var(--ss-gutter), 84rem); margin-inline: auto; }
+.restaurant-luxury .restaurant-image-fallback { background: color-mix(in srgb, var(--restaurant-primary) 14%, var(--restaurant-panel)); color: var(--restaurant-primary); font: 600 1.1rem var(--ss-display); }
+.restaurant-luxury :focus-visible { outline: 2px solid var(--restaurant-ink); outline-offset: 2px; box-shadow: 0 0 0 5px var(--restaurant-paper); border-radius: 4px; }
+.restaurant-luxury .restaurant-rating { color: inherit; }
+
+/* Skip link */
+.restaurant-luxury .ss-skip-link { position: absolute; left: 1rem; top: -4rem; z-index: 200; padding: .75rem 1.1rem; border-radius: 999px; background: var(--restaurant-ink); color: var(--restaurant-paper); font-weight: 700; }
+.restaurant-luxury .ss-skip-link:focus { top: 1rem; }
+
+/* Shared type helpers */
+.restaurant-luxury .ss-eyebrow { display: block; font: 700 .78rem/1.3 var(--ss-body); letter-spacing: .16em; text-transform: uppercase; }
+.restaurant-luxury .ss-hand { display: inline-block; margin: 0 0 .65rem; color: var(--restaurant-primary); font: 600 clamp(1.55rem, 2.4vw, 2.05rem)/1 var(--ss-hand-font); transform: rotate(-2.5deg); transform-origin: left bottom; }
+.restaurant-luxury .ss-lede { margin-top: 1.25rem; color: var(--restaurant-muted); font-size: 1.0625rem; }
+.restaurant-luxury .ss-empty { padding: 2rem; border: 1px dashed var(--restaurant-rule); border-radius: var(--ss-radius); color: var(--restaurant-muted); text-align: center; }
+.restaurant-luxury .ss-link { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: .32em; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); }
+.restaurant-luxury .ss-link:hover { text-decoration-color: currentColor; }
+.restaurant-luxury .ss-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.75rem; }
+
+/* Pills */
+.restaurant-luxury .ss-pill { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; min-height: 2.9rem; padding: .65rem 1.35rem; border: 2px solid transparent; border-radius: 999px; font: 700 .95rem/1.1 var(--ss-body); white-space: nowrap; transition: transform .2s ease, background-color .2s ease, color .2s ease; }
+.restaurant-luxury .ss-pill:hover { transform: translateY(-2px); }
+.restaurant-luxury .ss-pill--cream { background: var(--ss-on-primary); color: var(--restaurant-primary); }
+.restaurant-luxury .ss-pill--outline { border-color: currentColor; color: inherit; }
+.restaurant-luxury .ss-pill--outline:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+.restaurant-luxury .ss-pill--primary { background: var(--restaurant-primary); color: var(--ss-on-primary); }
+.restaurant-luxury .ss-pill--on-accent { background: var(--ss-on-accent); color: var(--restaurant-accent); }
+
+/* Pattern (mask) — never painted behind the hero copy column */
+.restaurant-luxury .ss-patterned { position: relative; isolation: isolate; }
+.restaurant-luxury .ss-patterned::before { position: absolute; z-index: -1; inset: 0; background: currentColor; content: ""; opacity: var(--ss-pattern-opacity); pointer-events: none; -webkit-mask-image: var(--ss-pattern); mask-image: var(--ss-pattern); -webkit-mask-size: 240px 240px; mask-size: 240px 240px; -webkit-mask-repeat: repeat; mask-repeat: repeat; }
+
+/* Gingham strip */
+.restaurant-luxury .ss-gingham { height: 18px; background: repeating-conic-gradient(var(--restaurant-primary) 0 25%, var(--restaurant-paper) 0 50%) 0 0 / 18px 18px; }
+
+/* ---------- Header ---------- */
+.restaurant-luxury .ss-header { position: sticky; top: 0; z-index: 50; pointer-events: none; }
+.restaurant-luxury .ss-header--home { height: var(--ss-header-h); margin-bottom: calc(-1 * var(--ss-header-h)); color: var(--ss-on-primary); }
+.restaurant-luxury .ss-header--inner { height: calc(var(--ss-header-h) + 10px); color: var(--restaurant-ink); }
+.restaurant-luxury .ss-header-bar { display: flex; height: var(--ss-header-h); align-items: center; pointer-events: auto; transition: height .25s ease, background-color .25s ease, box-shadow .25s ease; }
+.restaurant-luxury .ss-header--inner .ss-header-bar { background: var(--restaurant-panel); }
+.restaurant-luxury .ss-header.is-compact .ss-header-bar { height: var(--ss-header-h-compact); box-shadow: 0 .5rem 1.5rem color-mix(in srgb, var(--restaurant-ink) 16%, transparent); }
+.restaurant-luxury .ss-header--home.is-compact .ss-header-bar { background: var(--restaurant-primary); }
+.restaurant-luxury .ss-gingham--header { height: 10px; background-size: 10px 10px; pointer-events: auto; }
+.restaurant-luxury .ss-header-inner { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; }
+.restaurant-luxury .ss-brand { display: inline-flex; min-width: 0; min-height: 44px; align-items: center; gap: .7rem; }
+.restaurant-luxury .ss-brand-mark { display: grid; width: 2.6rem; height: 2.6rem; flex: none; place-items: center; border: 2px solid currentColor; border-radius: 50%; font-size: 1.15rem; line-height: 1; }
+.restaurant-luxury .ss-brand-mark img { width: 72%; height: 72%; object-fit: contain; }
+.restaurant-luxury .ss-brand-text { display: grid; min-width: 0; line-height: 1.05; }
+.restaurant-luxury .ss-brand-name { overflow: hidden; font: 800 clamp(1.15rem, 1.7vw, 1.45rem)/1.05 var(--ss-display); font-variation-settings: "SOFT" 100; letter-spacing: -.02em; text-overflow: ellipsis; white-space: nowrap; }
+.restaurant-luxury .ss-brand-text small { overflow: hidden; margin-top: .2rem; font: 700 .64rem/1.2 var(--ss-body); letter-spacing: .18em; opacity: .82; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; }
+.restaurant-luxury .ss-nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: clamp(.2rem, 1.4vw, 1.4rem); }
+.restaurant-luxury .ss-nav a { position: relative; display: inline-flex; min-height: 44px; align-items: center; padding: 0 .35rem; font-weight: 600; font-size: .95rem; }
+.restaurant-luxury .ss-nav a::after { position: absolute; right: .35rem; bottom: .55rem; left: .35rem; height: 2px; background: currentColor; content: ""; transform: scaleX(0); transform-origin: left; transition: transform .2s ease; }
+.restaurant-luxury .ss-nav a:hover::after, .restaurant-luxury .ss-nav a[aria-current]::after { transform: scaleX(1); }
+.restaurant-luxury .ss-header--inner .ss-nav a[aria-current] { color: var(--restaurant-primary); }
+.restaurant-luxury .ss-header--home .ss-header-action { background: var(--ss-on-primary); color: var(--restaurant-primary); }
+.restaurant-luxury .ss-header--inner .ss-header-action { background: var(--restaurant-primary); color: var(--ss-on-primary); }
+.restaurant-luxury .ss-menu-toggle { display: none; min-width: 44px; min-height: 44px; align-items: center; gap: .55rem; padding: .5rem 1rem; border: 2px solid currentColor; border-radius: 999px; background: transparent; color: inherit; font: 700 .95rem var(--ss-body); cursor: pointer; }
+.restaurant-luxury .ss-menu-toggle-icon { display: grid; gap: 4px; width: 1rem; }
+.restaurant-luxury .ss-menu-toggle-icon i { display: block; height: 2px; background: currentColor; border-radius: 2px; }
+
+/* Mobile overlay */
+.restaurant-luxury .ss-overlay { position: fixed; z-index: 100; inset: 0; display: flex; flex-direction: column; gap: 2rem; overflow-y: auto; padding: 1rem var(--ss-gutter) 2rem; background: var(--restaurant-primary); color: var(--ss-on-primary); pointer-events: auto; }
+.restaurant-luxury .ss-overlay-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.5rem; }
+.restaurant-luxury .ss-menu-close { min-height: 44px; padding: .5rem 1rem; border: 2px solid currentColor; border-radius: 999px; background: transparent; color: inherit; font: 700 .95rem var(--ss-body); cursor: pointer; }
+.restaurant-luxury .ss-overlay-nav { display: grid; gap: .15rem; }
+.restaurant-luxury .ss-overlay-nav a { display: block; padding: .3rem 0; font: 800 clamp(2.25rem, 11vw, 3.6rem)/1.05 var(--ss-display); font-variation-settings: "SOFT" 100; letter-spacing: -.03em; overflow-wrap: anywhere; }
+.restaurant-luxury .ss-overlay-nav a[aria-current] { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: .15em; }
+.restaurant-luxury .ss-overlay-foot { display: grid; justify-items: start; gap: .75rem; margin-top: auto; font-weight: 600; }
+.restaurant-luxury .ss-overlay-foot a:not(.ss-pill) { display: inline-flex; min-height: 44px; align-items: center; text-decoration: underline; text-underline-offset: .25em; }
+
+/* page.image banner on the home route sits under the transparent header */
+.restaurant-luxury.ss-site--home > .restaurant-page-image-wrap { width: 100%; margin: 0; padding: calc(var(--ss-header-h) + 1rem) var(--ss-gutter) 1rem; background: var(--restaurant-primary); }
+
+/* ---------- Hero ---------- */
+.restaurant-luxury .ss-hero { --ss-plate: clamp(18rem, 40vw, 36rem); position: relative; z-index: 2; padding-top: calc(var(--ss-header-h) + clamp(1rem, 3vw, 2.5rem)); background: var(--restaurant-primary); color: var(--ss-on-primary); }
+.restaurant-luxury .ss-hero.ss-patterned::before { -webkit-mask-image: var(--ss-pattern), radial-gradient(ellipse 40% 46% at 22% 74%, transparent 60%, #000 88%); mask-image: var(--ss-pattern), radial-gradient(ellipse 40% 46% at 22% 74%, transparent 60%, #000 88%); -webkit-mask-composite: source-in; mask-composite: intersect; -webkit-mask-size: 240px 240px, 100% 100%; mask-size: 240px 240px, 100% 100%; -webkit-mask-repeat: repeat, no-repeat; mask-repeat: repeat, no-repeat; }
+.restaurant-luxury .ss-hero-grid { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: clamp(1.5rem, 4vw, 4rem); align-items: start; }
+.restaurant-shell.restaurant-luxury .ss-hero-name { position: relative; z-index: 1; grid-column: 1 / -1; grid-row: 1; max-width: 100%; color: inherit; font-size: clamp(4rem, 15vw, 13rem); font-weight: 900; letter-spacing: -.05em; line-height: .85; }
+.restaurant-luxury .ss-hero-copy { position: relative; z-index: 3; grid-column: 1; grid-row: 2; max-width: 34rem; padding: clamp(1.75rem, 3vw, 2.75rem) 0 clamp(3rem, 6vw, 5rem); }
+.restaurant-luxury .ss-hero-copy .ss-eyebrow { margin-bottom: 1rem; opacity: .9; }
+.restaurant-shell.restaurant-luxury .ss-hero-title { font-size: clamp(1.9rem, 3.4vw, 3rem); font-weight: 700; line-height: 1.02; white-space: pre-line; }
+.restaurant-luxury .ss-hero-text { max-width: 30rem; margin-top: 1rem; font-size: 1.0625rem; opacity: .92; }
+/* The plate spans both rows and hangs below the hero by a fixed share of its size, so it always bleeds into the next section
+   and, whenever the copy is shorter than the plate, also overlaps the lower right of the name. */
+.restaurant-luxury .ss-hero-art { position: relative; z-index: 2; grid-column: 2; grid-row: 1 / 3; align-self: end; justify-self: end; width: min(100%, var(--ss-plate)); margin-bottom: calc(-.24 * var(--ss-plate)); }
+.restaurant-luxury .ss-hero-plate { display: block; overflow: hidden; aspect-ratio: 1; border: clamp(.45rem, .9vw, .85rem) solid var(--restaurant-panel); border-radius: 50%; background: var(--restaurant-panel); box-shadow: 0 2.5rem 4rem color-mix(in srgb, var(--restaurant-ink) 34%, transparent); }
+.restaurant-luxury .ss-hero-note { position: absolute; z-index: 3; top: 28%; right: calc(100% + .5rem); display: flex; width: max-content; max-width: 10rem; flex-direction: column; align-items: flex-end; gap: .1rem; margin: 0; font: 600 clamp(1.5rem, 2.3vw, 2.1rem)/1 var(--ss-hand-font); text-align: right; transform: rotate(-6deg); }
+.restaurant-luxury .ss-hand-arrow { width: clamp(3.2rem, 5vw, 4.6rem); flex: none; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 3; transform: scaleX(-1) rotate(-10deg); }
+.restaurant-luxury .ss-stamp { position: absolute; bottom: 6%; left: -5%; display: grid; width: clamp(6.5rem, 11vw, 9.75rem); aspect-ratio: 1; place-items: center; color: var(--ss-on-primary); }
+.restaurant-luxury .ss-stamp svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.restaurant-luxury .ss-stamp-disc { fill: var(--restaurant-primary); stroke: var(--ss-on-primary); stroke-width: 3; }
+.restaurant-luxury .ss-stamp-ring { fill: none; stroke: currentColor; stroke-width: 2; stroke-dasharray: 2 5; }
+.restaurant-luxury .ss-stamp text { fill: currentColor; font: 700 13px var(--ss-body); letter-spacing: .14em; }
+.restaurant-luxury .ss-stamp-centre { position: relative; font: 900 clamp(1.8rem, 3vw, 2.6rem)/1 var(--ss-display); }
+
+/* ---------- Info strip ---------- */
+.restaurant-luxury .ss-info { position: relative; z-index: 1; border-bottom: 1px solid var(--restaurant-rule); background: var(--restaurant-paper); }
+.restaurant-luxury .ss-info-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); margin: 0; }
+.restaurant-luxury .ss-info-list > div { padding: 1.5rem 1.5rem 1.6rem 0; border-right: 1px solid var(--restaurant-rule); }
+.restaurant-luxury .ss-info-list > div + div { padding-left: 1.5rem; }
+.restaurant-luxury .ss-info-list > div:last-child { border-right: 0; }
+.restaurant-luxury .ss-info-list dt { margin-bottom: .45rem; color: var(--restaurant-primary); }
+.restaurant-luxury .ss-info-list dd { display: grid; gap: .15rem; margin: 0; font-size: .98rem; }
+.restaurant-luxury .ss-info-list dd b { font-weight: 700; }
+.restaurant-luxury .ss-info-list a { text-decoration: underline; text-underline-offset: .25em; }
+
+/* ---------- Introduction ---------- */
+.restaurant-luxury .ss-intro { padding: var(--ss-space) 0; background: var(--restaurant-paper); }
+.restaurant-luxury .ss-intro-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); gap: clamp(2.5rem, 6vw, 6rem); align-items: center; }
+.restaurant-luxury .ss-trio { position: relative; min-height: clamp(26rem, 44vw, 38rem); }
+.restaurant-luxury .ss-trio > span { position: absolute; display: block; overflow: hidden; border-radius: var(--ss-radius); box-shadow: var(--ss-shadow); }
+.restaurant-luxury .ss-trio-main { top: 0; left: 0; width: 60%; height: 94%; }
+.restaurant-luxury .ss-trio--0 .ss-trio-main { width: 100%; }
+.restaurant-luxury .ss-trio-extra { border: 6px solid var(--restaurant-paper); }
+.restaurant-luxury .ss-trio-extra--0 { top: 6%; right: 0; width: 46%; aspect-ratio: 4 / 5; }
+.restaurant-luxury .ss-trio-extra--1 { right: 18%; bottom: 0; width: 38%; aspect-ratio: 1; }
+.restaurant-luxury .ss-trio--1 .ss-trio-extra--0 { top: auto; bottom: 4%; }
+.restaurant-luxury .ss-intro-copy .ss-link { margin-top: 1.25rem; }
+
+/* ---------- Featured dishes ---------- */
+.restaurant-luxury .ss-featured { padding: var(--ss-space) 0; background: color-mix(in srgb, var(--restaurant-panel) 55%, var(--restaurant-paper)); }
+.restaurant-luxury .ss-section-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 1rem 2rem; margin-bottom: clamp(1.5rem, 3vw, 2.5rem); }
+.restaurant-luxury .ss-section-head h2 { max-width: 16ch; }
+.restaurant-luxury .ss-dish-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(1rem, 2vw, 1.75rem); padding-top: clamp(4.5rem, 8vw, 7rem); }
+.restaurant-luxury .ss-dish-row--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.restaurant-luxury .ss-dish-row--2 { grid-template-columns: repeat(2, minmax(0, 22rem)); }
+.restaurant-luxury .ss-dish-row--1 { grid-template-columns: minmax(0, 22rem); }
+.restaurant-luxury .ss-dish-card { position: relative; display: flex; min-width: 0; flex-direction: column; align-items: center; padding: 0 1.35rem 1.35rem; border: 1px solid var(--restaurant-rule); border-radius: 1.75rem; background: var(--restaurant-panel); color: var(--restaurant-ink); text-align: center; transition: transform .25s ease, box-shadow .25s ease; }
+.restaurant-luxury .ss-dish-card:hover { box-shadow: var(--ss-shadow); transform: translateY(-4px); }
+.restaurant-luxury .ss-plate { display: block; overflow: hidden; aspect-ratio: 1; border-radius: 50%; background: var(--restaurant-paper); }
+.restaurant-luxury .ss-dish-plate { width: min(74%, 13rem); margin-top: calc(-.5 * min(74%, 13rem)); margin-bottom: 1.1rem; border: .45rem solid var(--restaurant-paper); box-shadow: 0 1rem 1.75rem color-mix(in srgb, var(--restaurant-ink) 22%, transparent); }
+.restaurant-luxury .ss-plate--type { display: grid; place-items: center; background: color-mix(in srgb, var(--restaurant-primary) 12%, var(--restaurant-paper)); color: var(--restaurant-primary); --ss-pattern-opacity: .22; }
+.restaurant-luxury .ss-plate--type > span { font: 900 clamp(2.5rem, 5vw, 3.5rem)/1 var(--ss-display); }
+.restaurant-luxury .ss-dish-card .ss-eyebrow { color: var(--restaurant-primary); font-size: .7rem; }
+.restaurant-shell.restaurant-luxury .ss-dish-name { margin: .4rem 0 1rem; font-size: clamp(1.25rem, 1.6vw, 1.4rem); font-weight: 600; letter-spacing: -.015em; line-height: 1.12; }
+.restaurant-luxury .ss-dish-description { display: -webkit-box; overflow: hidden; margin-top: .5rem; color: var(--restaurant-muted); font-size: .95rem; line-height: 1.5; -webkit-box-orient: vertical; -webkit-line-clamp: 2; margin-bottom: 1rem; }
+.restaurant-luxury .ss-dish-meta { display: flex; width: 100%; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .35rem .75rem; margin-top: auto; padding-top: 1rem; border-top: 1px dashed var(--restaurant-rule); }
+.restaurant-luxury .ss-price { color: var(--restaurant-primary); font: 700 1.25rem/1 var(--ss-display); font-variation-settings: "SOFT" 100; }
+.restaurant-luxury .ss-dish-meta .restaurant-rating { color: var(--restaurant-muted); }
+.restaurant-luxury .ss-row-controls { display: none; justify-content: flex-end; gap: .6rem; margin-top: 1rem; }
+.restaurant-luxury .ss-row-controls button { display: grid; width: 48px; height: 48px; place-items: center; border: 2px solid var(--restaurant-ink); border-radius: 50%; background: var(--restaurant-panel); color: var(--restaurant-ink); font-size: 1.15rem; cursor: pointer; }
+
+/* ---------- Story / chef band ---------- */
+.restaurant-luxury .ss-story { padding: var(--ss-space) 0; background: var(--restaurant-accent); color: var(--ss-on-accent); }
+.restaurant-luxury .ss-story-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(2.5rem, 6vw, 6rem); align-items: center; }
+.restaurant-luxury .ss-story-media { position: relative; padding-bottom: 8%; }
+.restaurant-luxury .ss-story-frame { display: block; overflow: hidden; width: 78%; aspect-ratio: 4 / 5; border-radius: var(--ss-radius); }
+.restaurant-luxury .ss-story-dish { position: absolute; right: 0; bottom: 0; display: block; overflow: hidden; width: 44%; aspect-ratio: 1; border: .55rem solid var(--restaurant-accent); border-radius: 50%; }
+.restaurant-luxury .ss-story .ss-hand { color: inherit; }
+.restaurant-luxury .ss-story .ss-hand::after { display: block; width: 3.5rem; height: 3px; margin-top: .4rem; border-radius: 3px; background: var(--restaurant-primary); content: ""; }
+.restaurant-luxury .ss-story-person { margin-top: 1.25rem; font-size: .95rem; }
+.restaurant-luxury .ss-story .ss-lede { color: color-mix(in srgb, var(--ss-on-accent) 82%, var(--restaurant-accent)); }
+.restaurant-luxury .ss-story .ss-pill { margin-top: 1.75rem; }
+
+/* ---------- Gallery collage ---------- */
+.restaurant-luxury .ss-gallery { padding: var(--ss-space) 0; background: var(--restaurant-paper); }
+.restaurant-luxury .ss-collage { display: grid; grid-auto-flow: dense; grid-auto-rows: clamp(10rem, 15vw, 14rem); grid-template-columns: repeat(var(--ss-collage-cols, 3), minmax(0, 1fr)); gap: clamp(.75rem, 1.5vw, 1.25rem); }
+.restaurant-luxury .ss-collage--1 { --ss-collage-cols: 1; }
+.restaurant-luxury .ss-collage--2 { --ss-collage-cols: 2; }
+.restaurant-luxury .ss-collage--4 { --ss-collage-cols: 4; }
+.restaurant-luxury .ss-collage--5 { --ss-collage-cols: 12; }
+.restaurant-luxury .ss-collage:not(.ss-collage--5) .ss-collage-item { grid-row: span 2; }
+.restaurant-luxury .ss-collage--5 .ss-collage-item:nth-child(1) { grid-column: span 5; grid-row: span 2; }
+.restaurant-luxury .ss-collage--5 .ss-collage-item:nth-child(2) { grid-column: span 4; }
+.restaurant-luxury .ss-collage--5 .ss-collage-item:nth-child(3) { grid-column: span 3; }
+.restaurant-luxury .ss-collage--5 .ss-collage-item:nth-child(4) { grid-column: span 3; }
+.restaurant-luxury .ss-collage--5 .ss-collage-item:nth-child(5) { grid-column: span 4; }
+.restaurant-luxury .ss-collage-item { position: relative; overflow: hidden; margin: 0; border-radius: var(--ss-radius); background: var(--restaurant-panel); }
+.restaurant-luxury .ss-collage-item img { transition: transform .5s ease; }
+.restaurant-luxury .ss-collage-item:hover img { transform: scale(1.03); }
+.restaurant-luxury .ss-collage-item figcaption { position: absolute; bottom: .75rem; left: .75rem; max-width: calc(100% - 1.5rem); padding: .35rem .8rem; border-radius: 999px; background: var(--restaurant-panel); color: var(--restaurant-ink); font-size: .82rem; font-weight: 600; }
+
+/* ---------- Reviews band ---------- */
+.restaurant-luxury .ss-reviews { padding: var(--ss-space) 0; background: var(--restaurant-primary); color: var(--ss-on-primary); }
+.restaurant-luxury .ss-reviews .ss-hand { color: inherit; }
+.restaurant-luxury .ss-quote-row { display: grid; grid-auto-columns: minmax(min(22rem, 85%), 1fr); grid-auto-flow: column; gap: 1.25rem; overflow-x: auto; padding-bottom: .75rem; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; }
+.restaurant-luxury .ss-quote { position: relative; display: flex; flex-direction: column; margin: 0; padding: 2.75rem 1.75rem 1.5rem; border-radius: 1.5rem; background: var(--restaurant-panel); color: var(--restaurant-ink); scroll-snap-align: start; }
+.restaurant-luxury .ss-quote-mark { position: absolute; top: .4rem; left: 1.4rem; color: var(--restaurant-primary); font: 900 4rem/1 var(--ss-display); }
+.restaurant-luxury .ss-quote blockquote { margin: 0; font: 500 1.2rem/1.4 var(--ss-display); font-variation-settings: "SOFT" 100; }
+.restaurant-luxury .ss-quote figcaption { display: grid; margin-top: auto; padding-top: 1.25rem; font-size: .92rem; }
+.restaurant-luxury .ss-quote figcaption span { color: var(--restaurant-muted); }
+.restaurant-luxury .ss-favourites { margin-top: 2.5rem; }
+.restaurant-shell.restaurant-luxury .ss-favourites h3 { margin-bottom: 1rem; font-size: 1.5rem; }
+.restaurant-luxury .ss-favourites ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: .75rem; margin: 0; padding: 0; list-style: none; }
+.restaurant-luxury .ss-favourites a { display: grid; gap: .2rem; min-height: 44px; padding: 1rem 1.25rem; border: 2px solid currentColor; border-radius: 1rem; transition: background-color .2s ease; }
+.restaurant-luxury .ss-favourites a:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+.restaurant-luxury .ss-favourite-name { font: 700 1.2rem/1.15 var(--ss-display); }
+.restaurant-luxury .ss-favourite-score { font-size: .9rem; font-weight: 600; }
+.restaurant-luxury .ss-reviews-cta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; margin-top: 2.5rem; padding-top: 1.75rem; border-top: 2px dashed color-mix(in srgb, currentColor 45%, transparent); }
+.restaurant-luxury .ss-reviews-cta p { margin: 0; font: 600 clamp(1.4rem, 2.4vw, 1.9rem)/1.15 var(--ss-hand-font); }
+.restaurant-luxury .ss-reviews--slim { padding: clamp(1.75rem, 4vw, 2.75rem) 0; }
+.restaurant-luxury .ss-reviews--slim .ss-reviews-cta { margin-top: 0; padding-top: 0; border-top: 0; }
+
+/* ---------- FAQ ---------- */
+.restaurant-luxury .ss-faq { padding: var(--ss-space) 0; background: var(--restaurant-paper); }
+.restaurant-luxury .ss-faq-grid { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: clamp(2rem, 5vw, 5rem); }
+.restaurant-luxury .ss-faq-list details { border-bottom: 1px solid var(--restaurant-rule); }
+.restaurant-luxury .ss-faq-list details:first-child { border-top: 1px solid var(--restaurant-rule); }
+.restaurant-luxury .ss-faq-list summary { display: flex; min-height: 44px; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.1rem 0; font: 600 1.2rem/1.25 var(--ss-display); cursor: pointer; list-style: none; }
+.restaurant-luxury .ss-faq-list summary::-webkit-details-marker { display: none; }
+.restaurant-luxury .ss-faq-list summary::after { flex: none; color: var(--restaurant-primary); content: "+"; font: 700 1.6rem/1 var(--ss-body); transition: transform .2s ease; }
+.restaurant-luxury .ss-faq-list details[open] summary::after { transform: rotate(45deg); }
+.restaurant-luxury .ss-faq-list details p { padding: 0 0 1.25rem; color: var(--restaurant-muted); }
+
+/* ---------- Visit ---------- */
+.restaurant-luxury .ss-visit { padding: var(--ss-space) 0; border-top: 1px solid var(--restaurant-rule); background: color-mix(in srgb, var(--restaurant-panel) 55%, var(--restaurant-paper)); }
+.restaurant-luxury .ss-visit-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: clamp(2rem, 5vw, 5rem); align-items: start; }
+.restaurant-luxury .ss-visit address { display: grid; gap: .35rem; margin-top: 1.5rem; font-size: 1.1rem; font-style: normal; }
+.restaurant-luxury .ss-visit-address { font: 600 clamp(1.3rem, 2vw, 1.6rem)/1.25 var(--ss-display); }
+.restaurant-luxury .ss-visit address a { justify-self: start; min-height: 44px; display: inline-flex; align-items: center; text-decoration: underline; text-underline-offset: .25em; }
+.restaurant-luxury .ss-hours-card { overflow: hidden; border: 1px solid var(--restaurant-rule); border-radius: var(--ss-radius); background: var(--restaurant-panel); }
+.restaurant-luxury .ss-hours-card .ss-gingham { height: 12px; background-size: 12px 12px; }
+.restaurant-shell.restaurant-luxury .ss-hours-card :is(h2, h3) { padding: 1.5rem 1.5rem .5rem; font-size: 1.6rem; }
+.restaurant-luxury .ss-hours-card dl { margin: 0; padding: 0 1.5rem 1.25rem; }
+.restaurant-luxury .ss-hours-card dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; padding: .8rem 0; border-bottom: 1px dashed var(--restaurant-rule); }
+.restaurant-luxury .ss-hours-card dl > div:last-child { border-bottom: 0; }
+.restaurant-luxury .ss-hours-card dt { font-weight: 700; }
+.restaurant-luxury .ss-hours-card dd { margin: 0; color: var(--restaurant-muted); }
+
+/* ---------- Footer ---------- */
+.restaurant-luxury .ss-footer { background: var(--restaurant-accent); color: var(--ss-on-accent); }
+.restaurant-luxury .ss-footer-band { overflow: hidden; padding-bottom: 1.5rem; }
+.restaurant-luxury .ss-footer-wordmark { margin: 0; padding: clamp(1.5rem, 3vw, 2.5rem) var(--ss-gutter) 0; color: transparent; font: 900 clamp(4rem, 17vw, 15rem)/.9 var(--ss-display); font-variation-settings: "SOFT" 100; letter-spacing: -.05em; white-space: nowrap; -webkit-text-stroke: 1.5px color-mix(in srgb, var(--ss-on-accent) 55%, transparent); user-select: none; }
+.restaurant-luxury .ss-footer-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); gap: 2rem; padding: clamp(2rem, 4vw, 3rem) 0; border-bottom: 1px solid color-mix(in srgb, var(--ss-on-accent) 22%, transparent); }
+.restaurant-luxury .ss-footer-name { display: inline-block; font: 800 1.75rem/1.1 var(--ss-display); font-variation-settings: "SOFT" 100; }
+.restaurant-luxury .ss-footer-brand p { max-width: 28rem; margin-top: .75rem; color: color-mix(in srgb, var(--ss-on-accent) 80%, var(--restaurant-accent)); }
+.restaurant-luxury .ss-footer-nav, .restaurant-luxury .ss-footer-contact { display: grid; align-content: start; gap: .1rem; font-style: normal; }
+.restaurant-luxury .ss-footer-nav a, .restaurant-luxury .ss-footer-contact a { display: inline-flex; min-height: 44px; align-items: center; justify-self: start; font-weight: 600; }
+.restaurant-luxury .ss-footer-nav a:hover, .restaurant-luxury .ss-footer-contact a:hover { text-decoration: underline; text-underline-offset: .25em; }
+.restaurant-luxury .ss-footer-contact span { padding: .6rem 0; }
+.restaurant-luxury .ss-footer-base { padding-top: 1.25rem; color: color-mix(in srgb, var(--ss-on-accent) 78%, var(--restaurant-accent)); font-size: .88rem; }
+
+/* ---------- Motion ---------- */
+@keyframes ss-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: no-preference) {
+  .restaurant-luxury:not([data-disable-animations="true"]) .ss-stamp svg { animation: ss-spin 28s linear infinite; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .restaurant-luxury *, .restaurant-luxury *::before, .restaurant-luxury *::after { transition-duration: .01ms !important; animation: none !important; scroll-behavior: auto !important; }
+}
+.restaurant-luxury[data-disable-animations="true"] *, .restaurant-luxury[data-disable-animations="true"] *::before, .restaurant-luxury[data-disable-animations="true"] *::after { transition: none !important; animation: none !important; }
+
+/* ---------- Responsive ---------- */
+@media (min-width: 900px) {
+  .restaurant-luxury .ss-info--beside-plate .ss-info-list { width: calc(100% - min(48%, 44rem)); }
+}
+
+@media (min-width: 900px) and (max-width: 1199px) {
+  .restaurant-luxury .ss-hero-note { display: none; }
+}
+
+@media (max-width: 1100px) {
+  .restaurant-luxury .ss-nav a { font-size: .9rem; }
+}
+
+@media (max-width: 899px) {
+  .restaurant-luxury { --ss-header-h: 4.5rem; --ss-header-h-compact: 4rem; }
+  .restaurant-luxury .ss-nav, .restaurant-luxury .ss-header-inner > .ss-header-action { display: none; }
+  .restaurant-luxury .ss-menu-toggle { display: inline-flex; }
+  .restaurant-luxury .ss-brand-mark { width: 2.25rem; height: 2.25rem; }
+
+  .restaurant-luxury .ss-hero { --ss-plate: min(80vw, 30rem); }
+  .restaurant-luxury .ss-hero-grid { grid-template-columns: minmax(0, 1fr); }
+  .restaurant-shell.restaurant-luxury .ss-hero-name { font-size: clamp(3.25rem, 17vw, 8rem); }
+  .restaurant-luxury .ss-hero-art { grid-column: 1; grid-row: 2; align-self: start; justify-self: center; width: var(--ss-plate); margin: clamp(3.5rem, 12vw, 5rem) 0 0; }
+  .restaurant-luxury .ss-hero-note { top: auto; right: auto; left: -2%; bottom: calc(100% - 1rem); flex-direction: row; align-items: flex-end; max-width: none; white-space: nowrap; }
+  .restaurant-luxury .ss-hand-arrow { width: 3rem; transform: translateY(1.2rem) rotate(10deg); }
+  .restaurant-luxury .ss-stamp { left: -4%; bottom: 2%; width: clamp(5.5rem, 24vw, 7.5rem); }
+  .restaurant-luxury .ss-hero-copy { grid-row: 3; max-width: none; padding-top: 2rem; }
+
+  .restaurant-luxury .ss-info-list { grid-template-columns: minmax(0, 1fr); }
+  .restaurant-luxury .ss-info-list > div, .restaurant-luxury .ss-info-list > div + div { padding: 1.1rem 0; border-right: 0; border-bottom: 1px solid var(--restaurant-rule); }
+  .restaurant-luxury .ss-info-list > div:last-child { border-bottom: 0; }
+
+  .restaurant-luxury .ss-intro-grid, .restaurant-luxury .ss-story-grid, .restaurant-luxury .ss-faq-grid, .restaurant-luxury .ss-visit-grid { grid-template-columns: minmax(0, 1fr); }
+  .restaurant-luxury .ss-trio { min-height: 0; }
+  .restaurant-luxury .ss-trio > .ss-trio-main { position: relative; width: 100%; height: auto; aspect-ratio: 4 / 5; max-height: 36rem; }
+  .restaurant-luxury .ss-trio-extra { display: none !important; }
+
+  .restaurant-luxury .ss-dish-row, .restaurant-luxury .ss-dish-row--1, .restaurant-luxury .ss-dish-row--2, .restaurant-luxury .ss-dish-row--3 { display: grid; grid-auto-columns: min(78%, 20rem); grid-auto-flow: column; grid-template-columns: none; gap: 1rem; margin-inline: calc(-1 * var(--ss-gutter)); padding-inline: var(--ss-gutter); overflow-x: auto; overscroll-behavior-x: contain; scroll-padding-inline: var(--ss-gutter); scroll-snap-type: x mandatory; scrollbar-width: none; }
+  .restaurant-luxury .ss-dish-row::-webkit-scrollbar { display: none; }
+  .restaurant-luxury .ss-dish-card { scroll-snap-align: start; }
+  .restaurant-luxury .ss-row-controls { display: flex; }
+
+  .restaurant-luxury .ss-story-media { max-width: 32rem; }
+
+  .restaurant-luxury .ss-collage, .restaurant-luxury .ss-collage--5 { --ss-collage-cols: 2; grid-auto-rows: auto; grid-auto-flow: row; }
+  .restaurant-luxury .ss-collage .ss-collage-item, .restaurant-luxury .ss-collage--5 .ss-collage-item:nth-child(n) { grid-column: auto; grid-row: auto; aspect-ratio: 3 / 4; }
+  .restaurant-luxury .ss-collage .ss-collage-item:nth-child(even) { margin-top: 2.5rem; }
+  .restaurant-luxury .ss-collage--1 .ss-collage-item, .restaurant-luxury .ss-collage--3 .ss-collage-item:first-child, .restaurant-luxury .ss-collage--5 .ss-collage-item:first-child { grid-column: 1 / -1 !important; aspect-ratio: 4 / 3; }
+  .restaurant-luxury .ss-collage--3 .ss-collage-item:nth-child(n+2), .restaurant-luxury .ss-collage--5 .ss-collage-item:nth-child(n+2) { margin-top: 0; }
+  .restaurant-luxury .ss-collage--3 .ss-collage-item:nth-child(3), .restaurant-luxury .ss-collage--5 .ss-collage-item:nth-child(3), .restaurant-luxury .ss-collage--5 .ss-collage-item:nth-child(5) { margin-top: 2.5rem; }
+
+  .restaurant-luxury .ss-footer-grid { grid-template-columns: minmax(0, 1fr); }
+  .restaurant-luxury .ss-footer-wordmark { font-size: clamp(3.5rem, 21vw, 7rem); white-space: normal; overflow-wrap: anywhere; }
+}
+
+@media (max-width: 420px) {
+  .restaurant-luxury .ss-brand-text small { display: none; }
+  .restaurant-luxury .ss-actions .ss-pill { flex: 1 1 100%; }
+}
+
+/* =====================================================================
+   Phase 2 — inner pages
+   ===================================================================== */
+
+/* Inner-page intro */
+.restaurant-luxury .ss-page-intro { padding: clamp(3rem, 7vw, 6rem) 0 clamp(2rem, 4vw, 3.5rem); background: var(--restaurant-paper); }
+.restaurant-shell.restaurant-luxury .ss-page-intro h1 { max-width: 18ch; font-size: clamp(2.75rem, 7vw, 6rem); font-weight: 900; letter-spacing: -.04em; line-height: .95; }
+.restaurant-luxury .ss-page-intro-text { max-width: 40rem; margin-top: 1.25rem; color: var(--restaurant-muted); font-size: 1.1rem; }
+.restaurant-luxury .ss-lede--strong { color: var(--restaurant-ink); font-size: 1.2rem; }
+.restaurant-luxury .ss-about-story h2, .restaurant-luxury .ss-team-section h2 { font-size: clamp(1.9rem, 3.4vw, 3rem); }
+
+/* ---------- Menu page ---------- */
+.restaurant-luxury .ss-menu-hero { padding: clamp(3.5rem, 8vw, 7rem) 0 clamp(3rem, 6vw, 5rem); background: var(--restaurant-primary); color: var(--ss-on-primary); }
+.restaurant-luxury .ss-menu-hero .ss-hand { color: inherit; }
+.restaurant-shell.restaurant-luxury .ss-menu-hero h1 { max-width: 16ch; font-size: clamp(3rem, 8vw, 7rem); font-weight: 900; letter-spacing: -.045em; line-height: .92; }
+.restaurant-luxury .ss-menu-hero-text { max-width: 36rem; margin-top: 1.25rem; font-size: 1.1rem; opacity: .94; }
+.restaurant-luxury .ss-menu-counts { display: inline-flex; gap: .5rem; margin-top: 1.5rem; padding: .45rem 1rem; border: 2px solid currentColor; border-radius: 999px; font-weight: 700; font-size: .92rem; }
+
+.restaurant-luxury .ss-chipbar { position: sticky; top: calc(var(--ss-header-h-compact) + 10px); z-index: 40; overflow-x: auto; border-bottom: 1px solid var(--restaurant-rule); background: color-mix(in srgb, var(--restaurant-panel) 94%, transparent); backdrop-filter: blur(8px); overscroll-behavior-x: contain; scrollbar-width: none; }
+.restaurant-luxury .ss-chipbar::-webkit-scrollbar { display: none; }
+.restaurant-luxury .ss-chipbar-track { display: flex; width: max-content; min-width: 100%; gap: .5rem; padding: .75rem var(--ss-gutter); }
+.restaurant-luxury .ss-chip { display: inline-flex; min-height: 44px; align-items: center; padding: .5rem 1.1rem; border: 2px solid var(--restaurant-rule); border-radius: 999px; background: var(--restaurant-paper); color: var(--restaurant-ink); font-weight: 700; font-size: .95rem; white-space: nowrap; transition: background-color .2s ease, color .2s ease, border-color .2s ease; }
+.restaurant-luxury .ss-chip:hover { border-color: var(--restaurant-primary); }
+.restaurant-luxury .ss-chip[aria-current] { border-color: var(--restaurant-primary); background: var(--restaurant-primary); color: var(--ss-on-primary); }
+
+.restaurant-luxury .ss-menu-section { padding: clamp(3.5rem, 7vw, 6rem) 0; background: var(--restaurant-paper); scroll-margin-top: calc(var(--ss-header-h-compact) + 10px + 4.5rem); }
+.restaurant-luxury .ss-menu-section--alt { background: color-mix(in srgb, var(--restaurant-panel) 60%, var(--restaurant-paper)); }
+.restaurant-luxury .ss-menu-section-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .5rem 1.5rem; align-items: end; margin-bottom: clamp(1.5rem, 3vw, 2.5rem); padding-bottom: 1.25rem; border-bottom: 2px solid var(--restaurant-ink); }
+.restaurant-luxury .ss-menu-section-index { color: var(--restaurant-primary); font: 900 clamp(2.5rem, 5vw, 4rem)/.85 var(--ss-display); font-variation-settings: "SOFT" 100; }
+.restaurant-shell.restaurant-luxury .ss-menu-section-head h2 { font-size: clamp(2.25rem, 5vw, 4.25rem); }
+.restaurant-luxury .ss-menu-section-head p { max-width: 40rem; margin-top: .5rem; color: var(--restaurant-muted); }
+.restaurant-luxury .ss-menu-section-count { color: var(--restaurant-muted); font-weight: 700; font-size: .9rem; white-space: nowrap; }
+
+.restaurant-luxury .ss-menu-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(4.5rem, 7vw, 6rem) clamp(1rem, 2vw, 1.75rem); padding-top: clamp(4rem, 7vw, 6rem); }
+.restaurant-luxury .ss-menu-card { display: flex; min-width: 0; flex-direction: column; align-items: center; padding: 0 1.5rem 1.5rem; border: 1px solid var(--restaurant-rule); border-radius: 1.75rem; background: var(--restaurant-panel); color: var(--restaurant-ink); text-align: center; transition: transform .25s ease, box-shadow .25s ease; }
+.restaurant-luxury .ss-menu-card:hover { box-shadow: var(--ss-shadow); transform: translateY(-4px); }
+.restaurant-luxury .ss-menu-card-plate { flex: none; width: min(62%, 14rem); margin-top: calc(-.5 * min(62%, 14rem)); margin-bottom: 1.1rem; border: .45rem solid var(--restaurant-paper); box-shadow: 0 1rem 1.75rem color-mix(in srgb, var(--restaurant-ink) 22%, transparent); }
+.restaurant-luxury .ss-menu-card-body { display: flex; width: 100%; min-width: 0; flex: 1; flex-direction: column; align-items: inherit; }
+.restaurant-shell.restaurant-luxury .ss-menu-card-name { margin-bottom: .55rem; font-size: clamp(1.25rem, 1.7vw, 1.4rem); font-weight: 600; letter-spacing: -.015em; line-height: 1.12; }
+.restaurant-luxury .ss-menu-card-description { display: -webkit-box; overflow: hidden; margin-bottom: 1rem; color: var(--restaurant-muted); font-size: .96rem; line-height: 1.5; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.restaurant-luxury .ss-menu-empty { padding: clamp(4rem, 8vw, 7rem) 0; background: var(--restaurant-paper); text-align: center; }
+.restaurant-luxury .ss-menu-empty .ss-plate, .restaurant-luxury .ss-dish-missing .ss-plate { width: 9rem; margin: 0 auto 1.5rem; }
+.restaurant-luxury .ss-menu-empty p { max-width: 30rem; margin: 0 auto; font: 600 clamp(1.4rem, 2.6vw, 2rem)/1.2 var(--ss-display); }
+.restaurant-luxury .ss-menu-note { padding: 2rem 0 3rem; color: var(--restaurant-muted); font-size: .95rem; text-align: center; }
+
+/* ---------- Dish page ---------- */
+.restaurant-luxury .ss-dish { background: var(--restaurant-paper); }
+.restaurant-luxury .ss-dish-nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem 1.5rem; padding: 1rem 0; }
+.restaurant-luxury .ss-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; margin: 0; padding: 0; list-style: none; font-size: .92rem; }
+.restaurant-luxury .ss-crumbs li { display: inline-flex; align-items: center; gap: .25rem; min-width: 0; }
+.restaurant-luxury .ss-crumbs li + li::before { color: var(--restaurant-muted); content: "/"; }
+.restaurant-luxury .ss-crumbs a { display: inline-flex; min-height: 44px; align-items: center; padding: 0 .2rem; font-weight: 600; text-decoration: underline; text-underline-offset: .25em; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); }
+.restaurant-luxury .ss-crumbs [aria-current] { color: var(--restaurant-muted); overflow-wrap: anywhere; }
+.restaurant-luxury .ss-dish-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-height: clamp(30rem, 48vw, 42rem); }
+.restaurant-luxury .ss-dish-visual { display: grid; place-items: center; padding: clamp(2.5rem, 5vw, 4.5rem); background: var(--restaurant-primary); color: var(--ss-on-primary); }
+.restaurant-luxury .ss-dish-hero-plate { width: min(100%, 32rem); border: clamp(.5rem, 1vw, .85rem) solid var(--restaurant-panel); box-shadow: 0 2.5rem 4rem color-mix(in srgb, var(--restaurant-ink) 34%, transparent); }
+.restaurant-luxury .ss-dish-hero-plate.ss-plate--type > span { font-size: clamp(4rem, 9vw, 7rem); }
+.restaurant-luxury .ss-dish-info { display: flex; min-width: 0; flex-direction: column; justify-content: center; align-items: flex-start; gap: .25rem; padding: clamp(2.5rem, 6vw, 5.5rem) max(var(--ss-gutter), calc((100vw - 84rem) / 2)) clamp(2.5rem, 6vw, 5.5rem) clamp(2rem, 5vw, 5rem); }
+.restaurant-luxury .ss-dish-category { color: var(--restaurant-primary); }
+.restaurant-shell.restaurant-luxury .ss-dish-info h1 { margin-top: .5rem; font-size: clamp(2.75rem, 5.5vw, 5rem); font-weight: 900; letter-spacing: -.04em; line-height: .95; }
+.restaurant-luxury .ss-dish-text { max-width: 34rem; margin-top: 1.25rem; color: var(--restaurant-muted); font-size: 1.1rem; overflow-wrap: anywhere; }
+.restaurant-luxury .ss-dish-price { margin: 1.5rem 0 .5rem; color: var(--restaurant-primary); font: 800 clamp(2rem, 3.5vw, 2.75rem)/1 var(--ss-display); font-variation-settings: "SOFT" 100; }
+.restaurant-luxury .ss-dish-info .restaurant-rating { color: var(--restaurant-ink); font-size: .92rem; }
+.restaurant-luxury .ss-dish-allergy { max-width: 30rem; margin-top: 1.5rem; padding: .9rem 1.1rem; border-left: 4px solid var(--restaurant-primary); border-radius: 0 .75rem .75rem 0; background: var(--restaurant-panel); font-size: .95rem; }
+
+.restaurant-luxury .ss-dish-reviews { padding: var(--ss-space) 0; background: var(--restaurant-accent); color: var(--ss-on-accent); }
+.restaurant-luxury .ss-dish-reviews .ss-hand { color: inherit; }
+.restaurant-shell.restaurant-luxury .ss-dish-reviews > .ss-wrap > h2 { font-size: clamp(2.25rem, 5vw, 4.25rem); }
+.restaurant-luxury .ss-review-slot { margin-top: clamp(1.5rem, 3vw, 2.5rem); }
+.restaurant-luxury .ss-dish-more { padding: var(--ss-space) 0; background: var(--restaurant-paper); }
+.restaurant-shell.restaurant-luxury .ss-dish-more h2 { font-size: clamp(2rem, 4vw, 3.25rem); }
+
+.restaurant-luxury .ss-dish-missing { padding: clamp(5rem, 10vw, 9rem) 0; background: var(--restaurant-paper); text-align: center; }
+.restaurant-shell.restaurant-luxury .ss-dish-missing h1 { max-width: 16ch; margin: 0 auto 1.75rem; font-size: clamp(2.5rem, 6vw, 4.5rem); }
+
+/* Review panel (PublicEngagement / PublicReviewsPreview markup), restyled only inside Sable & Stone */
+.restaurant-luxury .ss-review-slot .public-review-panel { width: auto; margin: 0; padding: clamp(1.25rem, 3vw, 2.25rem); border: 0; border-radius: 1.75rem; background: var(--restaurant-panel); color: var(--restaurant-ink); font: inherit; box-shadow: 0 1.5rem 3rem color-mix(in srgb, var(--restaurant-ink) 25%, transparent); }
+.restaurant-luxury .ss-review-slot .public-review-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.25rem; }
+.restaurant-luxury .ss-review-slot .public-review-eyebrow { margin: 0 0 .35rem; color: var(--restaurant-primary); font: 700 .75rem/1.3 var(--ss-body); letter-spacing: .14em; text-transform: uppercase; }
+.restaurant-shell.restaurant-luxury .ss-review-slot .public-review-heading h2 { color: inherit; font-size: clamp(1.5rem, 2.6vw, 2rem); font-weight: 700; }
+.restaurant-luxury .ss-review-slot .public-review-summary { margin: .5rem 0 0; color: var(--restaurant-muted); }
+.restaurant-luxury .ss-review-slot .public-review-summary strong { color: var(--restaurant-primary); font: 800 1.35rem var(--ss-display); }
+.restaurant-luxury .ss-review-slot :is(.public-review-add, .public-review-submit) { min-height: 48px; padding: 0 1.4rem; border: 2px solid var(--restaurant-primary); border-radius: 999px; background: var(--restaurant-primary); color: var(--ss-on-primary); font: 700 .95rem var(--ss-body); cursor: pointer; transition: transform .2s ease; }
+.restaurant-luxury .ss-review-slot :is(.public-review-add, .public-review-submit):hover:not(:disabled) { transform: translateY(-2px); }
+.restaurant-luxury .ss-review-slot .public-review-add[aria-expanded="true"] { background: transparent; color: var(--restaurant-primary); }
+.restaurant-luxury .ss-review-slot .public-review-card { margin: .75rem 0; padding: 1.25rem 1.4rem; border: 1px solid var(--restaurant-rule); border-radius: 1.25rem; background: var(--restaurant-paper); color: var(--restaurant-ink); }
+.restaurant-luxury .ss-review-slot .public-review-card-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+.restaurant-luxury .ss-review-slot .public-review-stars { color: var(--restaurant-primary); letter-spacing: .12em; }
+.restaurant-luxury .ss-review-slot time, .restaurant-luxury .ss-review-slot .public-review-name { color: var(--restaurant-muted); font-size: .88rem; }
+.restaurant-luxury .ss-review-slot .public-review-name { color: var(--restaurant-ink); font-weight: 700; }
+.restaurant-luxury .ss-review-slot .public-review-body { margin: .75rem 0; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.restaurant-luxury .ss-review-slot .public-review-empty { padding: 1.25rem; border: 2px dashed var(--restaurant-rule); border-radius: 1.25rem; background: var(--restaurant-paper); color: var(--restaurant-muted); }
+.restaurant-luxury .ss-review-slot .public-review-empty p { margin: 0; }
+.restaurant-luxury .ss-review-slot .public-review-form { display: grid; max-width: 44rem; gap: .5rem; margin: 1.5rem 0 0; padding: clamp(1.1rem, 3vw, 1.75rem); border: 1px solid var(--restaurant-rule); border-radius: 1.25rem; background: var(--restaurant-paper); color: var(--restaurant-ink); box-shadow: none; }
+.restaurant-shell.restaurant-luxury .ss-review-slot .public-review-form h3 { font-size: 1.45rem; font-weight: 700; }
+.restaurant-luxury .ss-review-slot .public-review-form > div > p { margin: .35rem 0 .5rem; color: var(--restaurant-muted); font-size: .92rem; }
+.restaurant-luxury .ss-review-slot .public-review-form label { margin-top: .5rem; font-weight: 700; font-size: .92rem; }
+.restaurant-luxury .ss-review-slot .public-review-form label span { color: var(--restaurant-muted); font-weight: 400; }
+.restaurant-luxury .ss-review-slot .public-review-form :is(input, select, textarea) { width: 100%; min-height: 48px; padding: .7rem .9rem; border: 2px solid var(--restaurant-rule); border-radius: .85rem; background: var(--restaurant-panel); color: var(--restaurant-ink); font: inherit; }
+.restaurant-luxury .ss-review-slot .public-review-form textarea { min-height: 8.5rem; resize: vertical; }
+.restaurant-luxury .ss-review-slot .public-review-form :is(input, select, textarea):focus { border-color: var(--restaurant-primary); outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--restaurant-primary) 30%, transparent); }
+.restaurant-luxury .ss-review-slot .public-review-submit { justify-self: start; margin-top: .75rem; }
+.restaurant-luxury .ss-review-slot .public-review-submit:disabled { cursor: wait; opacity: .7; }
+.restaurant-luxury .ss-review-slot :is(.public-review-success, .public-review-alert) { margin: 1rem 0; padding: .9rem 1.1rem; border-left: 4px solid var(--restaurant-primary); border-radius: 0 .75rem .75rem 0; background: var(--restaurant-paper); color: var(--restaurant-ink); }
+
+/* ---------- About ---------- */
+.restaurant-luxury .ss-about-story { padding-top: clamp(1rem, 3vw, 2.5rem); }
+.restaurant-luxury .ss-about-story .ss-pill { margin-top: 1.75rem; }
+.restaurant-luxury .ss-quote-band { padding: clamp(4.5rem, 10vw, 9rem) 0; background: var(--restaurant-primary); color: var(--ss-on-primary); text-align: center; }
+.restaurant-luxury .ss-quote-band-mark { display: block; height: .5em; font: 900 clamp(6rem, 12vw, 10rem)/1 var(--ss-display); }
+.restaurant-luxury .ss-quote-band blockquote { max-width: 20ch; margin: 0 auto; font: 800 clamp(2.4rem, 6.5vw, 5.75rem)/1 var(--ss-display); font-variation-settings: "SOFT" 100; letter-spacing: -.035em; text-wrap: balance; overflow-wrap: anywhere; }
+
+/* ---------- Gallery page ---------- */
+.restaurant-luxury .ss-gallery-wall { padding: 0 0 var(--ss-space); background: var(--restaurant-paper); }
+.restaurant-luxury .ss-masonry { columns: 3 18rem; column-gap: clamp(.75rem, 1.5vw, 1.25rem); }
+.restaurant-luxury .ss-masonry-item { position: relative; overflow: hidden; margin: 0 0 clamp(.75rem, 1.5vw, 1.25rem); border-radius: var(--ss-radius); background: var(--restaurant-panel); break-inside: avoid; }
+.restaurant-luxury .ss-masonry-item > :is(img, .restaurant-image-fallback) { aspect-ratio: 4 / 5; }
+.restaurant-luxury .ss-masonry-item--1 > :is(img, .restaurant-image-fallback) { aspect-ratio: 1; }
+.restaurant-luxury .ss-masonry-item--2 > :is(img, .restaurant-image-fallback) { aspect-ratio: 4 / 3; }
+.restaurant-luxury .ss-masonry-item figcaption { position: absolute; bottom: .75rem; left: .75rem; max-width: calc(100% - 1.5rem); padding: .35rem .8rem; border-radius: 999px; background: var(--restaurant-panel); color: var(--restaurant-ink); font-size: .85rem; font-weight: 600; }
+
+/* ---------- Team ---------- */
+.restaurant-luxury .ss-team-section { padding: 0 0 var(--ss-space); background: var(--restaurant-paper); }
+.restaurant-luxury .ss-team-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: clamp(1.5rem, 3vw, 2.5rem); }
+.restaurant-luxury .ss-team-card { min-width: 0; }
+.restaurant-luxury .ss-team-portrait { display: block; overflow: hidden; margin-bottom: 1.25rem; aspect-ratio: 4 / 5; border-radius: var(--ss-radius); box-shadow: var(--ss-shadow); }
+.restaurant-luxury .ss-team-card .ss-eyebrow { color: var(--restaurant-primary); }
+.restaurant-shell.restaurant-luxury .ss-team-card h2 { margin-top: .4rem; font-size: clamp(1.6rem, 2.4vw, 2.1rem); }
+.restaurant-luxury .ss-team-bio { margin-top: .75rem; color: var(--restaurant-muted); }
+
+/* ---------- Contact ---------- */
+.restaurant-luxury .ss-contact-visit { border-top: 0; padding-top: 0; background: var(--restaurant-paper); }
+.restaurant-luxury .ss-contact-visit address { margin-top: 0; }
+.restaurant-luxury .ss-contact-photo { display: block; overflow: hidden; margin-top: 2.5rem; aspect-ratio: 16 / 10; border-radius: var(--ss-radius); box-shadow: var(--ss-shadow); }
+
+/* ---------- Phase 2 responsive ---------- */
+@media (max-width: 1100px) {
+  .restaurant-luxury .ss-menu-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 899px) {
+  .restaurant-luxury .ss-dish-hero { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  .restaurant-luxury .ss-dish-hero-plate { width: min(80vw, 26rem); }
+  .restaurant-luxury .ss-dish-info { padding: 2.25rem var(--ss-gutter) 3rem; }
+}
+/* Mobile menu cards switch to a compact horizontal layout so long menus (up to 100 dishes a section) stay scannable. */
+@media (max-width: 639px) {
+  .restaurant-luxury .ss-menu-section-head { grid-template-columns: auto minmax(0, 1fr); }
+  .restaurant-luxury .ss-menu-section-count { grid-column: 2; }
+  .restaurant-luxury .ss-menu-grid { grid-template-columns: minmax(0, 1fr); gap: .85rem; padding-top: 0; }
+  .restaurant-luxury .ss-menu-card { flex-direction: row; align-items: flex-start; gap: 1rem; padding: 1rem; border-radius: 1.25rem; text-align: left; }
+  .restaurant-luxury .ss-menu-card-plate { width: 5.5rem; margin: 0; border-width: .25rem; box-shadow: none; }
+  .restaurant-luxury .ss-plate--type.ss-menu-card-plate > span { font-size: 1.75rem; }
+  .restaurant-luxury .ss-menu-card-body { align-items: stretch; }
+  .restaurant-shell.restaurant-luxury .ss-menu-card-name { font-size: 1.2rem; }
+  .restaurant-luxury .ss-menu-card-description { -webkit-line-clamp: 3; font-size: .92rem; margin-bottom: .75rem; }
+  .restaurant-luxury .ss-menu-card .ss-dish-meta { padding-top: .6rem; }
+  .restaurant-luxury .ss-masonry { columns: 2; }
+  .restaurant-luxury .ss-dish-nav { padding-top: .5rem; }
+}

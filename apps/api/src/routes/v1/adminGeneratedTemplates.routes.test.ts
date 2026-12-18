@@ -158,7 +158,7 @@ test("generated defaults and visibility routes require CSRF, validate IDs/config
   assert.equal(savedBody.data.createdAt, time.toISOString());
 
   const contentConfig = createInitialCafeTemplateDefaults("modern-editorial");
-  contentConfig.businessName = "Saved generated cafÃ© content";
+  contentConfig.businessName = "Saved generated café content";
   contentConfig.menu!.title = "Saved menu title";
   const saveContentUrl = `${url}/generated-route-test-1234/defaults`;
   const saveContentWithoutCsrf = await fetch(saveContentUrl, { method: "PUT", headers: authHeaders, body: JSON.stringify({ expectedRevision: 1, designConfig: config, contentConfig }) });
@@ -168,7 +168,7 @@ test("generated defaults and visibility routes require CSRF, validate IDs/config
   const savedContentResponse = await fetch(saveContentUrl, { method: "PUT", headers: { ...authHeaders, "x-csrf-token": csrf }, body: JSON.stringify({ expectedRevision: 1, designConfig: config, contentConfig }) });
   assert.equal(savedContentResponse.status, 200, await savedContentResponse.clone().text());
   const savedContentBody = await savedContentResponse.json() as { data: { contentConfig: { businessName: string; menu: { title: string } }; contentRevision: number; generationMetadata?: { model: string } } };
-  assert.equal(savedContentBody.data.contentConfig.businessName, "Saved generated cafÃ© content");
+  assert.equal(savedContentBody.data.contentConfig.businessName, "Saved generated café content");
   assert.equal(savedContentBody.data.contentConfig.menu.title, "Saved menu title");
   assert.equal(savedContentBody.data.contentRevision, 2);
   assert.equal(savedContentBody.data.generationMetadata?.model, "gemini-test");

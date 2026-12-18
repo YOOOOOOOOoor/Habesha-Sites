@@ -280,7 +280,28 @@ const PersonalEducationSchema = z.object({
   endDate: z.string().trim().max(40).optional(),
   description: z.string().max(2000).optional(),
 }).strict();
+/**
+ * A Personal portfolio project: the shared project fields plus optional case-study details used by
+ * project detail pages. Every added field is optional, so all existing Personal content still parses.
+ * Only the Personal family uses this superset; SharedPortfolioModuleSchema is unchanged.
+ */
+export const PersonalPortfolioProjectSchema = SharedPortfolioModuleSchema.shape.projects.element.extend({
+  category: z.string().trim().max(80).optional(),
+  year: z.string().trim().max(40).optional(),
+  role: z.string().trim().max(160).optional(),
+  technologies: z.array(NonEmptyTextSchema.max(60)).max(30).optional(),
+  body: z.string().max(10000).optional(),
+  challenge: z.string().max(5000).optional(),
+  solution: z.string().max(5000).optional(),
+  gallery: z.array(SharedMediaReferenceSchema).max(24).optional(),
+}).strict();
+export type PersonalPortfolioProject = z.infer<typeof PersonalPortfolioProjectSchema>;
+const PersonalPortfolioModuleSchema = z.object({
+  version: z.literal(1),
+  projects: z.array(PersonalPortfolioProjectSchema).max(200),
+}).strict();
 const PersonalContentModulesSchema = SharedContentModulesSchema.extend({
+  portfolio: PersonalPortfolioModuleSchema.optional(),
   skills: z.object({ version: z.literal(1), items: z.array(PersonalSkillSchema).max(200) }).strict().optional(),
   experience: z.object({ version: z.literal(1), items: z.array(PersonalRoleSchema).max(100) }).strict().optional(),
   education: z.object({ version: z.literal(1), items: z.array(PersonalEducationSchema).max(100) }).strict().optional(),

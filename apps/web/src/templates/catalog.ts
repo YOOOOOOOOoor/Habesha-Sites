@@ -159,8 +159,8 @@ const additionalTemplates: CatalogTemplate[] = newBuiltIns.map((definition) => C
       ? restaurantDefaultContent(definition.displayName, "modern")
       : makeSharedDefault(definition.displayName, definition.description),
   defaultDesign: definition.id === "restaurant-heritage" ? {
-    palette: { primary: "#A77B42", accent: "#C6A56A", background: "#171513", surface: "#211E1A", text: "#F3EBDD", mutedText: "#B9AE9D", border: "#40372B" },
-    typography: { headingFont: "Cormorant Garamond", bodyFont: "DM Sans" },
+    palette: { primary: "#C42A1C", accent: "#241A15", background: "#F6ECDC", surface: "#FFF8EE", text: "#241A15", mutedText: "#6E5E52", border: "#E3D3BC" },
+    typography: { headingFont: "Fraunces", bodyFont: "DM Sans" },
     rendererOptions: { treatment: "luxury-editorial" },
   } : definition.id === "restaurant-modern" ? {
     palette: { primary: "#E35E36", accent: "#D6EF61", background: "#F5F2EA", surface: "#FFFFFF", text: "#1C211D", mutedText: "#5D645E", border: "#D9DDD5" },
@@ -207,7 +207,7 @@ const personalTemplates: CatalogTemplate[] = ([
   }, capabilities: { modules: ["portfolio", "services", "testimonials"], sections: ["hero", "about", "gallery", "contact", "services", "portfolio", "testimonials"] } });
 });
 
-/** The twelve application-defined templates. Generated cafÃ© entries are adapted separately. */
+/** The twelve application-defined templates. Generated café entries are adapted separately. */
 export const builtInTemplateCatalog: readonly CatalogTemplate[] = [...cafeTemplates, ...newCafeTemplates, ...additionalTemplates, ...personalTemplates, ecommerceTemplate];
 
 export interface CatalogVisibilityState {
@@ -317,7 +317,7 @@ export type CatalogWebsiteResolution = {
   catalogTemplateIdWasPresent: true;
 };
 
-/** Resolves old cafÃ© content without altering it; new catalog identities take precedence when present. */
+/** Resolves old café content without altering it; new catalog identities take precedence when present. */
 export function resolveWebsiteTemplateIdentity(input: {
   catalogTemplateId?: string | null;
   content: unknown;
@@ -343,7 +343,7 @@ export function resolveWebsiteTemplateIdentity(input: {
         template: CatalogTemplateSchema.parse({
           id: generatedId,
           category: "cafe-bakery",
-          displayName: "Generated cafÃ© template",
+          displayName: "Generated café template",
           source: { kind: "generated", generatedTemplateId: generatedId },
           rendererKey: "cafe-legacy",
           contentCompatibility: { family: "cafe", version: "3" },
@@ -373,7 +373,7 @@ export function resolveWebsiteTemplateIdentity(input: {
     : content.presentation.design;
   const cafeEntry = builtInTemplateCatalog.find((entry) => entry.id === presentationDesignId)
     ?? legacyCafeTemplateForExistingAssignment(presentationDesignId);
-  if (!cafeEntry) throw new Error("The legacy cafÃ© presentation design is not registered.");
+  if (!cafeEntry) throw new Error("The legacy café presentation design is not registered.");
   return {
     kind: "legacy-cafe",
     catalogTemplate: cafeEntry,

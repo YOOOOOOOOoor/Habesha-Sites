@@ -88,7 +88,7 @@ test("preview keeps a 428 by 636 outer frame and scales device viewports into it
 
 test("platform administration navigation remains available on editor routes", () => {
   const layout = readFileSync(new URL("../../app/layouts/AdminLayout.tsx", import.meta.url), "utf8");
-  assert.match(layout, /Habesha Sites/u);
+  assert.match(layout, /Ethio Sites/u);
   assert.match(layout, /Platform administration/u);
   assert.match(layout, /label: "Overview"/u);
   assert.match(layout, /label: "Websites"/u);

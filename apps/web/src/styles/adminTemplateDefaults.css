@@ -2,32 +2,6 @@
   color: var(--foreground);
 }
 
-.template-defaults-workspace [class~="bg-white"],
-.template-defaults-workspace [class*="bg-[#"] {
-  background-color: var(--card) !important;
-}
-
-.template-defaults-workspace [class*="border-[#"] {
-  border-color: var(--border) !important;
-}
-
-.template-defaults-workspace [class*="text-[#"] {
-  color: var(--foreground) !important;
-}
-
-.template-defaults-workspace [class*="text-[#758078]"],
-.template-defaults-workspace [class*="text-[#68746b]"],
-.template-defaults-workspace [class*="text-[#66736a]"],
-.template-defaults-workspace [class*="text-[#5c6a60]"] {
-  color: var(--muted-foreground) !important;
-}
-
-.template-defaults-workspace [class*="text-[#176b4e]"],
-.template-defaults-workspace [class*="text-[#28724f]"],
-.template-defaults-workspace [class*="text-[#438365]"] {
-  color: var(--primary) !important;
-}
-
 .template-defaults-workspace input:not([type="checkbox"]):not([type="color"]),
 .template-defaults-workspace textarea,
 .template-defaults-workspace select {

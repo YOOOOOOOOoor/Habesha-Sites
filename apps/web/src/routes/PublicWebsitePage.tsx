@@ -1,12 +1,13 @@
 import { NotFoundPage } from "@/routes/NotFoundPage";
 import type { PublicWebsiteData } from "@/templates/cafe/publicWebsiteData";
 import { parseTemplateContent } from "@/templates/registry";
-import { PersonalWebsiteContentV1Schema, SharedWebsiteContentV1Schema, createMenuItemRouteKey, parseMenuItemRouteKey } from "@habesha/contracts";
+import { PersonalWebsiteContentV1Schema, SharedWebsiteContentV1Schema, createMenuItemRouteKey, parseMenuItemRouteKey, type PersonalWebsiteContentV1 } from "@habesha/contracts";
 import { useLocation, useNavigate } from "react-router";
 import { PublicEngagement } from "@/features/customer/PublicEngagement";
 import { resolvePublicItemMetadata } from "./publicItemMetadata.js";
 import { resolveWebsiteTemplateIdentity } from "@/templates/catalog";
 import { resolvePublicRenderer, type PublicRendererContext } from "@/templates/rendererRegistry";
+import { PORTFOLIO_RENDERER_KEY, findPortfolioProject } from "@/templates/personal/portfolioProjectRoutes";
 
 interface PublicWebsitePageProps { websiteData?: PublicWebsiteData; }
 
@@ -65,12 +66,18 @@ export function PublicWebsitePage({ websiteData }: PublicWebsitePageProps) {
     const personalPage = parsedContent.data.schema.family === "personal" && relativePath !== "/"
       ? parsedContent.data.pages.find((page) => normalizePersonalPagePath(page.path) === relativePath)
       : undefined;
-    if (parsedContent.data.schema.family === "personal" && relativePath !== "/" && !personalPage) return <NotFoundPage />;
+    // A custom page always wins; otherwise The Portfolio also serves project detail pages at /projects/<id>.
+    const siteContent = parsedContent.data;
+    const personalProject = siteContent.schema.family === "personal" && relativePath !== "/" && !personalPage && templateIdentity.catalogTemplate.rendererKey === PORTFOLIO_RENDERER_KEY
+      ? findPortfolioProject(siteContent as PersonalWebsiteContentV1, relativePath)
+      : undefined;
+    if (parsedContent.data.schema.family === "personal" && relativePath !== "/" && !personalPage && !personalProject) return <NotFoundPage />;
     const routePath = `${location.pathname}${location.search}${location.hash}`;
     const rendererContext: PublicRendererContext = {
       template: templateIdentity.catalogTemplate,
       content: parsedContent.data,
       ...(personalPage ? { personalPage } : {}),
+      ...(personalProject ? { personalProject } : {}),
       designConfiguration: runtimeData.designConfiguration ?? templateIdentity.catalogTemplate.defaultDesign,
       mode: "published",
       media: {
@@ -86,13 +93,14 @@ export function PublicWebsitePage({ websiteData }: PublicWebsitePageProps) {
       actions: { platformBrandingEnabled: runtimeData.platformBrandingEnabled },
     };
     const Renderer = resolvePublicRenderer(templateIdentity.catalogTemplate.rendererKey);
-    const title = personalPage?.title || parsedContent.data.seo.title || parsedContent.data.identity.name;
-    const description = personalPage?.content?.slice(0, 500) || parsedContent.data.seo.description || parsedContent.data.identity.tagline || "";
+    const projectTitle = personalProject ? `${personalProject.project.title} · ${parsedContent.data.identity.name}` : undefined;
+    const title = personalPage?.title || projectTitle || parsedContent.data.seo.title || parsedContent.data.identity.name;
+    const description = personalPage?.content?.slice(0, 500) || personalProject?.project.description?.slice(0, 500) || parsedContent.data.seo.description || parsedContent.data.identity.tagline || "";
     const configuredOrigin = import.meta.env?.PUBLIC_SITE_ORIGIN?.trim();
     const publicOrigin = configuredOrigin && /^https?:\/\//iu.test(configuredOrigin) ? new URL(configuredOrigin).origin : undefined;
     const canonicalPath = location.pathname.startsWith(`${basePath}/`) || location.pathname === basePath ? location.pathname : basePath;
     const canonicalUrl = publicOrigin ? new URL(canonicalPath, publicOrigin).toString() : undefined;
-    const socialImage = personalPage?.image?.url ?? parsedContent.data.seo.openGraphImageUrl ?? parsedContent.data.seo.socialImage?.url;
+    const socialImage = personalPage?.image?.url ?? personalProject?.project.image?.url ?? parsedContent.data.seo.openGraphImageUrl ?? parsedContent.data.seo.socialImage?.url;
     return <>
       <title>{title}</title>
       {description && <meta name="description" content={description} />}

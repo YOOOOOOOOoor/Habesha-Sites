@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { Eye, EyeOff, Pencil, Star } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Eye, EyeOff, Pencil } from "lucide-react";
 import { Link, useParams } from "react-router";
-import { toast } from "sonner";
+import { PageHeader } from "@/components/ui/panel";
+import { buttonClassName } from "@/components/ui/button";
 import {
   CafeWebsiteContentV3Schema,
   type CatalogTemplate,
@@ -11,12 +12,12 @@ import {
 import { fetchTemplateDefaults } from "@/features/admin/templateDefaultsApi";
 import { AdminTemplateDefaultsEditor } from "@/routes/AdminTemplateDefaultsEditor";
 import { fetchAdminCafeTemplates } from "@/features/admin/generatedTemplateApi";
-import { fetchAdminTemplateVisibility, updateTemplateFeatured, updateTemplateVisibility, type TemplateVisibility } from "@/features/admin/templateVisibilityApi";
-import { ApiError as ClientApiError } from "@/lib/apiClient";
+import { fetchAdminTemplateVisibility, updateTemplateVisibility, type TemplateVisibility } from "@/features/admin/templateVisibilityApi";
 import { builtInTemplateCatalog } from "@/templates/catalog";
 import { templatePreviewPath } from "@/templates/templatePreviewCatalog";
 import { TEMPLATE_PALETTE_PRESETS } from "@/templates/templatePalettePresets";
 import "@/styles/adminTemplateLibrary.css";
+import { CatalogTemplateCardPreview, GeneratedTemplateCardPreview } from "./AdminTemplateCardPreview";
 
 const categoryLabels: Record<CatalogTemplate["category"], string> = {
   restaurant: "Restaurant",
@@ -65,45 +66,19 @@ function catalogThumbnailPalette(template: CatalogTemplate): ThumbnailPalette {
   return cafeThumbnailPalette(template);
 }
 
-function TemplateManagementThumbnail({ name, category, palette }: { name: string; category: string; palette: ThumbnailPalette }) {
-  const style = {
-    "--management-thumb-primary": palette.primary,
-    "--management-thumb-accent": palette.accent,
-    "--management-thumb-background": palette.background,
-    "--management-thumb-surface": palette.surface,
-    "--management-thumb-text": palette.text,
-    "--management-thumb-border": palette.border,
-  } as CSSProperties;
-
-  return <div aria-label={`${name} visual thumbnail`} className="admin-template-thumbnail" role="img" style={style}>
-    <div className="admin-template-thumbnail__browser"><span /><span /><span /><i /></div>
-    <div className="admin-template-thumbnail__site">
-      <div className="admin-template-thumbnail__nav"><b>{name.slice(0, 1)}</b><i /><i /><i /><i /></div>
-      <div className="admin-template-thumbnail__hero">
-        <div><small>{category}</small><strong>{name}</strong><i /><i /><em>Explore</em></div>
-        <span aria-hidden="true" />
-      </div>
-      <div className="admin-template-thumbnail__footer"><i /><i /><i /></div>
-    </div>
-  </div>;
-}
-
-function TemplateCardActions({ name, previewPath, editPath, visible, featured, featuredDisabled = false, busy, onVisibilityChange, onFeaturedChange }: {
+/** Featured templates are chosen in the Home page editor, not here. */
+function TemplateCardActions({ name, previewPath, editPath, visible, busy, onVisibilityChange }: {
   name: string;
   previewPath: string;
   editPath: string;
   visible: boolean;
-  featured: boolean;
-  featuredDisabled?: boolean;
   busy: boolean;
   onVisibilityChange(): void;
-  onFeaturedChange(): void;
 }) {
   return <div className="mt-auto grid grid-cols-2 gap-2 pt-4">
     <Link aria-label={`Preview ${name}`} className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-primary px-2 text-xs font-semibold text-primary-foreground hover:bg-primary-hover sm:text-sm" to={previewPath}><Eye aria-hidden="true" size={15} />Preview</Link>
     <Link aria-label={`Edit defaults for ${name}`} className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-border px-2 text-xs font-semibold text-secondary-foreground hover:bg-muted sm:text-sm" to={editPath}><Pencil aria-hidden="true" size={14} />Edit defaults</Link>
-    <button aria-label={`${visible ? "Hide" : "Show"} ${name}`} className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-muted px-2 text-xs font-semibold text-secondary-foreground disabled:opacity-60 sm:text-sm" disabled={busy} onClick={onVisibilityChange} type="button">{visible ? <EyeOff aria-hidden="true" size={14} /> : <Eye aria-hidden="true" size={14} />}{visible ? "Hide" : "Show"}</button>
-    <button aria-label={`${featured ? "Remove" : "Mark"} ${name} ${featured ? "from Featured" : "as Featured"}`} aria-pressed={featured} className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border px-2 text-xs font-semibold disabled:opacity-50 sm:text-sm ${featured ? "border-amber-300 bg-amber-50 text-amber-900" : "border-border text-secondary-foreground hover:bg-muted"}`} disabled={busy || featuredDisabled} onClick={onFeaturedChange} title={featuredDisabled ? featured ? "Archived templates cannot appear in public hero previews. Remove Featured if desired." : "Archived templates cannot be featured for public hero previews." : visible ? "Featured templates may appear in the public homepage hero." : "This template is hidden. Its Featured setting is preserved, but it will not appear publicly until shown."} type="button"><Star aria-hidden="true" fill={featured ? "currentColor" : "none"} size={14}/>{featured ? "Featured" : "Feature"}</button>
+    <button aria-label={`${visible ? "Hide" : "Show"} ${name}`} className="col-span-2 inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-muted px-2 text-xs font-semibold text-secondary-foreground disabled:opacity-60 sm:text-sm" disabled={busy} onClick={onVisibilityChange} type="button">{visible ? <EyeOff aria-hidden="true" size={14} /> : <Eye aria-hidden="true" size={14} />}{visible ? "Hide" : "Show"}</button>
   </div>;
 }
 
@@ -119,32 +94,30 @@ function fetchAllGeneratedTemplates(): Promise<GeneratedTemplate[]> {
   })();
 }
 
-function GeneratedTemplateCard({ template, featured, busy, onVisibilityChange, onFeaturedChange }: { template: GeneratedTemplate; featured: boolean; busy: boolean; onVisibilityChange(): void; onFeaturedChange(): void }) {
-  return <article data-generated-template-id={template.templateId} data-template-visible={template.isVisible} data-template-featured={featured} className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm">
-    <TemplateManagementThumbnail name={template.displayName} category={categoryLabels[template.category]} palette={template.designConfig.palette} />
-    <div className="flex flex-1 flex-col p-4"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><h3 className="font-semibold text-foreground">{template.displayName}</h3><p className="mt-1 line-clamp-2 text-sm leading-5 text-muted-foreground">{template.description}</p><p className="mt-2 text-xs font-medium text-muted-foreground">{categoryLabels[template.category]}</p></div><div className="flex shrink-0 flex-col items-end gap-1"><span className="rounded-full bg-muted px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{template.status}</span><span className={`rounded-full px-2 py-1 text-[10px] font-semibold ${template.isVisible ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200" : "bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-200"}`}>{template.isVisible ? "Visible" : "Hidden"}</span></div></div>
-      {template.status === "archived" && <p className="mt-3 text-xs text-amber-800">Archived templates are excluded from public hero previews.</p>}
-      {!template.isVisible && template.status !== "archived" && <p className="mt-3 text-xs text-amber-800">Hidden templates do not appear in public hero previews. Featured is stored independently.</p>}
-      <TemplateCardActions name={template.displayName} previewPath={templatePreviewPath({ category: template.category, id: template.templateId })} editPath={`/admin/template-defaults/${encodeURIComponent(template.templateId)}`} visible={template.isVisible} featured={featured} featuredDisabled={template.status === "archived" && !featured} busy={busy} onVisibilityChange={onVisibilityChange} onFeaturedChange={onFeaturedChange} />
+function GeneratedTemplateCard({ template, busy, onVisibilityChange }: { template: GeneratedTemplate; busy: boolean; onVisibilityChange(): void }) {
+  return <article data-generated-template-id={template.templateId} data-template-visible={template.isVisible} className="flex min-w-0 flex-col overflow-hidden rounded-card border border-border bg-card shadow-raised">
+    <GeneratedTemplateCardPreview background={template.designConfig.palette.background} designConfig={template.designConfig} name={template.displayName} templateId={template.templateId} visible={template.isVisible}/>
+    <div className="flex flex-1 flex-col p-4"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><h3 className="font-semibold text-foreground">{template.displayName}</h3><p className="mt-1 line-clamp-2 text-sm leading-5 text-muted-foreground">{template.description}</p><p className="mt-2 text-xs font-medium text-muted-foreground">{categoryLabels[template.category]}</p></div><div className="flex shrink-0 flex-col items-end gap-1"><span className="rounded-full bg-muted px-2 py-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{template.status}</span><span className={`rounded-full px-2 py-1 text-xs font-semibold ${template.isVisible ? "bg-success-soft text-success" : "bg-warning-soft text-warning"}`}>{template.isVisible ? "Visible" : "Hidden"}</span></div></div>
+      {template.status === "archived" && <p className="mt-3 text-xs text-warning">Archived templates never appear on the public site.</p>}
+      {!template.isVisible && template.status !== "archived" && <p className="mt-3 text-xs text-warning">Hidden templates never appear on the public site, including the homepage.</p>}
+      <TemplateCardActions name={template.displayName} previewPath={templatePreviewPath({ category: template.category, id: template.templateId })} editPath={`/admin/template-defaults/${encodeURIComponent(template.templateId)}`} visible={template.isVisible} busy={busy} onVisibilityChange={onVisibilityChange} />
     </div>
   </article>;
 }
 
-function BuiltInTemplateCard({ template, visible, featured = false, isDefault = false, palette, busy, onVisibilityChange, onFeaturedChange = () => undefined }: {
+function BuiltInTemplateCard({ template, visible, isDefault = false, palette, busy, onVisibilityChange }: {
   template: CatalogTemplate;
   visible: boolean;
-  featured?: boolean;
   isDefault?: boolean;
   palette: ThumbnailPalette;
   busy: boolean;
   onVisibilityChange(): void;
-  onFeaturedChange?(): void;
 }) {
-  return <article key={template.id} data-template-id={template.id} data-template-visible={visible} data-template-featured={featured} className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm">
-    <TemplateManagementThumbnail name={template.displayName} category={categoryLabels[template.category]} palette={palette}/>
-    <div className="flex flex-1 flex-col p-4"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><h3 className="font-semibold text-foreground">{template.displayName}</h3><p className="mt-1 line-clamp-2 text-sm leading-5 text-muted-foreground">{template.description}</p><p className="mt-2 text-xs font-medium text-muted-foreground">{categoryLabels[template.category]}</p></div><div className="flex shrink-0 flex-col items-end gap-1">{isDefault && <span className="rounded-full bg-muted px-2 py-1 text-[10px] font-semibold text-muted-foreground">Platform default</span>}<span className={`rounded-full px-2 py-1 text-[10px] font-semibold ${visible ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200" : "bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-200"}`}>{visible ? "Visible" : "Hidden"}</span></div></div>
-      {!visible && <p className="mt-3 text-xs text-amber-800">Hidden templates do not appear in public hero previews. Featured is stored independently.</p>}
-      <TemplateCardActions name={template.displayName} previewPath={templatePreviewPath(template)} editPath={`/admin/template-defaults/${encodeURIComponent(template.id)}`} visible={visible} featured={featured} busy={busy} onVisibilityChange={onVisibilityChange} onFeaturedChange={onFeaturedChange}/>
+  return <article key={template.id} data-template-id={template.id} data-template-visible={visible} className="flex min-w-0 flex-col overflow-hidden rounded-card border border-border bg-card shadow-raised">
+    <CatalogTemplateCardPreview background={palette.background} template={template}/>
+    <div className="flex flex-1 flex-col p-4"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><h3 className="font-semibold text-foreground">{template.displayName}</h3><p className="mt-1 line-clamp-2 text-sm leading-5 text-muted-foreground">{template.description}</p><p className="mt-2 text-xs font-medium text-muted-foreground">{categoryLabels[template.category]}</p></div><div className="flex shrink-0 flex-col items-end gap-1">{isDefault && <span className="rounded-full bg-muted px-2 py-1 text-xs font-semibold text-muted-foreground">Platform default</span>}<span className={`rounded-full px-2 py-1 text-xs font-semibold ${visible ? "bg-success-soft text-success" : "bg-warning-soft text-warning"}`}>{visible ? "Visible" : "Hidden"}</span></div></div>
+      {!visible && <p className="mt-3 text-xs text-warning">Hidden templates never appear on the public site, including the homepage.</p>}
+      <TemplateCardActions name={template.displayName} previewPath={templatePreviewPath(template)} editPath={`/admin/template-defaults/${encodeURIComponent(template.id)}`} visible={visible} busy={busy} onVisibilityChange={onVisibilityChange}/>
     </div>
   </article>;
 }
@@ -192,8 +165,6 @@ export function AdminTemplatesPage() {
   }, [generatedRefresh]);
 
   const visibilityById = new Map(templateVisibility.map((entry) => [entry.templateId, entry.isVisible]));
-  const featuredById = new Map(templateVisibility.map((entry) => [entry.templateId, entry.isFeatured]));
-  const featuredCount = templateVisibility.filter((entry) => entry.isFeatured).length;
   const cafeTemplates = Array.from(cafeTemplateById.values());
   const visibleCafeTemplates = cafeTemplates.filter((template) => visibilityById.get(template.id) ?? true);
   const hiddenCafeTemplates = cafeTemplates.filter((template) => !(visibilityById.get(template.id) ?? true));
@@ -233,35 +204,13 @@ export function AdminTemplatesPage() {
       }
     }).catch((error: unknown) => setVisibilityError(error instanceof Error ? error.message : "Template visibility could not be updated.")).finally(() => setVisibilityBusyId(undefined));
   };
-  const changeFeatured = (templateId: string, featured: boolean) => {
-    if (visibilityLoading) return;
-    if (featured && !featuredById.get(templateId) && featuredCount >= 3) {
-      toast.warning("You can feature a maximum of 3 templates.");
-      return;
-    }
-    if (!featured && featuredById.get(templateId) && featuredCount <= 1) {
-      toast.warning("You must have at least 1 Featured template.");
-      return;
-    }
-    setVisibilityError(undefined);
-    setVisibilityBusyId(templateId);
-    void updateTemplateFeatured(templateId, featured).then((updated) => {
-      setTemplateVisibility((current) => [...current.filter((entry) => entry.templateId !== templateId), updated]);
-    }).catch((error: unknown) => {
-      if (error instanceof ClientApiError && (error.code === "FEATURED_TEMPLATE_LIMIT_REACHED" || error.code === "FEATURED_TEMPLATE_MINIMUM_REQUIRED")) toast.warning(error.message);
-      else setVisibilityError(error instanceof Error ? error.message : "Template Featured state could not be updated.");
-    }).finally(() => setVisibilityBusyId(undefined));
-  };
 
   return <div className="admin-template-library mx-auto max-w-[1380px] space-y-7">
-    <header className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-5 sm:flex-row sm:items-end sm:justify-between sm:p-6">
-      <div><p className="text-sm font-semibold text-primary">Website design</p><h1 className="mt-1 text-3xl font-semibold tracking-[-0.04em] text-foreground">Template Library</h1><p className="mt-2 text-xs font-semibold text-muted-foreground" role="status">{visibilityLoading ? "Loading Featured count…" : `${featuredCount} of 3 Featured templates`}</p></div>
-      <Link to="/admin/templates/hidden" className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg border border-border bg-background px-4 text-sm font-semibold text-foreground hover:bg-muted"><EyeOff aria-hidden="true" size={15} />Hidden Templates <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{visibilityLoading || generatedLoading || visibilityError || generatedError ? "…" : hiddenTemplateCount}</span></Link>
-    </header>
+    <PageHeader title="Template Library" description={<>Choose which templates the homepage features in the <Link className="font-semibold text-brass underline-offset-2 hover:underline" to="/admin/homepage?section=templates">Home page editor</Link>.</>} actions={<Link to="/admin/templates/hidden" className={buttonClassName({ variant: "secondary" })}><EyeOff aria-hidden="true" size={15} />Hidden Templates <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs tabular-nums text-muted-foreground">{visibilityLoading || generatedLoading || visibilityError || generatedError ? "…" : hiddenTemplateCount}</span></Link>}/>
 
     {defaultsLoading && <p className="rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground" role="status">Loading saved template defaults…</p>}
-    {defaultsError && <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950" role="alert">Saved defaults could not be loaded. Showing catalog thumbnails until defaults are available. {defaultsError}</p>}
-    {visibilityError && <p className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800" role="alert">{visibilityError}</p>}
+    {defaultsError && <p className="rounded-xl border border-warning/30 bg-warning-soft p-4 text-sm text-warning" role="alert">Saved defaults could not be loaded. Showing catalog thumbnails until defaults are available. {defaultsError}</p>}
+    {visibilityError && <p className="rounded-xl border border-danger/30 bg-danger-soft p-4 text-sm text-danger" role="alert">{visibilityError}</p>}
 
     <nav aria-label="Template categories" className="flex gap-2 overflow-x-auto rounded-xl border border-border bg-card p-2">
       {categoryFilters.map(([id, label, count]) => <button key={id} aria-pressed={categoryFilter === id} className={`inline-flex min-h-10 shrink-0 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors ${categoryFilter === id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`} onClick={() => setCategoryFilter(id)} type="button">{label}<span className={`rounded-full px-2 py-0.5 text-xs ${categoryFilter === id ? "bg-primary-foreground/15 text-primary-foreground" : "bg-muted text-muted-foreground"}`}>{count}</span></button>)}
@@ -270,31 +219,31 @@ export function AdminTemplatesPage() {
     {showCafe && <section aria-labelledby="cafe-templates-title" className="space-y-4">
       <header><p className="text-sm font-semibold text-primary">Café & Bakery · Available</p><h2 id="cafe-templates-title" className="text-2xl font-semibold">Café & Bakery templates</h2></header>
       <p className="text-xs text-muted-foreground">{visibleCafeTemplates.length} visible designs</p>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">{visibleCafeTemplates.map((template) => <BuiltInTemplateCard key={template.id} template={template} visible featured={featuredById.get(template.id) ?? false} palette={cafeThumbnailPalette(template, defaultById.get(template.id) ?? CafeWebsiteContentV3Schema.parse(template.defaultContent))} isDefault={template.id === "modern-editorial"} busy={visibilityBusyId !== undefined} onVisibilityChange={() => changeVisibility(template.id, false)} onFeaturedChange={() => changeFeatured(template.id, !(featuredById.get(template.id) ?? false))}/>)}</div>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">{visibleCafeTemplates.map((template) => <BuiltInTemplateCard key={template.id} template={template} visible palette={cafeThumbnailPalette(template, defaultById.get(template.id) ?? CafeWebsiteContentV3Schema.parse(template.defaultContent))} isDefault={template.id === "modern-editorial"} busy={visibilityBusyId !== undefined} onVisibilityChange={() => changeVisibility(template.id, false)}/>)}</div>
     </section>}
 
     {showRestaurant && <section aria-labelledby="restaurant-templates-title" className="space-y-4">
       <header><p className="text-sm font-semibold text-primary">Restaurant · Available</p><h2 id="restaurant-templates-title" className="text-2xl font-semibold">Restaurant templates</h2></header>
       <p className="text-xs text-muted-foreground">{visibleRestaurantTemplates.length} visible designs</p>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">{visibleRestaurantTemplates.map((template) => <BuiltInTemplateCard key={template.id} template={template} visible featured={featuredById.get(template.id) ?? false} palette={catalogThumbnailPalette(template)} busy={visibilityBusyId !== undefined} onVisibilityChange={() => changeVisibility(template.id, false)} onFeaturedChange={() => changeFeatured(template.id, !(featuredById.get(template.id) ?? false))}/>)}</div>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">{visibleRestaurantTemplates.map((template) => <BuiltInTemplateCard key={template.id} template={template} visible palette={catalogThumbnailPalette(template)} busy={visibilityBusyId !== undefined} onVisibilityChange={() => changeVisibility(template.id, false)}/>)}</div>
     </section>}
 
     {showPersonal && <section aria-labelledby="personal-templates-title" className="space-y-4">
       <header><p className="text-sm font-semibold text-primary">Personal · Available</p><h2 id="personal-templates-title" className="text-2xl font-semibold">Personal templates</h2></header>
       <p className="text-xs text-muted-foreground">{visiblePersonalTemplates.length} visible designs</p>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">{visiblePersonalTemplates.map((template) => <BuiltInTemplateCard key={template.id} template={template} visible featured={featuredById.get(template.id) ?? false} palette={catalogThumbnailPalette(template)} busy={visibilityBusyId !== undefined} onVisibilityChange={() => changeVisibility(template.id, false)} onFeaturedChange={() => changeFeatured(template.id, !(featuredById.get(template.id) ?? false))}/>)}</div>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">{visiblePersonalTemplates.map((template) => <BuiltInTemplateCard key={template.id} template={template} visible palette={catalogThumbnailPalette(template)} busy={visibilityBusyId !== undefined} onVisibilityChange={() => changeVisibility(template.id, false)}/>)}</div>
     </section>}
-    {showEcommerce && <section aria-label="E-commerce templates" className="space-y-4"><header><p className="text-sm font-semibold text-primary">E-commerce · Available</p><h2 className="text-2xl font-semibold">E-commerce template</h2><p className="text-sm text-muted-foreground">One reusable storefront design.</p></header><div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">{visibleEcommerceTemplates.map((template) => <BuiltInTemplateCard key={template.id} template={template} visible featured={featuredById.get(template.id) ?? false} palette={catalogThumbnailPalette(template)} busy={visibilityBusyId !== undefined} onVisibilityChange={() => changeVisibility(template.id, false)} onFeaturedChange={() => changeFeatured(template.id, !(featuredById.get(template.id) ?? false))}/>)}</div></section>}
+    {showEcommerce && <section aria-label="E-commerce templates" className="space-y-4"><header><p className="text-sm font-semibold text-primary">E-commerce · Available</p><h2 className="text-2xl font-semibold">E-commerce template</h2><p className="text-sm text-muted-foreground">One reusable storefront design.</p></header><div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">{visibleEcommerceTemplates.map((template) => <BuiltInTemplateCard key={template.id} template={template} visible palette={catalogThumbnailPalette(template)} busy={visibilityBusyId !== undefined} onVisibilityChange={() => changeVisibility(template.id, false)}/>)}</div></section>}
 
-    {(categoryFilter === "all" || comingSoonCategories.some(([id]) => id === categoryFilter)) && <section aria-label="Coming soon categories" className={`grid gap-3 ${categoryFilter === "all" ? "sm:grid-cols-3" : "max-w-xl"}`}>{comingSoonCategories.filter(([id]) => categoryFilter === "all" || categoryFilter === id).map(([id, name]) => <article key={id} aria-disabled="true" className="rounded-xl border border-dashed border-border bg-card p-5"><div className="flex items-center justify-between gap-3"><h2 className="font-semibold text-foreground">{name}</h2><span className="rounded-full bg-muted px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Coming soon</span></div><p className="mt-3 text-sm text-muted-foreground">Templates for this category are not available yet.</p></article>)}</section>}
+    {(categoryFilter === "all" || comingSoonCategories.some(([id]) => id === categoryFilter)) && <section aria-label="Coming soon categories" className={`grid gap-3 ${categoryFilter === "all" ? "sm:grid-cols-3" : "max-w-xl"}`}>{comingSoonCategories.filter(([id]) => categoryFilter === "all" || categoryFilter === id).map(([id, name]) => <article key={id} aria-disabled="true" className="rounded-xl border border-dashed border-border bg-card p-5"><div className="flex items-center justify-between gap-3"><h2 className="font-semibold text-foreground">{name}</h2><span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Coming soon</span></div><p className="mt-3 text-sm text-muted-foreground">Templates for this category are not available yet.</p></article>)}</section>}
 
     {showGenerated && <section aria-labelledby="generated-templates-title" className="space-y-4 border-t border-border pt-6" data-generated-templates-library>
       <header><p className="text-sm font-semibold text-primary">Generated Templates / Saved designs</p><h2 id="generated-templates-title" className="mt-1 text-2xl font-semibold tracking-[-0.03em] text-foreground">Generated Templates</h2><p className="mt-1 text-sm text-muted-foreground">Manage saved designs, edit draft defaults, and control whether each template may be offered for selection.</p></header>
       {generatedLoading && <p role="status" className="rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground">Loading generated templates…</p>}
-      {generatedError && <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">{generatedError}<button type="button" className="ml-2 font-semibold underline" onClick={() => setGeneratedRefresh((value) => value + 1)}>Retry</button></div>}
+      {generatedError && <div role="alert" className="rounded-xl border border-warning/30 bg-warning-soft p-4 text-sm text-warning">{generatedError}<button type="button" className="ml-2 font-semibold underline" onClick={() => setGeneratedRefresh((value) => value + 1)}>Retry</button></div>}
       {!generatedLoading && !generatedError && visibleGeneratedTemplates.length === 0 && <p className="rounded-xl border border-dashed border-border bg-card p-6 text-sm text-muted-foreground">{generatedTemplates.length === 0 ? "No generated templates have been saved yet." : "All saved generated templates are hidden. Visit Hidden Templates to show one again."}</p>}
-      {visibleGeneratedTemplates.length > 0 && <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">{generatedPage.map((template) => <GeneratedTemplateCard key={template.templateId} template={template} featured={featuredById.get(template.templateId) ?? false} busy={visibilityBusyId !== undefined} onVisibilityChange={() => changeVisibility(template.templateId, !template.isVisible)} onFeaturedChange={() => changeFeatured(template.templateId, !(featuredById.get(template.templateId) ?? false))} />)}</div>}
-      {!generatedLoading && !generatedError && visibleGeneratedTemplates.length > 12 && <div className="flex items-center justify-between rounded-xl border border-[#e1e8df] bg-card px-4 py-3 text-sm"><span className="text-muted-foreground">Showing {generatedOffset + 1}–{Math.min(generatedOffset + 12, visibleGeneratedTemplates.length)} of {visibleGeneratedTemplates.length}</span><div className="flex gap-2"><button type="button" disabled={generatedOffset === 0} onClick={() => setGeneratedOffset((value) => Math.max(0, value - 12))} className="rounded-lg border px-3 py-2 disabled:opacity-50">Previous</button><button type="button" disabled={generatedOffset + 12 >= visibleGeneratedTemplates.length} onClick={() => setGeneratedOffset((value) => value + 12)} className="rounded-lg border px-3 py-2 disabled:opacity-50">Next</button></div></div>}
+      {visibleGeneratedTemplates.length > 0 && <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">{generatedPage.map((template) => <GeneratedTemplateCard key={template.templateId} template={template} busy={visibilityBusyId !== undefined} onVisibilityChange={() => changeVisibility(template.templateId, !template.isVisible)} />)}</div>}
+      {!generatedLoading && !generatedError && visibleGeneratedTemplates.length > 12 && <div className="flex items-center justify-between rounded-xl border border-border bg-card px-4 py-3 text-sm"><span className="text-muted-foreground">Showing {generatedOffset + 1}–{Math.min(generatedOffset + 12, visibleGeneratedTemplates.length)} of {visibleGeneratedTemplates.length}</span><div className="flex gap-2"><button type="button" disabled={generatedOffset === 0} onClick={() => setGeneratedOffset((value) => Math.max(0, value - 12))} className="rounded-lg border px-3 py-2 disabled:opacity-50">Previous</button><button type="button" disabled={generatedOffset + 12 >= visibleGeneratedTemplates.length} onClick={() => setGeneratedOffset((value) => value + 12)} className="rounded-lg border px-3 py-2 disabled:opacity-50">Next</button></div></div>}
     </section>}
   </div>;
 }
@@ -325,8 +274,6 @@ export function AdminHiddenTemplatesPage() {
   }, [retry]);
 
   const visibilityById = new Map(visibility.map((entry) => [entry.templateId, entry.isVisible]));
-  const featuredById = new Map(visibility.map((entry) => [entry.templateId, entry.isFeatured]));
-  const featuredCount = visibility.filter((entry) => entry.isFeatured).length;
   const hiddenCafe = Array.from(cafeTemplateById.values()).filter((template) => !(visibilityById.get(template.id) ?? true));
   const hiddenRestaurants = restaurantTemplates.filter((template) => !(visibilityById.get(template.id) ?? true));
   const hiddenPersonal = personalTemplates.filter((template) => !(visibilityById.get(template.id) ?? true));
@@ -343,39 +290,19 @@ export function AdminHiddenTemplatesPage() {
     }).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "Template visibility could not be updated."))
       .finally(() => setBusyId(undefined));
   };
-  const changeFeatured = (templateId: string, featured: boolean) => {
-    if (loading) return;
-    if (featured && !featuredById.get(templateId) && featuredCount >= 3) {
-      toast.warning("You can feature a maximum of 3 templates.");
-      return;
-    }
-    if (!featured && featuredById.get(templateId) && featuredCount <= 1) {
-      toast.warning("You must have at least 1 Featured template.");
-      return;
-    }
-    setError(undefined);
-    setBusyId(templateId);
-    void updateTemplateFeatured(templateId, featured).then((updated) => {
-      setVisibility((current) => [...current.filter((entry) => entry.templateId !== templateId), updated]);
-    }).catch((cause: unknown) => {
-      if (cause instanceof ClientApiError && (cause.code === "FEATURED_TEMPLATE_LIMIT_REACHED" || cause.code === "FEATURED_TEMPLATE_MINIMUM_REQUIRED")) toast.warning(cause.message);
-      else setError(cause instanceof Error ? cause.message : "Template Featured state could not be updated.");
-    })
-      .finally(() => setBusyId(undefined));
-  };
 
   return <div className="mx-auto max-w-[1380px] space-y-8">
-    <header className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm font-semibold text-primary">Website Design</p><h1 className="mt-1 text-3xl font-semibold tracking-[-0.04em] text-foreground">Hidden Templates</h1><p className="mt-2 text-sm leading-6 text-muted-foreground">Hidden designs are not offered for new website assignments. Show a template to return it to the visible library.</p></div><Link className="inline-flex min-h-10 items-center rounded-lg border border-border bg-card px-4 text-sm font-semibold text-foreground hover:bg-muted" to="/admin/templates">Back to Template Library</Link></header>
-    {!loading && !error && <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted-foreground"><span>{hiddenCount} hidden {hiddenCount === 1 ? "template" : "templates"}</span><span role="status">{featuredCount} of 3 Featured templates</span></div>}
+    <PageHeader title="Hidden Templates" description="Hidden designs are not offered for new website assignments. Show a template to return it to the visible library." actions={<Link className={buttonClassName({ variant: "secondary" })} to="/admin/templates">Back to Template Library</Link>}/>
+    {!loading && !error && <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted-foreground"><span>{hiddenCount} hidden {hiddenCount === 1 ? "template" : "templates"}</span></div>}
     {loading && <p className="rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground" role="status">Loading hidden templates…</p>}
-    {error && <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950" role="alert">{error}<button className="ml-2 font-semibold underline" onClick={() => setRetry((value) => value + 1)} type="button">Retry</button></div>}
-    {!loading && !error && hiddenCount === 0 && <div className="rounded-2xl border border-dashed border-border bg-card p-8 text-center"><h2 className="font-semibold text-foreground">No hidden templates</h2><p className="mt-2 text-sm text-muted-foreground">All templates are currently visible in the library.</p><Link className="mt-4 inline-flex min-h-10 items-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary-hover" to="/admin/templates">Return to Template Library</Link></div>}
+    {error && <div className="rounded-xl border border-warning/30 bg-warning-soft p-4 text-sm text-warning" role="alert">{error}<button className="ml-2 font-semibold underline" onClick={() => setRetry((value) => value + 1)} type="button">Retry</button></div>}
+    {!loading && !error && hiddenCount === 0 && <div className="rounded-card border border-dashed border-border bg-card p-8 text-center"><h2 className="font-semibold text-foreground">No hidden templates</h2><p className="mt-2 text-sm text-muted-foreground">All templates are currently visible in the library.</p><Link className="mt-4 inline-flex min-h-10 items-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary-hover" to="/admin/templates">Return to Template Library</Link></div>}
     {!loading && !error && hiddenCount > 0 && <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-      {hiddenCafe.map((template) => <BuiltInTemplateCard key={template.id} template={template} visible={false} featured={featuredById.get(template.id) ?? false} isDefault={template.id === "modern-editorial"} palette={cafeThumbnailPalette(template, defaultById.get(template.id))} busy={busyId !== undefined} onVisibilityChange={() => showTemplate(template.id)} onFeaturedChange={() => changeFeatured(template.id, !(featuredById.get(template.id) ?? false))} />)}
-      {hiddenRestaurants.map((template) => <BuiltInTemplateCard key={template.id} template={template} visible={false} featured={featuredById.get(template.id) ?? false} palette={catalogThumbnailPalette(template)} busy={busyId !== undefined} onVisibilityChange={() => showTemplate(template.id)} onFeaturedChange={() => changeFeatured(template.id, !(featuredById.get(template.id) ?? false))} />)}
-      {hiddenPersonal.map((template) => <BuiltInTemplateCard key={template.id} template={template} visible={false} featured={featuredById.get(template.id) ?? false} palette={catalogThumbnailPalette(template)} busy={busyId !== undefined} onVisibilityChange={() => showTemplate(template.id)} onFeaturedChange={() => changeFeatured(template.id, !(featuredById.get(template.id) ?? false))} />)}
-      {hiddenEcommerce.map((template) => <BuiltInTemplateCard key={template.id} template={template} visible={false} featured={featuredById.get(template.id) ?? false} palette={catalogThumbnailPalette(template)} busy={busyId !== undefined} onVisibilityChange={() => showTemplate(template.id)} onFeaturedChange={() => changeFeatured(template.id, !(featuredById.get(template.id) ?? false))} />)}
-      {hiddenGenerated.map((template) => <GeneratedTemplateCard key={template.templateId} template={template} featured={featuredById.get(template.templateId) ?? false} busy={busyId !== undefined} onVisibilityChange={() => showTemplate(template.templateId)} onFeaturedChange={() => changeFeatured(template.templateId, !(featuredById.get(template.templateId) ?? false))} />)}
+      {hiddenCafe.map((template) => <BuiltInTemplateCard key={template.id} template={template} visible={false} isDefault={template.id === "modern-editorial"} palette={cafeThumbnailPalette(template, defaultById.get(template.id))} busy={busyId !== undefined} onVisibilityChange={() => showTemplate(template.id)} />)}
+      {hiddenRestaurants.map((template) => <BuiltInTemplateCard key={template.id} template={template} visible={false} palette={catalogThumbnailPalette(template)} busy={busyId !== undefined} onVisibilityChange={() => showTemplate(template.id)} />)}
+      {hiddenPersonal.map((template) => <BuiltInTemplateCard key={template.id} template={template} visible={false} palette={catalogThumbnailPalette(template)} busy={busyId !== undefined} onVisibilityChange={() => showTemplate(template.id)} />)}
+      {hiddenEcommerce.map((template) => <BuiltInTemplateCard key={template.id} template={template} visible={false} palette={catalogThumbnailPalette(template)} busy={busyId !== undefined} onVisibilityChange={() => showTemplate(template.id)} />)}
+      {hiddenGenerated.map((template) => <GeneratedTemplateCard key={template.templateId} template={template} busy={busyId !== undefined} onVisibilityChange={() => showTemplate(template.templateId)} />)}
     </div>}
   </div>;
 }

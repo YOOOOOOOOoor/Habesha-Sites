@@ -29,7 +29,7 @@ function VisualStylePreview({ id }: { id: string }) {
   </div>;
 }
 function CardExample({ styleId = "soft", radiusId = "rounded" }: { styleId?: string; radiusId?: string }) {
-  const style = styleId === "flat" ? "border-transparent bg-card shadow-none" : styleId === "elevated" ? "border-border bg-card shadow-md" : styleId === "bordered" ? "border-2 border-border bg-card shadow-none" : "border-transparent bg-muted/70 shadow-sm";
+  const style = styleId === "flat" ? "border-transparent bg-card shadow-none" : styleId === "elevated" ? "border-border bg-card shadow-raised" : styleId === "bordered" ? "border-2 border-border bg-card shadow-none" : "border-transparent bg-muted/70 shadow-raised";
   const radius = radiusId === "sharp" ? "0px" : radiusId === "subtle" ? "6px" : radiusId === "soft" ? "24px" : "14px";
   return <div className={`min-w-0 border p-2 ${style}`} style={{ borderRadius: radius }}>
     <span className="block truncate text-[9px] font-semibold text-card-foreground">House-made cardamom bun</span>
@@ -112,22 +112,22 @@ export function GeneratedDesignControlsPanel({ value, onChange, disabled = false
       })}
     </div>
   </fieldset>;
-  return <section aria-label="Design controls" className={compact ? "space-y-6" : "space-y-5 rounded-2xl border border-[#e1e8df] bg-white p-5 shadow-sm sm:p-6"}>
-    {!compact && <div><h2 className="text-lg font-semibold text-[#28362d]">Visual design controls</h2><p className="mt-1 text-sm text-[#68746b]">Changes preview immediately and are included in generation and refinement. Your cafe content stays the same.</p></div>}
-    <fieldset className="space-y-3"><legend className="text-sm font-semibold text-[#34443a]">Color palette</legend>
-      <label className="grid max-w-md gap-1 text-sm font-medium text-[#34443a]">Palette preset<select aria-label="Color palette preset" className="min-h-10 rounded-lg border border-[#d6dfd4] bg-white px-3 text-sm" disabled={disabled} onChange={(event) => { const preset = GENERATED_PALETTE_PRESETS.find((item) => item.id === event.target.value); if (preset) { setColorError(""); onChange(GeneratedTemplateDesignControlsSchema.parse({ ...value, palette: preset.palette })); } }} value={matchingPreset}>{GENERATED_PALETTE_PRESETS.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}<option value="custom">Custom colors</option></select></label>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{paletteFields.map(([key, name]) => <label className="flex min-h-12 items-center gap-3 rounded-lg border border-[#e5e9e2] px-3 py-2 text-sm" key={key}><input aria-label={`${name} color`} className="size-8 cursor-pointer rounded border-0 p-0" disabled={disabled} onChange={(event) => updateColor(key, event.target.value)} type="color" value={value.palette[key]}/><span className="min-w-0"><span className="block font-medium">{name}</span><span className="text-xs text-[#758078]">{value.palette[key]}</span></span></label>)}</div>
-      {colorError && <p className="text-sm text-rose-800" role="alert">{colorError}</p>}
-      {!isGeneratedPaletteReadable(value.palette) && <p className="text-sm text-amber-800" role="status">These saved colors have limited contrast. Choose a readable preset or adjust the colors before using them for a new generation.</p>}
-      <p className="text-xs text-[#758078]">Custom colors are checked for readable text and button contrast.</p>
+  return <section aria-label="Design controls" className={compact ? "space-y-6" : "space-y-5 rounded-card border border-border bg-card p-5 shadow-raised sm:p-6"}>
+    {!compact && <div><h2 className="text-lg font-semibold text-foreground">Visual design controls</h2><p className="mt-1 text-sm text-muted-foreground">Changes preview immediately and are included in generation and refinement. Your cafe content stays the same.</p></div>}
+    <fieldset className="space-y-3"><legend className="text-sm font-semibold text-foreground">Color palette</legend>
+      <label className="grid max-w-md gap-1 text-sm font-medium text-foreground">Palette preset<select aria-label="Color palette preset" className="min-h-10 rounded-lg border border-border bg-card px-3 text-sm" disabled={disabled} onChange={(event) => { const preset = GENERATED_PALETTE_PRESETS.find((item) => item.id === event.target.value); if (preset) { setColorError(""); onChange(GeneratedTemplateDesignControlsSchema.parse({ ...value, palette: preset.palette })); } }} value={matchingPreset}>{GENERATED_PALETTE_PRESETS.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}<option value="custom">Custom colors</option></select></label>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{paletteFields.map(([key, name]) => <label className="flex min-h-12 items-center gap-3 rounded-lg border border-border px-3 py-2 text-sm" key={key}><input aria-label={`${name} color`} className="size-8 cursor-pointer rounded border-0 p-0" disabled={disabled} onChange={(event) => updateColor(key, event.target.value)} type="color" value={value.palette[key]}/><span className="min-w-0"><span className="block font-medium">{name}</span><span className="text-xs text-muted-foreground">{value.palette[key]}</span></span></label>)}</div>
+      {colorError && <p className="text-sm text-danger" role="alert">{colorError}</p>}
+      {!isGeneratedPaletteReadable(value.palette) && <p className="text-sm text-warning" role="status">These saved colors have limited contrast. Choose a readable preset or adjust the colors before using them for a new generation.</p>}
+      <p className="text-xs text-muted-foreground">Custom colors are checked for readable text and button contrast.</p>
     </fieldset>
     <fieldset className="space-y-3"><legend className="text-sm font-semibold text-foreground">Typography</legend>
-      {choices("typography", "preset", "Font pairing", GENERATED_TYPOGRAPHY_OPTIONS.map((option) => ({ value: option.id, label: option.name, preview: <div className="rounded-md bg-muted/50 p-2.5"><span className="block truncate text-base leading-tight text-foreground" style={{ fontFamily: `"${option.display}", Georgia, serif` }}>A table worth gathering around</span><span className="mt-1 block text-[11px] leading-4 text-muted-foreground" style={{ fontFamily: `"${option.body}", sans-serif` }}>Seasonal plates, thoughtfully prepared and shared.</span><span className="mt-2 block truncate text-[10px] text-muted-foreground">{option.display} + {option.body}</span></div> })), "grid-cols-2") }
+      {choices("typography", "preset", "Font pairing", GENERATED_TYPOGRAPHY_OPTIONS.map((option) => ({ value: option.id, label: option.name, preview: <div className="rounded-md bg-muted/50 p-2.5"><span className="block truncate text-base leading-tight text-foreground" style={{ fontFamily: `"${option.display}", Georgia, serif` }}>A table worth gathering around</span><span className="mt-1 block text-xs leading-4 text-muted-foreground" style={{ fontFamily: `"${option.body}", sans-serif` }}>Seasonal plates, thoughtfully prepared and shared.</span><span className="mt-2 block truncate text-xs text-muted-foreground">{option.display} + {option.body}</span></div> })), "grid-cols-2") }
       <div className="grid gap-3">
         {choices("typography", "headingWeight", "Heading weight", [
-          { value: "regular", label: "Regular", preview: <span className="block truncate text-[11px] text-foreground" style={{ fontFamily: `"${selectedFontPair.display}", Georgia, serif`, fontWeight: 400 }}>Gather around the table</span> },
-          { value: "medium", label: "Medium", preview: <span className="block truncate text-[11px] text-foreground" style={{ fontFamily: `"${selectedFontPair.display}", Georgia, serif`, fontWeight: 500 }}>Gather around the table</span> },
-          { value: "bold", label: "Bold", preview: <span className="block truncate text-[11px] text-foreground" style={{ fontFamily: `"${selectedFontPair.display}", Georgia, serif`, fontWeight: 700 }}>Gather around the table</span> },
+          { value: "regular", label: "Regular", preview: <span className="block truncate text-xs text-foreground" style={{ fontFamily: `"${selectedFontPair.display}", Georgia, serif`, fontWeight: 400 }}>Gather around the table</span> },
+          { value: "medium", label: "Medium", preview: <span className="block truncate text-xs text-foreground" style={{ fontFamily: `"${selectedFontPair.display}", Georgia, serif`, fontWeight: 500 }}>Gather around the table</span> },
+          { value: "bold", label: "Bold", preview: <span className="block truncate text-xs text-foreground" style={{ fontFamily: `"${selectedFontPair.display}", Georgia, serif`, fontWeight: 700 }}>Gather around the table</span> },
         ])}
         {choices("typography", "scale", "Text scale", [
           { value: "compact", label: "Compact", preview: <span className="block"><i className="block truncate not-italic text-foreground" style={{ fontFamily: `"${selectedFontPair.display}", Georgia, serif`, fontSize: "12.6px" }}>A welcoming table</i><i className="mt-0.5 block not-italic text-muted-foreground" style={{ fontFamily: `"${selectedFontPair.body}", sans-serif`, fontSize: "9px" }}>Seasonal plates, thoughtfully made.</i></span> },
@@ -139,7 +139,7 @@ export function GeneratedDesignControlsPanel({ value, onChange, disabled = false
     <fieldset className="space-y-3"><legend className="text-sm font-semibold text-foreground">Overall style and layout</legend>
       {choices("globalStyle", "tone", "Visual style", GENERATED_VISUAL_STYLES.map((option) => ({ value: option.id, label: option.name, preview: <VisualStylePreview id={option.id}/> })), "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5")}
       {choices("globalStyle", "mode", "Color mode", [
-        { value: "light", label: "Light", preview: <span aria-hidden="true" className="flex h-8 overflow-hidden rounded border border-border"><i className="w-2/3 bg-[#f8f6ef]"/><i className="w-1/3 bg-[#e9e5da]"/></span> },
+        { value: "light", label: "Light", preview: <span aria-hidden="true" className="flex h-8 overflow-hidden rounded border border-border"><i className="w-2/3 bg-background"/><i className="w-1/3 bg-muted"/></span> },
         { value: "dark", label: "Dark", preview: <span aria-hidden="true" className="flex h-8 overflow-hidden rounded border border-border"><i className="w-2/3 bg-[#20231f]"/><i className="w-1/3 bg-[#383d36]"/></span> },
       ], "grid-cols-2")}
       {choices("globalStyle", "density", "Content density", [

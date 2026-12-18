@@ -72,8 +72,8 @@ export function useRestaurantRuntime(context: PublicRendererContext): Restaurant
   };
 }
 
-export function RestaurantRatingProvider({ runtime, children }: { runtime: RestaurantRuntime; children: ReactNode }) {
-  return <PublicRatingSummariesProvider slug={runtime.slug}>{children}</PublicRatingSummariesProvider>;
+export function RestaurantRatingProvider({ runtime, children, fetchRatings = true }: { runtime: RestaurantRuntime; children: ReactNode; fetchRatings?: boolean }) {
+  return <PublicRatingSummariesProvider slug={runtime.slug} fetchRatings={fetchRatings}>{children}</PublicRatingSummariesProvider>;
 }
 
 export function MenuItemRating({ categoryId, itemId, compact = false }: { categoryId: string; itemId: string; compact?: boolean }) {

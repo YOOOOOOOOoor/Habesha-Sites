@@ -90,10 +90,10 @@ test("template library and defaults routes are nested behind the admin session g
   const hidden = source.indexOf('<Route path="templates/hidden" element={<AdminHiddenTemplatesPage />} />');
   const library = source.indexOf('<Route path="templates" element={<AdminTemplatesPage />} />');
   const defaults = source.indexOf('<Route path="template-defaults/:templateId" element={<AdminTemplateDefaultsPage />} />');
-  const homepage = source.indexOf('<Route path="homepage" element={<AdminHomeManagementLayout />}>');
+  const homepage = source.indexOf('<Route path="admin/homepage" element={<AdminHomepageEditorPage />} />');
   const closeGuard = source.indexOf("</Route>", source.indexOf("</Route>", protectedAdmin) + 1);
   assert.ok(protectedAdmin >= 0 && hidden > protectedAdmin && hidden < library && library > protectedAdmin && defaults > library && defaults < source.indexOf("</Route>", defaults + 1));
-    assert.ok(homepage > protectedAdmin && source.indexOf('<Route path="platform-configuration" element={<Navigate replace to="/admin/subscriptions?tab=plans" />} />') > homepage);
+    assert.ok(homepage > protectedAdmin && source.indexOf('<Route path="homepage/platform-configuration" element={<Navigate replace to="/admin/subscriptions?tab=plans" />} />') > homepage);
   assert.ok(closeGuard > defaults);
   const guard = await readFile(new URL("./AdminRoute.tsx", import.meta.url), "utf8");
   assert.match(guard, /auth\.status !== "authenticated"[\s\S]*?<Navigate to="\/admin\/login"/u);

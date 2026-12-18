@@ -113,7 +113,11 @@ export function createPublicWebsiteRouter({ service, renderer, listSitemapPaths,
       const personal = "content" in websiteData ? PersonalWebsiteContentV1Schema.safeParse(websiteData.content) : undefined;
       if (personal?.success) {
         const decodedRelative = decodedSegments.length ? `/${decodedSegments.join("/")}` : "/";
-        status = decodedRelative === "/" || personal.data.pages.some((page) => normalizePagePath(page.path) === normalizePagePath(decodedRelative)) ? 200 : 404;
+        // The Portfolio also serves a detail page for each project at /projects/<project id>.
+        const portfolioProject = "catalogTemplateId" in websiteData && websiteData.catalogTemplateId === "personal-portfolio"
+          && decodedSegments.length === 2 && decodedSegments[0] === "projects"
+          && (personal.data.modules.portfolio?.projects ?? []).some((project) => project.id === decodedSegments[1]);
+        status = decodedRelative === "/" || personal.data.pages.some((page) => normalizePagePath(page.path) === normalizePagePath(decodedRelative)) || portfolioProject ? 200 : 404;
       } else if ("content" in websiteData) {
         const shared = websiteData.content;
         if (relative === "/") status = 200;

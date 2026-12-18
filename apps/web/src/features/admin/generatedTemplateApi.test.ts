@@ -20,10 +20,10 @@ const draft: GeneratedTemplate = { templateId: "generated-test-design-1234", cat
 test("generation API sends prompt through authenticated client and parses the returned draft", async () => {
   const stub = mock.method(apiClient, "post", async (url: string, body: unknown) => {
     assert.equal(url, "/admin/generated-templates/generate");
-    assert.deepEqual(body, { prompt: "Create a warm cafÃ©" });
+    assert.deepEqual(body, { prompt: "Create a warm café" });
     return { data: { success: true, data: draft } } as never;
   });
-  try { assert.deepEqual(await generateAdminCafeTemplate("Create a warm cafÃ©"), draft); }
+  try { assert.deepEqual(await generateAdminCafeTemplate("Create a warm café"), draft); }
   finally { stub.mock.restore(); }
 });
 
@@ -39,7 +39,7 @@ test("refinement API validates current config and sends the backend request cont
 
 test("generation rejects an API response that does not satisfy the generated template contract", async () => {
   const stub = mock.method(apiClient, "post", async () => ({ data: { success: true, data: { ...draft, designConfig: { script: "not allowed" } } } }) as never);
-  try { await assert.rejects(generateAdminCafeTemplate("Create a warm cafÃ©")); }
+  try { await assert.rejects(generateAdminCafeTemplate("Create a warm café")); }
   finally { stub.mock.restore(); }
 });
 
@@ -74,12 +74,12 @@ test("generation and refinement send the selected model while omitted model pres
     return { data: { success: true, data: { designConfig: config, generationMetadata: metadata } } } as never;
   });
   try {
-    await generateAdminCafeTemplate("Create a warm cafÃ©");
-    await generateAdminCafeTemplate("Create a refined cafÃ©", "gemini-3.1-pro-preview");
+    await generateAdminCafeTemplate("Create a warm café");
+    await generateAdminCafeTemplate("Create a refined café", "gemini-3.1-pro-preview");
     await refineAdminCafeTemplate(config, "Make it warmer", "gemini-3.1-flash-lite");
     assert.deepEqual(calls.map((call) => call.body), [
-      { prompt: "Create a warm cafÃ©" },
-      { prompt: "Create a refined cafÃ©", model: "gemini-3.1-pro-preview" },
+      { prompt: "Create a warm café" },
+      { prompt: "Create a refined café", model: "gemini-3.1-pro-preview" },
       { currentConfig: config, prompt: "Make it warmer", model: "gemini-3.1-flash-lite" },
     ]);
     assert.deepEqual(timeouts, [GENERATED_TEMPLATE_FRONTEND_TIMEOUT_MS, GENERATED_TEMPLATE_FRONTEND_TIMEOUT_MS, GENERATED_TEMPLATE_FRONTEND_TIMEOUT_MS]);
@@ -103,7 +103,7 @@ test("generation and refinement include the explicit visual controls in the serv
 });
 
 test("model catalog is parsed from the server registry", async () => {
-  const catalog = { models: [{ id: "gemini-3.8-flash", name: "Best Quality", description: "Fast design reasoning.", positioning: "Highest quality Â· Fast", access: "Free tier available", isDefault: true }], defaultModelId: "gemini-3.8-flash" };
+  const catalog = { models: [{ id: "gemini-3.8-flash", name: "Best Quality", description: "Fast design reasoning.", positioning: "Highest quality · Fast", access: "Free tier available", isDefault: true }], defaultModelId: "gemini-3.8-flash" };
   const stub = mock.method(apiClient, "get", async (url: string) => {
     assert.equal(url, "/admin/generated-templates/models");
     return { data: { success: true, data: catalog } } as never;
