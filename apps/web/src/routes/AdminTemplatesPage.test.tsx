@@ -37,7 +37,7 @@ test("each registered design renders representative sample content through the s
     assert.equal(content.templateId, "cafe");
     assert.equal(content.presentation.design, template.id);
     const html = renderToStaticMarkup(createElement(CafeWebsiteTemplate, { content, routePath: `/site/${content.slug}` }));
-    for (const label of [content.businessName, content.hero.title, "Home", "Menu", "About", "Gallery", "Contact", "Jebena Buna", ...(content.contact.email ? [content.contact.email] : [])]) {
+    for (const label of [content.businessName, content.hero.title, "Home", "Menu", "About", "Gallery", "Contact", "Jebena Buna", ...(content.contact?.email ? [content.contact.email] : [])]) {
       assert.ok(html.includes(label), `${template.name} preview should render ${label}`);
     }
   }

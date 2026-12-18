@@ -246,7 +246,7 @@ test("admin website creation reviews an unassigned draft and reports duplicate s
 });
 
 test("customer portal header contains only brand and notifications", () => {
-  const html = render(createElement(CustomerPortalHeader, { unreadCount: 3 }), "/customer/dashboard");
+  const html = render(createElement(CustomerPortalHeader, { unreadCount: 3, sidebarCollapsed: false, onToggleSidebar: () => undefined }), "/customer/dashboard");
   assert.match(html, /Habesha Sites/u);
   assert.match(html, /href="\/customer\/notifications"/u);
   assert.match(html, /3/u);
@@ -294,7 +294,7 @@ test("customer portal shared primitives use the theme tokens and semantic status
 });
 
 test("customer support page uses the shared content area and has a clear inbox empty/loading interface", () => {
-  const portal: CustomerPortalState = { notifications: [], unreadSupport: false, loading: false, retry() {}, refreshNotifications: async () => {} };
+  const portal: CustomerPortalState = { needsFirstWebsite: false, notifications: [], unreadSupport: false, loading: false, retry() {}, refreshNotifications: async () => {} };
   const html = render(createElement(CustomerPortalContext.Provider, { value: portal }, createElement(CustomerSupportPage)), "/customer/support");
   assert.match(html, /Support Center/u);
   assert.match(html, /Get help from the Habesha Sites team/u);
@@ -370,7 +370,7 @@ test("customer website cards explain coverage, access restrictions, and API-prov
 });
 
 test("Free-plan owners can select analytics for each owned website while Editors do not gain card access", () => {
-  const state: CustomerPortalState = { dashboard: { websites: [
+  const state: CustomerPortalState = { needsFirstWebsite: false, dashboard: { websites: [
     { id: "site-a", slug: "mooli", businessName: "Mooli", membershipRole: "owner" },
     { id: "site-b", slug: "coffee-house", businessName: "Coffee House", membershipRole: "owner" },
     { id: "site-c", slug: "partner", businessName: "Partner", membershipRole: "editor" },
@@ -385,7 +385,7 @@ test("Free-plan owners can select analytics for each owned website while Editors
 });
 
 test("customer dashboard shows loading and retryable error states", () => {
-  const portal: CustomerPortalState = { notifications: [], unreadSupport: false, loading: true, retry() {}, refreshNotifications: async () => {} };
+  const portal: CustomerPortalState = { needsFirstWebsite: false, notifications: [], unreadSupport: false, loading: true, retry() {}, refreshNotifications: async () => {} };
   const loading = render(createElement(CustomerPortalContext.Provider, { value: portal }, createElement(CustomerDashboardPage)), "/customer/dashboard");
   assert.match(loading, /Loading your workspace/u);
   const failed = render(createElement(CustomerPortalContext.Provider, { value: { ...portal, loading: false, dashboardError: "Your website overview could not be loaded." } }, createElement(CustomerDashboardPage)), "/customer/dashboard");

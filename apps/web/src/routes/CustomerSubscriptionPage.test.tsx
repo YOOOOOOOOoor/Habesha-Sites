@@ -92,7 +92,7 @@ test("trial messaging distinguishes active and expired trials from paid grace", 
 
 test("cancellation and scheduled downgrade remain visible with lifecycle messaging", () => {
   const scheduled: CustomerSubscriptionSummary = { ...summary, subscription: { ...summary.subscription!, cancellationScheduled: true, cancellationEffectiveAt: "2026-03-01T00:00:00.000Z", scheduledDowngradePlanKey: "free", scheduledDowngradeAt: "2026-03-01T00:00:00.000Z" } };
-  const html = renderToStaticMarkup(createElement(CustomerSubscriptionOverview, { summary: scheduled, controls: { information, onBeginCancellation: () => undefined, onConfirmCancellation: () => undefined, onDismissCancellation: () => undefined, onReactivate: () => undefined, onChooseDowngrade: () => undefined, onConfirmDowngrade: () => undefined, onDismissDowngrade: () => undefined, onBeginDowngradeCancellation: () => undefined, onConfirmDowngradeCancellation: () => undefined, onDismissDowngradeCancellation: () => undefined } }));
+  const html = renderToStaticMarkup(createElement(CustomerSubscriptionOverview, { summary: scheduled, controls: { information, onReactivate: () => undefined, onChooseDowngrade: () => undefined, onConfirmDowngrade: () => undefined, onDismissDowngrade: () => undefined, onBeginDowngradeCancellation: () => undefined, onConfirmDowngradeCancellation: () => undefined, onDismissDowngradeCancellation: () => undefined } }));
   assert.match(html, /Cancellation is scheduled/u); assert.match(html, /Downgrade scheduled/u); assert.match(html, /Reactivate subscription/u); assert.match(html, /Cancel scheduled downgrade/u);
 });
 
@@ -150,15 +150,6 @@ test("billing preference controls remain independent when cancellation and downg
   assert.match(html, /Confirm yearly billing/u); assert.match(html, /Keep renewal enabled/u); assert.match(html, /scheduled downgrade will remain in place/u); assert.match(html, /Cancel scheduled downgrade/u);
 });
 
-test("eligible paid subscriptions show cancellation details and require a separate confirmation action",()=>{
-  assert.equal(canCancelSubscription(summary),true);
-  const props={summary,onBeginCancellation:()=>undefined,onConfirmCancellation:()=>undefined,onDismissCancellation:()=>undefined};
-  const initial=renderToStaticMarkup(createElement(SubscriptionLifecycleControls,props));
-  const confirming=renderToStaticMarkup(createElement(SubscriptionLifecycleControls,{...props,confirmingCancellation:true}));
-  assert.match(initial,/Cancel future renewal/u); assert.match(initial,/through Mar 1, 2026/u); assert.match(initial,/seven-day grace period/u); assert.match(initial,/does not refund/u);
-  assert.doesNotMatch(initial,/Confirm cancellation/u); assert.match(confirming,/Confirm cancellation/u); assert.match(confirming,/Keep subscription/u);
-});
-
 test("scheduled cancellation offers reactivation and states that a scheduled downgrade remains",()=>{
   const scheduled:CustomerSubscriptionSummary={...summary,subscription:{...summary.subscription!,cancellationScheduled:true,cancellationEffectiveAt:"2026-03-01T00:00:00.000Z",scheduledDowngradePlanKey:"free",scheduledDowngradeAt:"2026-03-01T00:00:00.000Z"}};
   assert.equal(canReactivateSubscription(scheduled),true); assert.equal(canCancelSubscription(scheduled),false);
@@ -176,7 +167,7 @@ test("grace, expired, unpaid and non-finite subscriptions do not expose cancella
   ] as CustomerSubscriptionSummary[];
   for(const candidate of ineligible){
     assert.equal(canCancelSubscription(candidate),false); assert.equal(canReactivateSubscription(candidate),false);
-    assert.equal(renderToStaticMarkup(createElement(SubscriptionLifecycleControls,{summary:candidate,onBeginCancellation:()=>undefined,onConfirmCancellation:()=>undefined,onDismissCancellation:()=>undefined,onReactivate:()=>undefined})),"");
+    assert.equal(renderToStaticMarkup(createElement(SubscriptionLifecycleControls,{summary:candidate,onReactivate:()=>undefined})),"");
   }
 });
 

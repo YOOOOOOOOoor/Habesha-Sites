@@ -166,7 +166,7 @@ export function PublicMarketingNavigation({ currentPage }: { currentPage: "home"
             <DrawerClose render={<Link aria-current={currentPage === "templates" ? "page" : undefined} onClick={closeMenu} to="/templates">Templates</Link>} />
             {currentPage === "home" && homepageContentReady && <HomepageSectionMenu mobile onNavigate={closeMenu} sections={homepageSectionsSettings} />}
           </nav>
-          {navigationStatus !== "loading" && navigationStatus !== "error" && <div className="public-marketing-header__mobile-account"><CustomerAccountNavigation dashboardTo={dashboardTo} mobile onNavigate={closeMenu} status={navigationStatus} /></div>}
+          {navigationStatus !== "loading" && <div className="public-marketing-header__mobile-account"><CustomerAccountNavigation dashboardTo={dashboardTo} mobile onNavigate={closeMenu} status={navigationStatus} /></div>}
         </DrawerContent>
       </Drawer>
     </div>

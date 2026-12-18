@@ -6,6 +6,7 @@ import { updateTemplateVisibility } from "@/features/admin/templateVisibilityApi
 
 const GenerationResponseSchema = z.object({
   templateId: GeneratedTemplateSchema.shape.templateId,
+  category: GeneratedTemplateSchema.shape.category,
   displayName: GeneratedTemplateSchema.shape.displayName,
   description: GeneratedTemplateSchema.shape.description,
   designConfig: GeneratedTemplateDesignConfigSchema,

@@ -1,7 +1,7 @@
 import { CafeWebsiteContentV3Schema, type CafeWebsiteContentV3 } from "@habesha/contracts";
 import type { PublicRendererContext } from "../rendererRegistry";
 import { ReferenceSafeImage } from "./ReferenceSafeImage";
-import { actionHref, addressText, builtInCafeStyle, cafeNavigation, currentCafePage, openingHoursText, pageSectionCopy, productInquiryHref, publishedProductGroups, socialLinks, visibleCafeSections } from "./builtInCafeContent";
+import { actionHref, addressText, builtInCafeStyle, cafeNavigation, currentCafePage, isBuiltInCafeOriginalPalette, openingHoursText, pageSectionCopy, productInquiryHref, publishedProductGroups, socialLinks, visibleCafeSections } from "./builtInCafeContent";
 import "./builtInCafeTemplates.css";
 
 function SundayPage({ content, context, page }: { content: CafeWebsiteContentV3; context: PublicRendererContext; page: CafeWebsiteContentV3["pages"][number] }) {

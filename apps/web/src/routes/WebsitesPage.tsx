@@ -11,7 +11,7 @@ import { BaseSelect } from "@/components/ui/select";
 const labels = { active: "Active", suspended: "Admin suspended", expired: "Expired" } as const;
 const styles = { active: "bg-emerald-100 text-emerald-800", suspended: "bg-amber-100 text-amber-900", expired: "bg-rose-100 text-rose-800" } as const;
 const publicationLabels = { unpublished: "Unpublished", pending_approval: "Pending approval", published: "Published", suspended: "Suspended" } as const;
-const subscriptionLabels = { awaiting_payment: "Awaiting payment", active: "Active", expired: "Expired", cancelled: "Cancelled" } as const;
+const subscriptionLabels = { awaiting_payment: "Awaiting payment", active: "Active", grace: "Grace period", expired: "Expired", cancelled: "Cancelled", manually_deactivated: "Manually deactivated" } as const;
 
 type AdminWebsite=Awaited<ReturnType<typeof fetchAdminWebsites>>["items"][number];
 function WebsiteStatus({ website }: { website: AdminWebsite }) {

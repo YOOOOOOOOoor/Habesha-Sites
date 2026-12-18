@@ -15,7 +15,7 @@ const config = {
   footer: { presentation: "minimal", divider: "solid" }, cards: { style: "soft", radius: "rounded" }, responsive: { breakpoint: "standard", mobileNavigation: "drawer", mobileHeroOrder: "content-first", mobileMenuColumns: 1 },
 } satisfies GeneratedTemplateDesignConfig;
 const metadata = { provider: "gemini", model: "gemini-3.8-flash", compatibilityInstructionsVersion: "1.0.0", promptSha256: "a".repeat(64), generatedAt: "2026-11-19T00:00:00.000Z" } as const;
-const draft: GeneratedTemplate = { templateId: "generated-test-design-1234", displayName: "Warm Cafe", description: "Warm temporary design", designConfig: config, configSchemaVersion: 1, compatibility: { templateId: "cafe", templateVersion: "3", supportedSections: ["home", "menu", "about", "gallery", "contact", "faq", "custom"] }, status: "draft", isVisible: true, createdAt: "2026-11-19T00:00:00.000Z", generationMetadata: metadata };
+const draft: GeneratedTemplate = { templateId: "generated-test-design-1234", category: "cafe-bakery", displayName: "Warm Cafe", description: "Warm temporary design", designConfig: config, configSchemaVersion: 1, compatibility: { templateId: "cafe", templateVersion: "3", supportedSections: ["home", "menu", "about", "gallery", "contact", "faq", "custom"] }, status: "draft", isVisible: true, createdAt: "2026-11-19T00:00:00.000Z", generationMetadata: metadata };
 
 test("generation API sends prompt through authenticated client and parses the returned draft", async () => {
   const stub = mock.method(apiClient, "post", async (url: string, body: unknown) => {

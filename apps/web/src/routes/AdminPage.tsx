@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Activity, ArrowRight, BadgeDollarSign, Clock3, CreditCard, FileText, Globe2, Plus, ShieldAlert, Users } from "lucide-react";
+import { Activity, ArrowRight, BadgeDollarSign, CheckCircle2, Clock3, CreditCard, FileText, Globe2, Plus, ShieldAlert, Users } from "lucide-react";
 import { Link } from "react-router";
 import type { WebsitePublication } from "@habesha/contracts";
 import { fetchWebsite, fetchWebsitePublication } from "@/features/websites/websiteApi";

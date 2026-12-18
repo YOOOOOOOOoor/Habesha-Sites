@@ -82,12 +82,14 @@ export async function runRenewalBillingPeriodAction(
   return true;
 }
 
-export async function runSubscriptionLifecycleAction(
-  action: LifecycleAction,
-  operations: { cancel(): Promise<void>; reactivate(): Promise<void>; refresh(): Promise<void> },
-) {
-  if (action === "cancel") await operations.cancel();
-  else await operations.reactivate();
+type LifecycleOperations = { cancel?(): Promise<void>; reactivate?(): Promise<void>; refresh(): Promise<void> };
+
+/** Each action requires only its own operation (customers can reactivate without a cancel operation). */
+export async function runSubscriptionLifecycleAction(action: "cancel", operations: LifecycleOperations & { cancel(): Promise<void> }): Promise<void>;
+export async function runSubscriptionLifecycleAction(action: "reactivate", operations: LifecycleOperations & { reactivate(): Promise<void> }): Promise<void>;
+export async function runSubscriptionLifecycleAction(action: LifecycleAction, operations: LifecycleOperations): Promise<void> {
+  if (action === "cancel") await operations.cancel!();
+  else await operations.reactivate!();
   await operations.refresh();
 }
 

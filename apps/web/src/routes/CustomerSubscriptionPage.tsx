@@ -388,7 +388,7 @@ export function CustomerSubscriptionPage() {
   const awaitingPaymentRequests = useMemo(() => requests.filter((request) => request.status === "awaiting_payment"), [requests]);
 
   const activateTestPlan = async () => {
-    if (busy || summary.testPlanGrant) return;
+    if (busy || !summary || summary.testPlanGrant) return;
     setBusy("test-plan"); setError(""); setMessage("");
     try {
       const activated = await activateCustomerTestPlan();

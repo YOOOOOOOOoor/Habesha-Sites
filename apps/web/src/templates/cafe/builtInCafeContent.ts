@@ -38,7 +38,8 @@ export function builtInCafeStyle(content: CafeWebsiteContentV3, prefix: "ss" | "
     : prefix === "heritage" ? builtInCafeOriginalColors["cafe-heritage"]
       : prefix === "bc" ? builtInCafeOriginalColors["butter-crumb"] : builtInCafeOriginalColors["sunday-social"];
   const preset = original ?? prefixOriginal ?? builtInCafePaletteColors[content.presentation.palette];
-  const colors = { ...preset, ...content.presentation.brandColors };
+  const brandColors = content.presentation.brandColors;
+  const colors = brandColors ? { ...preset, ...brandColors } : preset;
   const isOriginal = isBuiltInCafeOriginalPalette(content, prefix);
   const fonts = fontStacks[content.presentation.font];
   const dark = content.presentation.mode === "dark";

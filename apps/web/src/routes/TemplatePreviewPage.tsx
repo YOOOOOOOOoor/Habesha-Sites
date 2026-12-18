@@ -380,15 +380,18 @@ function TemplatePreviewPageContent() {
     }
   };
 
-  const getThisTemplate = () => navigate("/customer/register", {
-    state: { templateSelection: { category: activeTemplate.category, catalogTemplateId: activeTemplate.id } },
-  });
+  const getThisTemplate = () => {
+    if (!activeTemplate) return;
+    navigate("/customer/register", {
+      state: { templateSelection: { category: activeTemplate.category, catalogTemplateId: activeTemplate.id } },
+    });
+  };
 
   if ((requestedBuiltInTemplate && publicBuiltInsLoading) || (generatedLoading && !builtInRouteTemplate)) {
     return <div className="template-gallery marketing-home template-preview-loading" role="status" aria-live="polite" aria-busy="true"><main><div className="template-preview-loading__copy"><p>Template preview</p><h1>Fetching templates…</h1></div><div aria-hidden="true" className="template-preview-loading__skeleton"><div className="template-preview-loading__hero"><div className="template-preview-loading__text"><span className="template-preview-loading__line template-preview-loading__line--eyebrow"/><span className="template-preview-loading__line template-preview-loading__line--title"/><span className="template-preview-loading__line template-preview-loading__line--title template-preview-loading__line--title-short"/><span className="template-preview-loading__line template-preview-loading__line--body"/><span className="template-preview-loading__line template-preview-loading__line--body template-preview-loading__line--body-short"/><span className="template-preview-loading__button"/></div><div className="template-preview-loading__image"/></div><div className="template-preview-loading__details"><span/><span/><span/></div></div></main></div>;
   }
 
-  if (!routeTemplate || !Renderer || !rendererContext) {
+  if (!activeTemplate || !Renderer || !rendererContext) {
     return <div className="template-gallery marketing-home template-preview-not-found">
       <Link className="template-preview-back" to="/templates"><ArrowLeft aria-hidden="true" size={16} /> Back to the template gallery</Link>
       <main><span aria-hidden="true">✳</span><p>Template preview</p><h1>This design isn’t available.</h1><p>{publicBuiltInsError ?? generatedError ?? "That category and template combination could not be found in the public catalog or is not publicly available."}</p><Link className="template-gallery-card__action" to="/templates">Explore available templates <ArrowRight aria-hidden="true" size={16} /></Link></main>

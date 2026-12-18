@@ -50,7 +50,7 @@ export function colorVariables(values: Record<string, string>, prefix: "--pp" | 
   const muted = values.mutedText;
   const accent = values.accent;
   const secondary = values.secondary ?? values.primary;
-  return (portfolio ? {
+  const variables: Record<string, string> = portfolio ? {
     "--pp-bg": background, "--pp-card": surface, "--pp-card-raised": values.secondary ?? surface,
     "--pp-ink": text, "--pp-muted": muted, "--pp-line": values.border,
     "--pp-accent": values.primary ?? accent, "--pp-accent-soft": `color-mix(in srgb, ${accent} 12%, transparent)`,
@@ -58,5 +58,6 @@ export function colorVariables(values: Record<string, string>, prefix: "--pp" | 
     "--pb-bg": background, "--pb-ink": text, "--pb-muted": muted,
     "--pb-line": values.border, "--pb-coral": accent, "--pb-violet": values.primary,
     "--pb-lemon": secondary,
-  }) as CSSProperties;
+  };
+  return variables as CSSProperties;
 }

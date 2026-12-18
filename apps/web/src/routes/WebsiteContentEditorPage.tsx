@@ -45,6 +45,7 @@ import type { GeneratedTemplate } from "@habesha/contracts";
 import { fetchCustomerDashboard, fetchPublicGeneratedTemplates } from "@/features/customer/customerApi";
 import { fetchPublicTemplateVisibility, type PublicTemplateVisibility } from "@/features/admin/templateVisibilityApi";
 import { RestaurantSharedEditor } from "@/routes/RestaurantSharedEditor";
+import { isCafeFamilyContent, type CafeFamilyContent } from "@/features/websites/websiteContentFamily";
 import { MotionPreferenceField } from "@/features/websites/MotionPreferenceField";
 import { ColorCombinationsPanel } from "@/features/websites/ColorCombinationsPanel";
 import { localDateTimeToIso, splitLocalDateTime, WebsiteExpirationPicker } from "@/components/WebsiteExpirationPicker";
@@ -86,6 +87,14 @@ function BrandColorControl({ label, description, value, onChange }: { label: str
     </span>
     {!valid && <span className="text-xs text-destructive">Enter a HEX color in #RRGGBB format.</span>}
   </label>;
+}
+
+/** Editor data whose content is café content; personal and shared sites use their own editors. */
+type CafeWebsiteEditorData = WebsiteEditorData & { content: CafeFamilyContent<WebsiteEditorData["content"]> };
+const NOT_CAFE_CONTENT_MESSAGE = "This website does not use the café editor. Reload the page to open its editor.";
+
+function isCafeEditorData(data: WebsiteEditorData): data is CafeWebsiteEditorData {
+  return isCafeFamilyContent(data.content);
 }
 
 function normalizeContent(content: CafeWebsiteAnyContent): CafeWebsiteContentV3 {
@@ -137,7 +146,7 @@ export function WebsiteContentEditorPage() {
     void Promise.all([fetchWebsiteEditorData(websiteId), fetchWebsitePublication(websiteId)]).then(([data, publication]) => { if (active) { setInitialData(data); setInitialPublication(publication); setLoadedWebsiteId(websiteId); } }).catch((cause: unknown) => { if (active) setDispatchError(cause instanceof Error ? cause.message : "The editor could not be loaded."); });
     return () => { active = false; };
   }, [websiteId]);
-  if (!initialData || loadedWebsiteId !== websiteId) return <main className="mx-auto max-w-3xl p-6">{dispatchError ? <p role="alert" className="rounded-lg bg-rose-50 p-4 text-sm text-rose-900">{dispatchError}</p> : <p role="status" className="text-sm text-muted-foreground">Loading website editor…</p>}</main>;
+  if (!initialData || !initialPublication || loadedWebsiteId !== websiteId) return <main className="mx-auto max-w-3xl p-6">{dispatchError ? <p role="alert" className="rounded-lg bg-rose-50 p-4 text-sm text-rose-900">{dispatchError}</p> : <p role="status" className="text-sm text-muted-foreground">Loading website editor…</p>}</main>;
   if (PersonalWebsiteContentV1Schema.safeParse(initialData.content).success) return <PersonalWebsiteContentEditor key={websiteId} initial={initialData} initialPublication={initialPublication} websiteId={websiteId}/>;
   if (SharedWebsiteContentV1Schema.safeParse(initialData.content).success) return <RestaurantSharedEditor key={websiteId} initial={initialData} initialPublication={initialPublication} websiteId={websiteId}/>;
   return <CafeWebsiteContentEditorPage/>;
@@ -147,7 +156,7 @@ function CafeWebsiteContentEditorPage() {
   const { websiteId = "" } = useParams();
   const location = useLocation();
   const customerRoute = location.pathname.startsWith("/customer/");
-  const [record, setRecord] = useState<WebsiteEditorData>();
+  const [record, setRecord] = useState<CafeWebsiteEditorData>();
   const [access, setAccess] = useState<WebsiteEditorAccess>();
   const [lifecycleAccess, setLifecycleAccess] = useState<CustomerDashboard["websites"][number]["access"]>();
   const [content, setContent] = useState<CafeWebsiteContentV3>();
@@ -196,7 +205,7 @@ function CafeWebsiteContentEditorPage() {
   const activeLoad = useRef<AbortController | undefined>(undefined);
   const publishInFlight = useRef(false);
   const saveButtonRef = useRef<HTMLButtonElement>(null);
-  const saveHighlightTimeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const saveHighlightTimeout = useRef<number | undefined>(undefined);
   useEffect(() => {
     if (!customerRoute) { setLifecycleAccess(undefined); return; }
     let active = true;
@@ -232,6 +241,7 @@ function CafeWebsiteContentEditorPage() {
     try {
       const [data, assets, published, websiteAccess] = await Promise.all([fetchWebsiteEditorData(websiteId, signal), fetchWebsiteMedia(websiteId, signal), fetchWebsitePublication(websiteId, signal), fetchWebsiteEditorAccess(websiteId, signal)]);
       if (signal?.aborted || (activeLoad.current && !latestLoad.current.isCurrent(activeLoad.current))) return;
+      if (!isCafeEditorData(data)) throw new Error(NOT_CAFE_CONTENT_MESSAGE);
       const normalized = normalizeContent(data.content);
       const expiryFields = splitLocalDateTime(data.expiresAt);
       setRecord(data); setAccess(websiteAccess); setContent(normalized); setSelectedGeneratedTemplateId(undefined); setSelectedPageId("home"); setSelected(normalized.presentation.sections.some((section) => section.type === "menu") ? "menu" : "home"); setToolPage(undefined); setExpiresOn(expiryFields.date); setExpiresAtTime(expiryFields.time); setMedia(assets); setPublication(published);
@@ -285,7 +295,7 @@ function CafeWebsiteContentEditorPage() {
   const selectedSection = content?.presentation.sections.find((section) => section.id === selected);
   const selectedCustom = content?.customSections?.find((section) => section.id === selected);
   const previewContent = useMemo(() => {
-    if (previewMode === "published" && publication?.publishedContent) return publication.publishedContent;
+    if (previewMode === "published" && publication?.publishedContent && isCafeFamilyContent(publication.publishedContent)) return publication.publishedContent;
     if (content?.templateVersion === "3") return { ...content, productCatalog: { ...content.productCatalog, categories: productCategories, products: products.filter((product) => product.publicationStatus === "published") } };
     return content;
   }, [content, previewMode, publication, products, productCategories]);
@@ -413,6 +423,7 @@ function CafeWebsiteContentEditorPage() {
     setValidationIssues([]);
     try {
       const saved = await updateWebsiteEditorContent(websiteId, checked.data);
+      if (!isCafeEditorData(saved)) throw new Error(NOT_CAFE_CONTENT_MESSAGE);
       setRecord(saved);
       setSelectedGeneratedTemplateId(undefined);
       setContent((current) => current && JSON.stringify(current) === JSON.stringify(submitted) ? normalizeContent(saved.content) : current);

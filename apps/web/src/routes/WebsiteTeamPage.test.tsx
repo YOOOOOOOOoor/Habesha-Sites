@@ -7,7 +7,7 @@ import { CustomerPortalContext, type CustomerPortalState } from "@/app/providers
 import { WebsiteTeamPage } from "./WebsiteTeamPage.js";
 
 test("website team route hides management actions when owner access is unavailable", () => {
-  const state = { notifications: [], unreadSupport: false, loading: false, retry() {}, refreshNotifications: async () => {} } as CustomerPortalState;
+  const state = { needsFirstWebsite: false, notifications: [], unreadSupport: false, loading: false, retry() {}, refreshNotifications: async () => {} } as CustomerPortalState;
   const html = renderToStaticMarkup(createElement(MemoryRouter, null,
     createElement(CustomerPortalContext.Provider, { value: state }, createElement(WebsiteTeamPage))));
   assert.match(html, /Team management is owner-only/u);

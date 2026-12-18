@@ -6,10 +6,13 @@ import "./ecommerceCheckout.css";
 type Fulfillment = StoreOrderCreateInput["fulfillment"];
 type PaymentMethod = StoreOrderCreateInput["paymentMethod"];
 type CartLine = { productId: string; quantity: number };
+type CommerceSettings = NonNullable<CafeWebsiteContentV3["productCatalog"]["commerce"]>;
+// Mirrors the contract default when a catalog has no commerce settings.
+const DEFAULT_COMMERCE_SETTINGS: CommerceSettings = { fulfillment: "both" };
 const amount = (value: string | number) => `${new Intl.NumberFormat("en-ET", { maximumFractionDigits: 2 }).format(Number(value))} ETB`;
 
 export function EcommerceCheckoutPage({ content, base, cart, products, onSuccess }: { content: CafeWebsiteContentV3; base: string; cart: CartLine[]; products: Product[]; onSuccess(order: StoreOrder): void }) {
-  const settings = content.productCatalog.commerce;
+  const settings = content.productCatalog.commerce ?? DEFAULT_COMMERCE_SETTINGS;
   const [fulfillment, setFulfillment] = useState<Fulfillment>(settings.fulfillment === "pickup" ? "pickup" : "delivery");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(settings.fulfillment === "pickup" ? "cash_on_pickup" : "cash_on_delivery");
   const [fullName, setFullName] = useState("");

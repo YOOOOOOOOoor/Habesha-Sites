@@ -16,6 +16,7 @@ import { applyGeneratedDesignControls, generatedDesignControlsFromConfig } from 
 import { createGeneratedTemplatePreviewContent } from "@/templates/templatePreview";
 import { GeneratedTemplateDesignConfigSchema } from "@habesha/contracts";
 import { builtInTemplateCatalog } from "@/templates/catalog";
+import { isCafeFamilyContent } from "@/features/websites/websiteContentFamily";
 import { resolvePublicRenderer, type PublicRendererContext } from "@/templates/rendererRegistry";
 import { getTemplateEditorConfiguration } from "@/templates/editorConfigurations";
 import { isPersonalTemplateId, PersonalTemplateDefaultsEditor } from "@/routes/PersonalTemplateDefaultsEditor";
@@ -43,7 +44,7 @@ function idsInContent(content: CafeWebsiteContentV3): Set<string> {
   return ids;
 }
 
-function unchangedEditorConstraint(issue: { path: Array<string | number> }, current: CafeWebsiteContentV3, saved?: CafeWebsiteContentV3): boolean {
+function unchangedEditorConstraint(issue: { path: ReadonlyArray<PropertyKey> }, current: CafeWebsiteContentV3, saved?: CafeWebsiteContentV3): boolean {
   if (!saved) return false;
   const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
   const sectionVisible = (content: CafeWebsiteContentV3, type: string) => content.presentation.sections.find((section) => section.type === type || section.id === type)?.visible;
@@ -159,7 +160,7 @@ function RestaurantTemplateDefaultsEditor({ templateId }: { templateId: "restaur
       editable.modules.restaurant.rendererCopy = { ...createRestaurantRendererCopyDefaults(style), ...editable.modules.restaurant.rendererCopy };
       if (style === "modern") delete editable.modules.restaurant.rendererCopy["about.title"];
       editable.modules.restaurant.appearance = { ...createRestaurantAppearanceDefaults(style), ...editable.modules.restaurant.appearance, palette: { ...createRestaurantAppearanceDefaults(style).palette, ...editable.modules.restaurant.appearance?.palette }, typography: { ...createRestaurantAppearanceDefaults(style).typography, ...editable.modules.restaurant.appearance?.typography } };
-      setContent(editable); setSavedContent(initial); setRevision(item.revision); setPreviewPath(`/site/${initial.slug}`);
+      setContent(editable); setSavedContent(initial); setRevision(item.revision); setPreviewPath(`/site/${templateId}`);
     }).catch((cause: unknown) => { if (active) setError(cause instanceof Error ? cause.message : "Defaults could not be loaded."); });
     return () => { active = false; };
   }, [templateId]);
@@ -338,6 +339,7 @@ function BuiltInTemplateDefaultsEditor({ templateId, generatedTemplateId }: { te
         setGeneratedDesign(result.designConfig); setGeneratedSavedDesign(result.designConfig); setGeneratedRevision(result.contentRevision ?? generatedRevision! + 1);
       } else {
         const result = await saveTemplateDefault(templateId, { expectedRevision: revision, content: contentToSave });
+        if (!isCafeFamilyContent(result.content)) throw new Error("The saved template defaults are not café content.");
         savedContent = result.content; setRevision(result.revision);
       }
       const oldIds = idsInContent(priorSavedSnapshot ?? contentToSave);

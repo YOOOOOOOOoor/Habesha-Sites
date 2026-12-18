@@ -8,7 +8,7 @@ import { GENERATED_TEMPLATE_PREVIEW_CONFIG } from "@/templates/templatePreview";
 import { StaticRouter } from "react-router";
 import { listCafePresentationTemplates } from "@/templates/registry";
 
-const visibleCafeTemplates = listCafePresentationTemplates().map(({ id }) => ({ templateId: id, isVisible: true }));
+const visibleCafeTemplates = listCafePresentationTemplates().map(({ id }) => ({ templateId: id, isVisible: true as const }));
 
 test("template picker presents all six previews and selects Signature by default", () => {
   const html = renderToStaticMarkup(createElement(StaticRouter, { location: "/" }, createElement(TemplatePicker, { value: "modern-editorial", onChange: () => undefined, templateVisibility: visibleCafeTemplates })));
@@ -52,8 +52,8 @@ test("visible generated designs can be selected and preview their saved design c
 
 test("hidden built-in templates are omitted from website creation choices", () => {
   const visibility = [
-    { templateId: "modern-editorial", isVisible: true },
-    { templateId: "cafe-heritage", isVisible: true },
+    { templateId: "modern-editorial", isVisible: true as const },
+    { templateId: "cafe-heritage", isVisible: true as const },
   ];
   const html = renderToStaticMarkup(createElement(StaticRouter, { location: "/" }, createElement(TemplatePicker, { value: "modern-editorial", onChange: () => undefined, templateVisibility: visibility })));
   assert.doesNotMatch(html, /data-template-id="cafe-urban"/u);
