@@ -14,9 +14,7 @@ import { createPublicPlanRouter } from "./publicPlan.routes.js";
 import { createAdminSubscriptionsRouter } from "./adminSubscriptions.routes.js";
 import { createAdminPaymentsRouter } from "./adminPayments.routes.js";
 import { createAdminSettingsRouter } from "./adminSettings.routes.js";
-import { createLocalMediaStorage } from "../../media/mediaStorage.js";
-import { env } from "../../config/env.js";
-import { resolve } from "node:path";
+import { createConfiguredMediaStorage } from "../../media/configuredMediaStorage.js";
 import { createAdminPublicationApprovalsRouter } from "./adminPublicationApprovals.routes.js";
 import { createAdminPlatformRouter } from "./adminPlatform.routes.js";
 import { createPublicOrdersRouter } from "./publicOrders.routes.js";
@@ -29,9 +27,9 @@ import { createAdminTemplateVisibilityRouter, createPublicTemplateVisibilityRout
 import { createPublicGeneratedTemplatesRouter } from "./publicGeneratedTemplates.routes.js";
 import { createAdminSupportRouter, createAnalyticsRouter, createWebsiteAnalyticsRouter, createWebsiteReviewsRouter } from "./engagement.routes.js";
 
-export function createV1Router(getPool?: DatabasePoolProvider, limiter?: LoginAttemptLimiter, mediaStorage?: MediaStorage, recoveryMailer?: CustomerPasswordRecoveryMailer, templateMediaStorage: MediaStorage = createLocalMediaStorage(resolve(env.MEDIA_STORAGE_DIR, "template-defaults")), generatedTemplateService?: GeneratedTemplateService) {
+export function createV1Router(getPool?: DatabasePoolProvider, limiter?: LoginAttemptLimiter, mediaStorage?: MediaStorage, recoveryMailer?: CustomerPasswordRecoveryMailer, templateMediaStorage: MediaStorage = createConfiguredMediaStorage("template-defaults"), generatedTemplateService?: GeneratedTemplateService) {
   const router = Router();
-  const privatePaymentReceiptStorage = createLocalMediaStorage(resolve(env.MEDIA_STORAGE_DIR, "payment-receipts"));
+  const privatePaymentReceiptStorage = createConfiguredMediaStorage("payment-receipts");
   router.use(validateUnsafeRequestOrigin);
   router.use("/public", createPublicPlanRouter(getPool ?? getApiDatabasePool));
   router.use("/public/homepage", createPublicHomepageRouter(getPool ?? getApiDatabasePool, templateMediaStorage));

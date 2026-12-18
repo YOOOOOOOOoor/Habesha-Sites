@@ -25,7 +25,8 @@ import {
   updateWebsiteSettings,
   updateWebsiteStatus,
 } from "../../websites/websiteService.js";
-import { createLocalMediaStorage, type MediaStorage } from "../../media/mediaStorage.js";
+import type { MediaStorage } from "../../media/mediaStorage.js";
+import { createConfiguredMediaStorage } from "../../media/configuredMediaStorage.js";
 import { MAX_MEDIA_FILE_BYTES } from "../../media/imageValidation.js";
 import { deleteWebsiteMedia, getWebsiteEditorData, listWebsiteMedia, readAdminWebsiteMedia, updateWebsiteEditorContent, uploadWebsiteMedia } from "../../media/mediaService.js";
 import { getWebsitePublication, publishWebsite } from "../../websites/publishingService.js";
@@ -48,8 +49,8 @@ const RevisionMutationSchema = z.object({ expectedRevision: z.number().int().pos
 
 export function createWebsitesRouter(
   getPool: () => Pick<ManagedDatabasePool, "connect">,
-  mediaStorage: MediaStorage = createLocalMediaStorage(env.MEDIA_STORAGE_DIR),
-  templateMediaStorage: MediaStorage = createLocalMediaStorage(`${env.MEDIA_STORAGE_DIR}/template-defaults`),
+  mediaStorage: MediaStorage = createConfiguredMediaStorage("media"),
+  templateMediaStorage: MediaStorage = createConfiguredMediaStorage("template-defaults"),
 ) {
   const router = Router();
   router.use(requireAuthenticatedUser(getPool));

@@ -1,7 +1,6 @@
 import cors from "cors";
 import express from "express";
 import helmet from "helmet";
-import { resolve } from "node:path";
 import type { RequestHandler } from "express";
 import { env } from "./config/env.js";
 import { attachRequestId, errorHandler } from "./middleware/errorHandler.js";
@@ -12,7 +11,8 @@ import { createPublicDiscoveryRouter, createPublicWebsiteRouter } from "./public
 import type { PublicWebsiteRenderer, PublicWebsiteService } from "./publicSites/publicWebsiteService.js";
 import { createDatabasePublicWebsiteService, listPublishedWebsitePaths } from "./publicSites/databasePublicWebsiteService.js";
 import type { LoginAttemptLimiter } from "./auth/loginRateLimiter.js";
-import { createLocalMediaStorage, type MediaStorage } from "./media/mediaStorage.js";
+import type { MediaStorage } from "./media/mediaStorage.js";
+import { createConfiguredMediaStorage } from "./media/configuredMediaStorage.js";
 import { readPublishedWebsiteMedia } from "./media/mediaService.js";
 import { readTemplateDefaultMedia } from "./settings/templateDefaults.js";
 import { readHomepageExampleMedia } from "./routes/v1/homepage.routes.js";
@@ -26,6 +26,8 @@ interface CreateAppOptions {
   publicWebsiteService?: PublicWebsiteService;
   publicWebsiteRenderer?: PublicWebsiteRenderer;
   clientAssetsDirectory?: string;
+  /** Production admin/customer SPA handler; mounted after every server-owned route. */
+  clientAppRouter?: RequestHandler;
   devMiddleware?: RequestHandler;
   databasePoolProvider?: DatabasePoolProvider;
   loginAttemptLimiter?: LoginAttemptLimiter;
@@ -64,8 +66,8 @@ export function createApp(options: CreateAppOptions = {}) {
     }),
   );
   app.use(express.json({ limit: "1mb" }));
-  const mediaStorage = options.mediaStorage ?? createLocalMediaStorage(env.MEDIA_STORAGE_DIR);
-  const templateMediaStorage = options.templateMediaStorage ?? createLocalMediaStorage(resolve(env.MEDIA_STORAGE_DIR, "template-defaults"));
+  const mediaStorage = options.mediaStorage ?? createConfiguredMediaStorage("media");
+  const templateMediaStorage = options.templateMediaStorage ?? createConfiguredMediaStorage("template-defaults");
   app.use("/api/v1", createV1Router(options.databasePoolProvider, options.loginAttemptLimiter, mediaStorage, options.customerRecoveryMailer, templateMediaStorage, options.generatedTemplateService));
   if (options.clientAssetsDirectory) {
     app.use(
@@ -117,6 +119,7 @@ export function createApp(options: CreateAppOptions = {}) {
     }),
   );
   app.use(createPublicDiscoveryRouter(() => listPublishedWebsitePaths(options.databasePoolProvider ?? getApiDatabasePool), env.CORS_ORIGIN));
+  if (options.clientAppRouter) app.use(options.clientAppRouter);
   app.use(notFound);
   app.use(errorHandler);
 

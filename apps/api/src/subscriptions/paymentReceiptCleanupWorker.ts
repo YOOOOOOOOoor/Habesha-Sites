@@ -1,7 +1,7 @@
-import { resolve } from "node:path";
 import { env } from "../config/env.js";
 import { getApiDatabasePool } from "../database/pool.js";
-import { createLocalMediaStorage, type MediaStorage } from "../media/mediaStorage.js";
+import type { MediaStorage } from "../media/mediaStorage.js";
+import { createConfiguredMediaStorage } from "../media/configuredMediaStorage.js";
 import { safeWorkerErrorCategory } from "../database/safeWorkerErrorCategory.js";
 import { ABANDONED_PAYMENT_RECEIPT_BATCH_SIZE, cleanupAbandonedPaymentReceipts } from "./paymentService.js";
 
@@ -35,7 +35,7 @@ export function startPaymentReceiptCleanupWorker(options: PaymentReceiptCleanupW
     info: (record: Record<string, unknown>) => console.info(JSON.stringify(record)),
     error: (record: Record<string, unknown>) => console.error(JSON.stringify(record)),
   };
-  const storage: MediaStorage = createLocalMediaStorage(resolve(env.MEDIA_STORAGE_DIR, "payment-receipts"));
+  const storage: MediaStorage = createConfiguredMediaStorage("payment-receipts");
   const processBatch = options.processBatch ?? ((size: number) => cleanupAbandonedPaymentReceipts(storage, getApiDatabasePool, size));
   const setIntervalFn = options.timers?.setInterval ?? setInterval;
   const clearIntervalFn = options.timers?.clearInterval ?? clearInterval;

@@ -20,6 +20,8 @@ interface ViteManifestEntry {
 interface SsrRuntime {
   renderer: PublicWebsiteRenderer;
   clientAssetsDirectory?: string;
+  /** Built web client root (index.html and files copied from apps/web/public); production only. */
+  clientRootDirectory?: string;
   devMiddleware?: RequestHandler;
   close?: () => Promise<void>;
 }
@@ -134,6 +136,7 @@ async function createProductionRuntime(): Promise<SsrRuntime> {
   const ssrBundlePath = resolve(webDirectory, "dist/server/entry-server.js");
   await ensureFile(manifestPath, "Vite client manifest");
   await ensureFile(ssrBundlePath, "Vite SSR bundle");
+  await ensureFile(resolve(clientAssetsDirectory, "index.html"), "web client index.html");
 
   let manifest: Record<string, ViteManifestEntry>;
   try {
@@ -159,6 +162,7 @@ async function createProductionRuntime(): Promise<SsrRuntime> {
 
   return {
     clientAssetsDirectory: resolve(clientAssetsDirectory, "assets"),
+    clientRootDirectory: clientAssetsDirectory,
     renderer: {
       async render(url, websiteData) {
         const markup = await loaded.render(url, websiteData);

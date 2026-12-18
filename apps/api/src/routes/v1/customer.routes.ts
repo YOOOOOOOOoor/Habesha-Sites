@@ -41,7 +41,8 @@ import { CustomerSubscriptionSummarySchema, CustomerPlanChangeRequestsSchema, Pl
 import { cancelCustomerPlanChangeRequest, createCustomerPlanChangeRequest, getCustomerSubscriptionSummary, listCustomerPlanChangeRequests } from "../../subscriptions/subscriptionService.js";
 import { createPaymentRequest, deleteUnsubmittedPaymentReceipt, listAvailablePaymentAccounts, listCustomerPaymentPrices, listCustomerPayments, MAX_PAYMENT_RECEIPT_BYTES, readPaymentReceipt, uploadPaymentReceipt } from "../../subscriptions/paymentService.js";
 import { PaymentAccountsSchema, PaymentRequestCreateSchema, PaymentRequestSchema, CustomerPaymentRequestsSchema, CustomerPaymentPricesSchema, PaymentReceiptUploadSchema } from "@habesha/contracts";
-import { createLocalMediaStorage, type MediaStorage } from "../../media/mediaStorage.js";
+import type { MediaStorage } from "../../media/mediaStorage.js";
+import { createConfiguredMediaStorage } from "../../media/configuredMediaStorage.js";
 import { env } from "../../config/env.js";
 import { acceptWebsiteInvitation, reserveTeamOperationRateLimit } from "../../websites/teamService.js";
 import { countUnreadCustomerNotifications, listCustomerNotifications, markAllCustomerNotificationsRead, markCustomerNotificationRead } from "../../customers/notificationService.js";
@@ -103,7 +104,7 @@ function logTestPlanRouteFailure(error: unknown, requestId: unknown, stage: "act
   }
 }
 
-export function createCustomerRouter(getPool: GetPool, receiptStorage: MediaStorage = createLocalMediaStorage(env.MEDIA_STORAGE_DIR), websiteMediaStorage: MediaStorage = createLocalMediaStorage(env.MEDIA_STORAGE_DIR), templateMediaStorage: MediaStorage = createLocalMediaStorage(`${env.MEDIA_STORAGE_DIR}/template-defaults`)) {
+export function createCustomerRouter(getPool: GetPool, receiptStorage: MediaStorage = createConfiguredMediaStorage("media"), websiteMediaStorage: MediaStorage = createConfiguredMediaStorage("media"), templateMediaStorage: MediaStorage = createConfiguredMediaStorage("template-defaults")) {
   const router = Router();
   router.use((_request, response, next) => {
     response.set("Cache-Control", "private, no-store");

@@ -11,10 +11,8 @@ import { isTransactionalEmailConfigured, sendTransactionalEmail } from "./transa
 import { CreateWebsiteInputSchema } from "@habesha/contracts";
 import { createWebsite } from "../websites/websiteService.js";
 import { assertCustomerWebsiteCreationAllowed, assertCustomerWebsiteEntitlement, markCustomerOnboardingComplete } from "../customers/customerService.js";
-import { createLocalMediaStorage } from "../media/mediaStorage.js";
+import { createConfiguredMediaStorage } from "../media/configuredMediaStorage.js";
 import type { WebsiteTemplateMediaOptions } from "../websites/websiteService.js";
-import { env } from "../config/env.js";
-import { resolve } from "node:path";
 
 type GetPool=()=>Pick<ManagedDatabasePool,"connect">;
 export async function createAdminCustomerAccount(input:unknown,adminId:string,getPool:GetPool){
@@ -60,7 +58,7 @@ export async function createAdminCustomerInvite(input:unknown,adminId:string,get
   }
 }
 
-export async function createAdminCustomerWithWebsite(input:unknown,adminId:string,getPool:GetPool,baseUrl:string,templateMedia:WebsiteTemplateMediaOptions={templateStorage:createLocalMediaStorage(resolve(env.MEDIA_STORAGE_DIR,"template-defaults")),websiteStorage:createLocalMediaStorage(env.MEDIA_STORAGE_DIR)}){
+export async function createAdminCustomerWithWebsite(input:unknown,adminId:string,getPool:GetPool,baseUrl:string,templateMedia:WebsiteTemplateMediaOptions={templateStorage:createConfiguredMediaStorage("template-defaults"),websiteStorage:createConfiguredMediaStorage("media")}){
   const schema=CustomerIdentitySchema.pick({displayName:true,email:true}).extend({website:CreateWebsiteInputSchema});
   const data=schema.parse(input), customerId=randomUUID(), token=randomBytes(32).toString("base64url"), tokenHash=createHash("sha256").update(token).digest(), encryptedToken=encryptCustomerActivationToken(token);
   const passwordHash=await hashAdminPassword(randomBytes(48).toString("base64url"));

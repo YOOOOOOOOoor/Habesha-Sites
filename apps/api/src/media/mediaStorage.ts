@@ -8,7 +8,8 @@ export interface MediaStorage {
   remove(storageKey: string): Promise<void>;
 }
 
-function assertStorageKey(storageKey: string): void {
+/** Storage keys are generated `<uuid>.jpg|png` names; every provider rejects anything else. */
+export function assertStorageKey(storageKey: string): void {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(?:jpg|png)$/u.test(storageKey)) {
     throw new Error("Invalid internal media storage key.");
   }

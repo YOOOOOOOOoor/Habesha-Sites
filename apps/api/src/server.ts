@@ -4,6 +4,7 @@ import { closeApiDatabasePool, getApiDatabasePool } from "./database/pool.js";
 import { QaDatabaseIdentityError, verifyQaDatabaseIdentity } from "./database/qaDatabase.js";
 import { assertQaMediaStorageIsolated } from "./media/qaMediaStorage.js";
 import { createSsrRuntime } from "./publicSites/ssrRuntime.js";
+import { createClientAppRouter } from "./publicSites/clientApp.js";
 import { createShutdownHandler, ShutdownTimeoutError } from "./shutdown.js";
 import { bootstrapApi, StartupAbortedError } from "./serverBootstrap.js";
 import { getDefaultGeneratedTemplateModelId } from "./generatedTemplates/geminiModelRegistry.js";
@@ -42,10 +43,17 @@ async function bootstrap(): Promise<void> {
         await verifyQaDatabaseIdentity(getApiDatabasePool());
         await assertQaMediaStorageIsolated(env.MEDIA_STORAGE_DIR, env.STANDARD_MEDIA_STORAGE_DIR);
       },
-      initializeSsr: () => createSsrRuntime(env.NODE_ENV),
+      initializeSsr: async () => {
+        const runtime = await createSsrRuntime(env.NODE_ENV);
+        const clientAppRouter = runtime.clientRootDirectory
+          ? await createClientAppRouter(runtime.clientRootDirectory)
+          : undefined;
+        return { ...runtime, clientAppRouter };
+      },
       createApp: (runtime) => createApp({
         publicWebsiteRenderer: runtime.renderer,
         clientAssetsDirectory: runtime.clientAssetsDirectory,
+        clientAppRouter: runtime.clientAppRouter,
         devMiddleware: runtime.devMiddleware,
       }),
       workerStarters,

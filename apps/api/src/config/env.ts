@@ -215,6 +215,83 @@ function readMediaStorageDirectory(value: string | undefined): string {
   return resolve(dirname(rootEnvPath), configured || "var/media");
 }
 
+export type MediaStorageSettings =
+  | Readonly<{ driver: "local" }>
+  | Readonly<{
+    driver: "s3";
+    endpoint?: string;
+    region: string;
+    bucket: string;
+    accessKeyId: string;
+    secretAccessKey: string;
+    forcePathStyle: boolean;
+    keyPrefix: string;
+  }>;
+
+function readS3Endpoint(value: string | undefined, nodeEnvironment: NodeEnvironment): string | undefined {
+  const endpoint = value?.trim();
+  if (!endpoint) return undefined;
+  let parsed: URL;
+  try {
+    parsed = new URL(endpoint);
+  } catch {
+    throw new Error("S3_ENDPOINT must be a valid absolute HTTP(S) URL when provided.");
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") throw new Error("S3_ENDPOINT must be a valid absolute HTTP(S) URL when provided.");
+  if (parsed.protocol === "http:" && nodeEnvironment === "production") throw new Error("S3_ENDPOINT must use HTTPS in production.");
+  if (parsed.username || parsed.password || parsed.search || parsed.hash) throw new Error("S3_ENDPOINT must not contain credentials, a query, or a fragment.");
+  return parsed.toString().replace(/\/$/u, "");
+}
+
+function readS3KeyPrefix(value: string | undefined): string {
+  const prefix = value?.trim() ?? "";
+  if (!prefix) return "";
+  if (
+    prefix.length > 200
+    || !/^[A-Za-z0-9!_.*'()/-]+$/u.test(prefix)
+    || prefix.startsWith("/")
+    || prefix.split("/").some((segment, index, segments) => segment === "." || segment === ".." || (segment === "" && index < segments.length - 1))
+  ) {
+    throw new Error("S3_KEY_PREFIX must be at most 200 safe characters (letters, numbers, and !_.*'()/-), without a leading slash, empty segments, or . / .. segments.");
+  }
+  return prefix.endsWith("/") ? prefix : `${prefix}/`;
+}
+
+function readMediaStorageSettings(source: NodeJS.ProcessEnv, nodeEnvironment: NodeEnvironment, runtimeMode: HabeshaRuntimeMode): MediaStorageSettings {
+  const driver = source.MEDIA_STORAGE_DRIVER?.trim().toLowerCase() || "local";
+  if (driver !== "local" && driver !== "s3") throw new Error("MEDIA_STORAGE_DRIVER must be local or s3.");
+  if (driver === "local") return Object.freeze({ driver });
+  // QA keeps its isolated local media root; it must never share a bucket with a real deployment.
+  if (runtimeMode === "qa") throw new Error("MEDIA_STORAGE_DRIVER=s3 is not supported in QA mode.");
+
+  const required = ["S3_REGION", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"] as const;
+  const missing = required.filter((name) => !source[name]?.trim());
+  if (missing.length > 0) throw new Error(`MEDIA_STORAGE_DRIVER=s3 requires ${missing.join(", ")}.`);
+
+  const region = source.S3_REGION!.trim();
+  if (!/^[a-z0-9-]{1,64}$/u.test(region)) throw new Error("S3_REGION must contain only lowercase letters, numbers, and hyphens.");
+  const bucket = source.S3_BUCKET!.trim();
+  if (!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/u.test(bucket) || bucket.includes("..")) {
+    throw new Error("S3_BUCKET must be a valid bucket name (3-63 lowercase letters, numbers, dots, or hyphens).");
+  }
+  const forcePathStyleValue = source.S3_FORCE_PATH_STYLE?.trim().toLowerCase();
+  if (forcePathStyleValue && forcePathStyleValue !== "true" && forcePathStyleValue !== "false") {
+    throw new Error("S3_FORCE_PATH_STYLE must be true or false.");
+  }
+
+  return Object.freeze({
+    driver,
+    endpoint: readS3Endpoint(source.S3_ENDPOINT, nodeEnvironment),
+    region,
+    bucket,
+    accessKeyId: source.S3_ACCESS_KEY_ID!.trim(),
+    // Secrets are used as given; only surrounding whitespace from env files is dropped.
+    secretAccessKey: source.S3_SECRET_ACCESS_KEY!.trim(),
+    forcePathStyle: forcePathStyleValue === "true",
+    keyPrefix: readS3KeyPrefix(source.S3_KEY_PREFIX),
+  });
+}
+
 function readMailSettings(source: NodeJS.ProcessEnv) {
   const host = source.MAIL_HOST?.trim();
   const user = source.MAIL_USER?.trim();
@@ -240,6 +317,7 @@ export function parseEnvironment(
     throw new Error("HABESHA_RUNTIME_MODE must be qa when provided.");
   }
   const HABESHA_RUNTIME_MODE: HabeshaRuntimeMode = requestedRuntimeMode === "qa" ? "qa" : "standard";
+  const MEDIA_STORAGE = readMediaStorageSettings(source, NODE_ENV, HABESHA_RUNTIME_MODE);
   let DATABASE_URL: string | undefined;
   if (HABESHA_RUNTIME_MODE === "qa") {
     const explicitQaUrl = launchingSource.QA_DATABASE_URL?.trim();
@@ -281,6 +359,7 @@ export function parseEnvironment(
     DATABASE_TARGET_CLASS: readDatabaseTargetClass(source.DATABASE_TARGET_CLASS),
     MEDIA_STORAGE_DIR,
     STANDARD_MEDIA_STORAGE_DIR,
+    MEDIA_STORAGE,
     MAIL: HABESHA_RUNTIME_MODE === "qa" ? undefined : readMailSettings(source),
     GEMINI_API_KEY: source.GEMINI_API_KEY?.trim() || undefined,
     GEMINI_MODEL: readGeminiModel(source.GEMINI_MODEL),

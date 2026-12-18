@@ -19,11 +19,11 @@ const bytes = Buffer.from("image bytes");
 
 type CustomerState = "active-paid" | "active-trial" | "expired-subscription" | "expired-trial" | "admin-suspended" | "unpublished" | "missing-association" | "cross-website" | "unreferenced" | "template-only";
 
-function fixture(options: { customerState?: CustomerState; templateReference?: boolean; admin?: boolean } = {}) {
+function fixture(options: { customerState?: CustomerState; templateReference?: boolean; admin?: boolean; storage?: MediaStorage; storageKey?: string } = {}) {
   const customerState = options.customerState ?? "active-paid";
   const statements: string[] = [];
   const storageReads: string[] = [];
-  const storage: MediaStorage = { async write() {}, async remove() {}, async read(key) { storageReads.push(key); return bytes; } };
+  const storage: MediaStorage = options.storage ?? { async write() {}, async remove() {}, async read(key) { storageReads.push(key); return bytes; } };
   const client: DatabaseClient = {
     async query<Row extends Record<string, unknown> = Record<string, unknown>>(sql: string, values?: unknown[]) {
       statements.push(sql);
@@ -35,7 +35,7 @@ function fixture(options: { customerState?: CustomerState; templateReference?: b
         assert.match(sql, /JOIN public\.customer_lifecycles AS lifecycle/u);
         assert.match(sql, /lifecycle\.subscription_state='active'/u);
         assert.match(sql, /lifecycle\.trial_state='active'/u);
-        if (customerState === "active-paid" || customerState === "active-trial") rows = [{ id: assetId, storage_key: "customer-image.png", media_type: "image/png", content_snapshot: eligibleSnapshot }];
+        if (customerState === "active-paid" || customerState === "active-trial") rows = [{ id: assetId, storage_key: options.storageKey ?? "customer-image.png", media_type: "image/png", content_snapshot: eligibleSnapshot }];
       } else if (sql.includes("FROM public.platform_template_media media")) {
         assert.match(sql, /jsonb_path_exists/u);
         assert.match(sql, /JOIN public\.customer_lifecycles lifecycle/u);
@@ -131,4 +131,41 @@ test("template media is private by default and remains available through authent
     }
   });
   assert.deepEqual(data.storageReads, ["template-image.png", "template-image.png"]);
+});
+
+test("the public media route serves bucket-backed media with the same headers and a 404 for a missing object", async () => {
+  const { createS3MediaStorage } = await import("./s3MediaStorage.js");
+  const { GetObjectCommand } = await import("@aws-sdk/client-s3");
+  const storageKey = "0e8bcedc-32eb-48d0-a8bb-5427c73acc0d.png";
+  const requestedKeys: string[] = [];
+  let present = true;
+  // Fake S3 client: no network; the bucket stays private and is read server-side only.
+  const client = {
+    async send(command: unknown) {
+      assert.ok(command instanceof GetObjectCommand);
+      requestedKeys.push(String(command.input.Key));
+      if (!present) throw Object.assign(new Error("NoSuchKey"), { name: "NoSuchKey", $metadata: { httpStatusCode: 404 } });
+      return { Body: { transformToByteArray: async () => new Uint8Array(bytes) } };
+    },
+  };
+  const storage = createS3MediaStorage({ client, bucket: "habesha-media-test", keyPrefix: "prod/media/" });
+  const data = fixture({ storage, storageKey });
+  await withServer(data.app, async (url) => {
+    const response = await fetch(`${url}/media/${assetId}`, { redirect: "manual" });
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("content-type") ?? "", /image\/png/u);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(response.headers.get("content-disposition"), "inline");
+    assert.equal(response.headers.get("location"), null);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes);
+
+    present = false;
+    const missing = await fetch(`${url}/media/${assetId}`);
+    assert.equal(missing.status, 404);
+    const missingBody = await missing.text();
+    assert.match(missingBody, /NOT_FOUND/u);
+    assert.doesNotMatch(missingBody, /NoSuchKey|habesha-media-test|prod\/media/u);
+  });
+  assert.deepEqual(requestedKeys, [`prod/media/${storageKey}`, `prod/media/${storageKey}`]);
 });

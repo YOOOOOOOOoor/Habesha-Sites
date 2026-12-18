@@ -5,8 +5,8 @@ import { requireAuthenticatedAdmin, requireSessionCsrf } from "../../auth/authMi
 import type { ManagedDatabasePool } from "../../database/pool.js";
 import { validateRequest } from "../../middleware/validateRequest.js";
 import { ApiError } from "../../errors/apiError.js";
-import { createLocalMediaStorage, type MediaStorage } from "../../media/mediaStorage.js";
-import { env } from "../../config/env.js";
+import type { MediaStorage } from "../../media/mediaStorage.js";
+import { createConfiguredMediaStorage } from "../../media/configuredMediaStorage.js";
 import { getAdminPaymentRequest, listAdminPaymentAccounts, listAdminPayments, readPaymentReceipt, reviewPaymentRequest, savePaymentAccount, recordAdminCashPayment, normalizeCashPaymentDate } from "../../subscriptions/paymentService.js";
 
 type GetPool = () => Pick<ManagedDatabasePool, "connect">;
@@ -18,7 +18,7 @@ export const AdminCashPaymentBodySchema = z.object({
   reference: z.string().trim().max(200).optional(), note: z.string().trim().max(1000).optional(),
 }).strict();
 
-export function createAdminPaymentsRouter(getPool: GetPool, storage: MediaStorage = createLocalMediaStorage(env.MEDIA_STORAGE_DIR)) {
+export function createAdminPaymentsRouter(getPool: GetPool, storage: MediaStorage = createConfiguredMediaStorage("media")) {
   const router = Router();
   router.use(requireAuthenticatedAdmin(getPool));
 

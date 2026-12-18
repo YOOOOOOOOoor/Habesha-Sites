@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
   "workspaces": [
     "apps/web",
     "apps/api",
@@ -36,6 +39,8 @@
     "build:api": "npm run build --workspace=@habesha/api",
     "build:contracts": "npm run build --workspace=@habesha/contracts",
     "start:api": "npm run start --workspace=@habesha/api",
+    "build:deploy": "npm run build --workspace=@habesha/web && npm run build --workspace=@habesha/api",
+    "start": "npm run start --workspace=@habesha/api",
     "preview": "npm run preview --workspace=@habesha/web",
     "typecheck": "npm run typecheck --workspace=@habesha/web",
     "typecheck:api": "npm run typecheck --workspace=@habesha/api",

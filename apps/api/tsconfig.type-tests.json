@@ -4,6 +4,6 @@
     "noEmit": true,
     "rootDir": "."
   },
-  "include": ["type-tests/**/*.ts"],
+  "include": ["type-tests/**/*.ts", "scripts/**/*.ts"],
   "exclude": []
 }

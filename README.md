@@ -53,7 +53,12 @@ npm run dev:api
 
 API liveness can run without a database configuration; readiness and database-backed features require PostgreSQL. No combined development command is defined.
 
-Uploaded website images use `MEDIA_STORAGE_DIR` (defaults to repository-root `var/media`), JPEG/PNG validation, a 5 MiB per-file limit, and bounded dimensions. The filesystem provider is suitable for local use; configure durable private storage and backups before production deployment.
+Uploaded images use JPEG/PNG validation, a 5 MiB per-file limit, and bounded dimensions. `MEDIA_STORAGE_DRIVER` selects where the bytes live:
+
+- `local` (default): files under `MEDIA_STORAGE_DIR` (defaults to repository-root `var/media`, with `template-defaults/` and `payment-receipts/` subfolders). Suitable for local development.
+- `s3`: a private S3-compatible bucket configured by `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_FORCE_PATH_STYLE`, and `S3_KEY_PREFIX` (see `.env.example`). Use this on hosts whose disk does not survive redeploys.
+
+Either way, media is served only through the API's authorized routes such as `/media/:assetId`; the bucket stays private and no public or redirect URLs are issued. To move existing local files into a bucket, configure the `s3` settings and run `npm run media:copy-to-s3 --workspace=@habesha/api -- --dry-run`, then run it again without `--dry-run`. Existing objects are never overwritten, and database rows need no change.
 
 ## Common checks
 

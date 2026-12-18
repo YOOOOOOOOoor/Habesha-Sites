@@ -237,3 +237,90 @@ test("Gemini configuration is optional at startup and has a validated model defa
   assert.throws(() => parseEnvironment({ NODE_ENV: "development", GEMINI_REQUEST_TIMEOUT_MS: "999999" }), /GEMINI_REQUEST_TIMEOUT_MS/u);
   assert.throws(() => parseEnvironment({ NODE_ENV: "development", GEMINI_MODEL: "invalid model;" }), /GEMINI_MODEL/u);
 });
+
+const PRODUCTION_BASE = {
+  NODE_ENV: "production",
+  CORS_ORIGIN: "https://sites.example.com",
+  AUTH_COOKIE_SAME_SITE: "lax",
+  SESSION_SECRET: "production-session-secret-at-least-32-bytes-long",
+  CUSTOMER_ACTIVATION_TOKEN_ENCRYPTION_KEY: TEST_ACTIVATION_KEY,
+};
+// Placeholder test values only; no real bucket or credentials.
+const S3_SETTINGS = {
+  MEDIA_STORAGE_DRIVER: "s3",
+  S3_ENDPOINT: "https://objects.example.test/",
+  S3_REGION: "us-east-1",
+  S3_BUCKET: "habesha-media-test",
+  S3_ACCESS_KEY_ID: "test-access-key",
+  S3_SECRET_ACCESS_KEY: "test-secret-key",
+};
+
+test("media storage defaults to the local driver and rejects unknown drivers", () => {
+  assert.deepEqual(parseEnvironment(PRODUCTION_BASE).MEDIA_STORAGE, { driver: "local" });
+  assert.deepEqual(parseEnvironment({ ...PRODUCTION_BASE, MEDIA_STORAGE_DRIVER: " LOCAL " }).MEDIA_STORAGE, { driver: "local" });
+  assert.throws(() => parseEnvironment({ ...PRODUCTION_BASE, MEDIA_STORAGE_DRIVER: "gcs" }), /MEDIA_STORAGE_DRIVER must be local or s3/u);
+});
+
+test("the s3 media driver parses endpoint, path style, and a normalized key prefix", () => {
+  const settings = parseEnvironment({ ...PRODUCTION_BASE, ...S3_SETTINGS, S3_FORCE_PATH_STYLE: "TRUE", S3_KEY_PREFIX: "prod/habesha" }).MEDIA_STORAGE;
+  assert.deepEqual(settings, {
+    driver: "s3",
+    endpoint: "https://objects.example.test",
+    region: "us-east-1",
+    bucket: "habesha-media-test",
+    accessKeyId: "test-access-key",
+    secretAccessKey: "test-secret-key",
+    forcePathStyle: true,
+    keyPrefix: "prod/habesha/",
+  });
+  const defaults = parseEnvironment({ ...PRODUCTION_BASE, ...S3_SETTINGS, S3_ENDPOINT: "" }).MEDIA_STORAGE;
+  assert.equal(defaults.driver, "s3");
+  if (defaults.driver === "s3") {
+    assert.equal(defaults.endpoint, undefined);
+    assert.equal(defaults.forcePathStyle, false);
+    assert.equal(defaults.keyPrefix, "");
+  }
+});
+
+test("the s3 media driver fails startup when required settings are missing", () => {
+  for (const name of ["S3_REGION", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"] as const) {
+    assert.throws(
+      () => parseEnvironment({ ...PRODUCTION_BASE, ...S3_SETTINGS, [name]: " " }),
+      new RegExp(`MEDIA_STORAGE_DRIVER=s3 requires ${name}`, "u"),
+      name,
+    );
+  }
+  assert.throws(() => parseEnvironment({ ...PRODUCTION_BASE, MEDIA_STORAGE_DRIVER: "s3" }), /requires S3_REGION, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY/u);
+});
+
+test("the s3 media driver rejects unsafe or malformed settings", () => {
+  const invalid: [Record<string, string>, RegExp][] = [
+    [{ S3_ENDPOINT: "ftp://objects.example.test" }, /S3_ENDPOINT must be a valid absolute HTTP\(S\) URL/u],
+    [{ S3_ENDPOINT: "not a url" }, /S3_ENDPOINT must be a valid absolute HTTP\(S\) URL/u],
+    [{ S3_ENDPOINT: "http://objects.example.test" }, /S3_ENDPOINT must use HTTPS in production/u],
+    [{ S3_ENDPOINT: "https://user:pass@objects.example.test" }, /must not contain credentials/u],
+    [{ S3_BUCKET: "Bad_Bucket" }, /S3_BUCKET must be a valid bucket name/u],
+    [{ S3_REGION: "US EAST" }, /S3_REGION must contain only/u],
+    [{ S3_FORCE_PATH_STYLE: "yes" }, /S3_FORCE_PATH_STYLE must be true or false/u],
+    [{ S3_KEY_PREFIX: "/leading" }, /S3_KEY_PREFIX/u],
+    [{ S3_KEY_PREFIX: "a/../b" }, /S3_KEY_PREFIX/u],
+    [{ S3_KEY_PREFIX: "a//b" }, /S3_KEY_PREFIX/u],
+    [{ S3_KEY_PREFIX: "has space" }, /S3_KEY_PREFIX/u],
+  ];
+  for (const [override, message] of invalid) {
+    assert.throws(() => parseEnvironment({ ...PRODUCTION_BASE, ...S3_SETTINGS, ...override }), message, JSON.stringify(override));
+  }
+  // Plain HTTP endpoints (for example a local MinIO) are allowed outside production.
+  const development = parseEnvironment({ NODE_ENV: "development", ...S3_SETTINGS, S3_ENDPOINT: "http://127.0.0.1:9000" }).MEDIA_STORAGE;
+  assert.equal(development.driver === "s3" && development.endpoint, "http://127.0.0.1:9000");
+});
+
+test("QA mode refuses the s3 media driver so QA never shares a bucket", () => {
+  // The media check runs before QA database validation, so this placeholder URL is never used.
+  const qaUrl = "postgresql://qa@127.0.0.1:55432/placeholder";
+  const launch = { HABESHA_RUNTIME_MODE: "qa", QA_DATABASE_URL: qaUrl, PGPASSWORD: "test-only-password" };
+  assert.throws(
+    () => parseEnvironment({ NODE_ENV: "development", ...launch, ...S3_SETTINGS }, launch),
+    /MEDIA_STORAGE_DRIVER=s3 is not supported in QA mode/u,
+  );
+});
