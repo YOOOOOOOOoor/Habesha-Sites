@@ -4,7 +4,7 @@ import { DEFAULT_HOMEPAGE_CONTENT, resolveHomepageContent, type CatalogTemplate,
 import { fetchPublicPlanInformation, fetchPublicWebsiteTypePrices } from "@/features/marketing/publicPlanApi";
 import { fetchHomepageContent, fetchPublicHomepageFeaturedTemplates } from "@/features/marketing/homepageApi";
 import { fetchPublicHomepageTemplates, resolveFeaturedCards } from "@/features/marketing/home/featuredTemplates";
-import { handleMarketingAnchorClick } from "@/features/marketing/marketingNavigation";
+import { handleMarketingAnchorClick, homepageLocationAfterSectionScroll } from "@/features/marketing/marketingNavigation";
 import { MarketingSiteHeader, useMarketingAccountStatus } from "@/features/marketing/home/MarketingSiteHeader";
 import { MarketingSiteFooter } from "@/features/marketing/home/MarketingSiteFooter";
 import { HomeHero } from "@/features/marketing/home/HomeHero";
@@ -73,7 +73,9 @@ export function HomePage({ previewContent }: { previewContent?: HomepageContent 
   }, []);
   useEffect(() => { const controller = new AbortController(); loadPlans(controller.signal); return () => controller.abort(); }, [loadPlans]);
 
-  // Links from other pages arrive as /#section (or with router state from older links): scroll there once rendered.
+  // Links arrive with router state (Templates links) or as /#section: scroll there once rendered. Afterwards
+  // the state is cleared, and a #templates hash (from the /templates redirect or a direct visit) is removed,
+  // by replacing the current history entry, so the address bar shows "/" with any query string.
   useLayoutEffect(() => {
     const state = location.state as { scrollToHomepageSection?: unknown } | null;
     const fromState = typeof state?.scrollToHomepageSection === "string" ? state.scrollToHomepageSection : undefined;
@@ -86,10 +88,11 @@ export function HomePage({ previewContent }: { previewContent?: HomepageContent 
         section.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" });
         section.focus({ preventScroll: true });
       }
-      if (fromState) navigate({ pathname: "/", hash: location.hash }, { replace: true, state: null, preventScrollReset: true });
+      const cleanLocation = homepageLocationAfterSectionScroll({ search: location.search, hash: location.hash, fromState: fromState !== undefined });
+      if (cleanLocation) navigate(cleanLocation, { replace: true, state: null, preventScrollReset: true });
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [isPreview, location.key, location.pathname, location.hash, location.state, navigate]);
+  }, [isPreview, location.key, location.pathname, location.search, location.hash, location.state, navigate]);
 
   const visibility = content.sections.visibility;
   const signedIn = accountStatus === "authenticated";

@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Navigate, StaticRouter, createRoutesFromChildren, matchRoutes } from "react-router";
 import { AppRoutes } from "@/app/router/AppRouter";
-import { TEMPLATES_SECTION_PATH } from "@/features/marketing/marketingNavigation";
+import { TEMPLATES_SECTION_STATE, homepageLocationAfterSectionScroll } from "@/features/marketing/marketingNavigation";
+import { HomeLink, TemplatesSectionLink } from "@/features/marketing/home/homeUi";
 import { test } from "node:test";
 import { HomePage } from "@/routes/HomePage";
 import { CustomerAccountNavigation } from "@/routes/CustomerAccountNavigation";
@@ -64,19 +66,48 @@ test("root route renders customer entry points without promoting administrator s
   assert.match(shell, /property="og:title"/u);
 });
 
-test("the retired /templates gallery redirects to the homepage Templates section", () => {
-  assert.equal(TEMPLATES_SECTION_PATH, "/#templates");
+test("the retired /templates gallery redirects to the homepage Templates section without a hash", () => {
   const routes = createRoutesFromChildren((AppRoutes({}) as { props: { children: ReactNode } }).props.children);
   for (const path of ["/templates", "/templates/"]) {
     const matches = matchRoutes(routes, path);
-    const element = matches?.at(-1)?.route.element as { type?: unknown; props?: { to?: unknown; replace?: unknown } } | undefined;
+    const element = matches?.at(-1)?.route.element as { type?: unknown; props?: { to?: unknown; replace?: unknown; state?: unknown } } | undefined;
     assert.equal(element?.type, Navigate, `${path} renders a redirect`);
-    assert.equal(element?.props?.to, "/#templates");
-    assert.equal(element?.props?.replace, true);
+    assert.equal(element?.props?.to, "/", "the redirect lands on the bare homepage address");
+    assert.deepEqual(element?.props?.state, { scrollToHomepageSection: "templates" });
+    assert.equal(element?.props?.replace, true, "the redirect replaces /templates in history");
   }
   // Template previews keep their own page.
   const preview = matchRoutes(routes, "/templates/cafe-bakery/butter-crumb");
   assert.notEqual((preview?.at(-1)?.route.element as { type?: unknown } | undefined)?.type, Navigate);
+});
+
+test("after scrolling to the Templates section the homepage address is just / (query kept)", () => {
+  // Server 301 and direct visits arrive as /#templates; the hash is removed.
+  assert.deepEqual(homepageLocationAfterSectionScroll({ search: "", hash: "#templates", fromState: false }), { pathname: "/", search: "", hash: "" });
+  assert.deepEqual(homepageLocationAfterSectionScroll({ search: "?utm_source=old-link", hash: "#templates", fromState: false }), { pathname: "/", search: "?utm_source=old-link", hash: "" });
+  assert.deepEqual(homepageLocationAfterSectionScroll({ search: "", hash: "#examples", fromState: false }), { pathname: "/", search: "", hash: "" });
+  // Templates links (and the client redirect) arrive with router state, which is cleared.
+  assert.deepEqual(homepageLocationAfterSectionScroll({ search: "", hash: "", fromState: true }), { pathname: "/", search: "", hash: "" });
+  // Other section hashes are left as they are.
+  assert.equal(homepageLocationAfterSectionScroll({ search: "", hash: "#pricing", fromState: false }), undefined);
+  assert.equal(homepageLocationAfterSectionScroll({ search: "", hash: "", fromState: false }), undefined);
+});
+
+test("Templates links are real links to / that carry no hash", () => {
+  assert.deepEqual(TEMPLATES_SECTION_STATE, { scrollToHomepageSection: "templates" });
+  for (const location of ["/", "/templates/cafe-bakery/butter-crumb"]) {
+    const html = render(createElement("div", null,
+      createElement(TemplatesSectionLink, null, "All templates"),
+      createElement(HomeLink, { destination: "#templates", children: "See templates" }),
+      createElement(HomeLink, { destination: "#examples", children: "Old link" })), location);
+    assert.equal((html.match(/href="\/"/gu) ?? []).length, 3, location);
+    assert.doesNotMatch(html, /#templates|#examples/u, location);
+  }
+  const homepage = render(createElement(HomePage), "/", "unauthenticated");
+  assert.doesNotMatch(homepage, /href="[^"]*#(templates|examples)"/u, "no homepage link puts a Templates hash in the address bar");
+  const preview = fs.readFileSync(new URL("../../routes/TemplatePreviewPage.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(preview, /\/#templates|to="\/templates"/u);
+  assert.equal((preview.match(/state=\{TEMPLATES_SECTION_STATE\} to="\/"/gu) ?? []).length, 6, "every preview link back to the gallery scrolls without a hash");
 });
 
 test("customer navigation shows sign-in and registration only when logged out", () => {

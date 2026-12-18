@@ -80,6 +80,8 @@ test("the retired /templates gallery permanently redirects to the homepage Templ
       ["/templates/", "/#templates"],
       ["/templates?utm_source=old-link", "/?utm_source=old-link#templates"],
     ] as const) {
+      // The hash tells the homepage to scroll to the section; the homepage then removes it with
+      // history.replaceState, so the address bar ends on "/" (see AppRouter.test.tsx).
       const response = await fetch(`${baseUrl}${path}`, { headers: html, redirect: "manual" });
       assert.equal(response.status, 301, path);
       assert.equal(response.headers.get("location"), location, path);

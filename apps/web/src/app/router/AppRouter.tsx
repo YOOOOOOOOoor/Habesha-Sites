@@ -48,7 +48,7 @@ import { AdminAnalyticsPage } from "@/routes/AdminAnalyticsPage";
 import { AdminHiddenTemplatesPage, AdminTemplateDefaultsPage, AdminTemplatesPage } from "@/routes/AdminTemplatesPage";
 import { CustomerReviewsPage } from "@/routes/CustomerReviewsPage";
 import { WebsiteOrdersPage } from "@/routes/WebsiteOrdersPage";
-import { TEMPLATES_SECTION_PATH } from "@/features/marketing/marketingNavigation";
+import { TEMPLATES_SECTION_STATE } from "@/features/marketing/marketingNavigation";
 import { AdminHomepageEditorPage, AdminHomepagePreviewPage, LegacyHomepageSectionRedirect } from "@/routes/AdminHomepageEditorPage";
 
 interface AppRoutesProps {
@@ -62,7 +62,7 @@ export function AppRoutes({ websiteData }: AppRoutesProps) {
         <Route element={<PublicMarketingLayout />}>
           <Route index element={<HomePage />} />
           {/* The templates gallery is the homepage's Templates section; the server also answers /templates with a 301. */}
-          <Route path="templates" element={<Navigate replace to={TEMPLATES_SECTION_PATH} />} />
+          <Route path="templates" element={<Navigate replace state={TEMPLATES_SECTION_STATE} to="/" />} />
           <Route path="templates/:category/:slug" element={<TemplatePreviewPage />} />
         </Route>
         <Route path="admin/login" element={<AdminLoginPage />} />

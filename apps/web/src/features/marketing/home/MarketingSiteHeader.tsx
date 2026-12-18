@@ -5,7 +5,8 @@ import { useCustomerAuth } from "@/app/providers/CustomerAuthContext";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer";
 import type { ResolvedHomepageContent } from "@habesha/contracts";
-import { Icon, sectionHref } from "./homeUi";
+import { Icon, sectionHref, TemplatesSectionLink } from "./homeUi";
+import { TEMPLATES_SECTION_HASHES } from "@/features/marketing/marketingNavigation";
 
 type SectionVisibility = ResolvedHomepageContent["sections"]["visibility"];
 /** The design's header order. Hidden sections drop out of the navigation. */
@@ -76,7 +77,7 @@ export function MarketingSiteHeader({ onHomepage, visibility, solid = !onHomepag
     <div className="lp-wrap">
       <a className="lp-logo" href={onHomepage ? "#top" : "/"}><span className="lp-logo-mark"><Icon className="lp-i-18" icon={Coffee} /></span>Ethio Sites</a>
       <nav aria-label="Main navigation" className="lp-site-nav">
-        {links.map((link) => <a href={sectionHref(link.hash, onHomepage)} key={link.hash}>{link.label}</a>)}
+        {links.map((link) => TEMPLATES_SECTION_HASHES.includes(link.hash) ? <TemplatesSectionLink key={link.hash}>{link.label}</TemplatesSectionLink> : <a href={sectionHref(link.hash, onHomepage)} key={link.hash}>{link.label}</a>)}
       </nav>
       <span className="lp-grow" />
       {/* Kept invisible (not absent) while the session is checked, so the header does not shift. */}
@@ -89,7 +90,7 @@ export function MarketingSiteHeader({ onHomepage, visibility, solid = !onHomepag
             <DrawerClose render={<button aria-label="Close menu" className="lp-drawer-close" type="button"><X aria-hidden="true" size={19} /></button>} />
           </DrawerHeader>
           <nav aria-label="Site navigation" className="lp-drawer-nav">
-            {links.map((link) => <a href={sectionHref(link.hash, onHomepage)} key={link.hash} onClick={close}>{link.label}</a>)}
+            {links.map((link) => TEMPLATES_SECTION_HASHES.includes(link.hash) ? <TemplatesSectionLink key={link.hash} onClick={close}>{link.label}</TemplatesSectionLink> : <a href={sectionHref(link.hash, onHomepage)} key={link.hash} onClick={close}>{link.label}</a>)}
           </nav>
           {status !== "loading" && <div className="lp-drawer-account">
             {status === "authenticated"

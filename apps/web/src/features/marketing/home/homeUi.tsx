@@ -1,7 +1,8 @@
 import type { ComponentType, ReactNode } from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import type { LucideProps } from "lucide-react";
 import type { HomepageImage, TemplateCategory } from "@habesha/contracts";
+import { TEMPLATES_SECTION_HASHES, TEMPLATES_SECTION_STATE } from "@/features/marketing/marketingNavigation";
 import { responsiveImage } from "./homeAssets";
 
 /** Lucide icon at the prototype's size and stroke; always decorative. */
@@ -22,8 +23,21 @@ export function sectionHref(destination: string, onHomepage: boolean) {
   return onHomepage ? hash : `/${hash}`;
 }
 
+/**
+ * A link to the Templates section that never puts a hash in the address bar: a real link to "/" (so a new
+ * tab or a visit without JavaScript lands on the homepage) whose router state makes the homepage scroll
+ * there. On the homepage it replaces the current entry and keeps the query string, so the back button
+ * is unaffected.
+ */
+export function TemplatesSectionLink({ className, children, onClick }: { className?: string; children: ReactNode; onClick?: () => void }) {
+  const { pathname, search } = useLocation();
+  const onHomepage = pathname === "/";
+  return <Link className={className} onClick={onClick} preventScrollReset replace={onHomepage} state={TEMPLATES_SECTION_STATE} to={{ pathname: "/", search: onHomepage ? search : "" }}>{children}</Link>;
+}
+
 /** A homepage destination: in-page sections are anchors (smooth scrolling is handled on the page), routes use the router. */
 export function HomeLink({ destination, className, children, onHomepage = true, onClick }: { destination: string; className?: string; children: ReactNode; onHomepage?: boolean; onClick?: () => void }) {
+  if (TEMPLATES_SECTION_HASHES.includes(destination)) return <TemplatesSectionLink className={className} onClick={onClick}>{children}</TemplatesSectionLink>;
   if (destination.startsWith("#")) return <a className={className} href={sectionHref(destination, onHomepage)} onClick={onClick}>{children}</a>;
   return <Link className={className} onClick={onClick} to={destination}>{children}</Link>;
 }
