@@ -132,13 +132,14 @@
 
 /* ---------- Marquee band ---------- */
 .lp-band { position: relative; z-index: 3; background: var(--ink); color: #E9E2D6; border-radius: 40px 40px 0 0; margin-top: -40px; padding: 26px 0 22px; overflow: hidden; }
-.lp-marquee { display: flex; width: max-content; animation: lp-marquee 48s linear infinite; }
+.lp-marquee { display: flex; width: max-content; animation: lp-marquee 48s linear infinite; will-change: transform; }
 .lp-band:hover .lp-marquee { animation-play-state: paused; }
 .lp-marquee ul { display: flex; align-items: center; gap: 34px; padding: 0 17px; margin: 0; list-style: none; }
 .lp-marquee li { display: inline-flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 700; white-space: nowrap; }
 .lp-marquee li .lp-i { color: var(--brass-lt); }
 .lp-marquee li.lp-star { color: var(--brass); font-size: 18px; }
-@keyframes lp-marquee { to { translate: -50% 0; } }
+/* transform (not the translate property) keeps the loop on the compositor on every engine. */
+@keyframes lp-marquee { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-50%, 0, 0); } }
 
 /* ---------- Templates (dark) ---------- */
 .lp-templates { background: var(--ink); padding: 72px 0 112px; position: relative; overflow: hidden; }
@@ -497,6 +498,28 @@
   .lp-showcase .lp-phone { padding: 5px; border-radius: 22px; }
   .lp-showcase .lp-phone-screen { border-radius: 18px; }
 }
+
+/* ---------- Phones and touch devices: only motion that helps ----------
+   Kept: blocks fading up once as they arrive (phones, set by useHomeMotion), the How it works steps and
+   the marquee. Dropped: scroll-linked photo reveal, parallax, hover pans and the blinking caret. */
+@media (max-width: 767px), (hover: none) {
+  .lp-reveal { --rv: 1; }
+  .lp-reveal img { translate: none; scale: 1; }
+  .lp-t-b .lp-arch img, .lp-collage figure { translate: none; }
+  .lp-trust-cards .lp-tc { transform: none; }
+  .lp-caret { animation: none; }
+  .lp-tcard .lp-bf-screen img { transition: none; }
+  .lp-tcard:hover .lp-bf-screen img, .lp-tcard:focus-within .lp-bf-screen img { translate: none; }
+  .lp-hint-scroll { display: none; }
+}
+@media (max-width: 767px) {
+  .lp-band { padding: 20px 0 18px; }
+  .lp-marquee { animation-duration: 36s; }
+  .lp-marquee li { font-size: 14px; }
+}
+[data-arrive] { transition: opacity .6s var(--ease-out), translate .6s var(--ease-out); }
+[data-arrive="pending"] { opacity: 0; translate: 0 18px; }
+@media (prefers-reduced-motion: reduce) { [data-arrive] { opacity: 1; translate: none; transition: none; } }
 
 /* Home page editor: "Show menu card" off. The front browser moves up into the space the card left. */
 .lp-showcase.lp-no-menu-card > .lp-layer:nth-child(4) { top: 9% !important; }

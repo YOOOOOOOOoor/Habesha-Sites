@@ -8,6 +8,10 @@ const clamp = (value: number, min = 0, max = 1) => Math.min(max, Math.max(min, v
  * clip-path. Only sections on screen are updated, and with reduced motion nothing moves. The How it
  * works steps run on their own (useStorySteps).
  *
+ * Phones and touch devices keep only motion that helps: sections fade up once as they arrive (phones),
+ * and the steps. Cursor depth, scroll-linked photo reveal and parallax are desktop-only, so scrolling
+ * on a phone does no per-frame style work.
+ *
  * `layoutKey` re-binds the elements when sections appear or disappear.
  */
 export function useHomeMotion(rootRef: RefObject<HTMLElement | null>, layoutKey: string) {
@@ -17,6 +21,8 @@ export function useHomeMotion(rootRef: RefObject<HTMLElement | null>, layoutKey:
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
     // Hero depth (cursor and scroll) is for desktops with a mouse; touch devices get a still composition.
     const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
+    const phone = window.matchMedia("(max-width: 767px)");
+    const scrollEffects = () => finePointer.matches && !phone.matches;
     const hero = root.querySelector<HTMLElement>("[data-home-hero]");
     const reveal = root.querySelector<HTMLElement>("[data-home-reveal] .lp-reveal");
     const tile = root.querySelector<HTMLElement>("[data-home-parallax-tile]");
@@ -54,16 +60,17 @@ export function useHomeMotion(rootRef: RefObject<HTMLElement | null>, layoutKey:
         hero.style.setProperty("--my", my.toFixed(3));
         hero.style.setProperty("--sy", clamp(window.scrollY / (hero.offsetHeight || 1)).toFixed(3));
       }
-      if (reveal && visible.has(reveal)) {
+      if (reveal && visible.has(reveal) && scrollEffects()) {
         reveal.style.setProperty("--rv", clamp((window.innerHeight - reveal.getBoundingClientRect().top) / (window.innerHeight * 0.75)).toFixed(3));
         reveal.style.setProperty("--rp", progressThrough(reveal).toFixed(3));
       }
-      if (tile && visible.has(tile)) tile.style.setProperty("--fp", (progressThrough(tile) - 0.5).toFixed(3));
-      if (cta && visible.has(cta)) cta.style.setProperty("--cp", (progressThrough(cta) - 0.5).toFixed(3));
+      if (tile && visible.has(tile) && scrollEffects()) tile.style.setProperty("--fp", (progressThrough(tile) - 0.5).toFixed(3));
+      if (cta && visible.has(cta) && scrollEffects()) cta.style.setProperty("--cp", (progressThrough(cta) - 0.5).toFixed(3));
       if (Math.abs(tx - mx) > 0.002 || Math.abs(ty - my) > 0.002) request();
     }
     const onMotionPreference = () => {
       if (!finePointer.matches) { tx = ty = mx = my = 0; for (const name of ["--mx", "--my", "--sy"]) hero?.style.removeProperty(name); }
+      if (!scrollEffects()) { for (const name of ["--rv", "--rp"]) reveal?.style.removeProperty(name); tile?.style.removeProperty("--fp"); cta?.style.removeProperty("--cp"); }
       if (!reduce.matches) request();
     };
 
@@ -73,6 +80,18 @@ export function useHomeMotion(rootRef: RefObject<HTMLElement | null>, layoutKey:
     hero?.addEventListener("pointerleave", onPointerLeave);
     reduce.addEventListener("change", onMotionPreference);
     finePointer.addEventListener("change", onMotionPreference);
+    phone.addEventListener("change", onMotionPreference);
+
+    // Phones: blocks below the fold fade up once when they arrive. Without JavaScript nothing is hidden.
+    const arrivals = phone.matches && !reduce.matches && io
+      ? [...root.querySelectorAll<HTMLElement>(".lp-features .lp-head, .lp-btile, .lp-plan, .lp-faq-aside, .lp-faq-list details, .lp-cta, .lp-contact-grid")].filter((element) => element.getBoundingClientRect().top > window.innerHeight)
+      : [];
+    const arrivalObserver = arrivals.length ? new IntersectionObserver((entries) => entries.forEach((entry) => {
+      if (!entry.isIntersecting) return;
+      (entry.target as HTMLElement).dataset.arrive = "in";
+      arrivalObserver?.unobserve(entry.target);
+    }), { rootMargin: "0px 0px -8% 0px" }) : undefined;
+    arrivals.forEach((element) => { element.dataset.arrive = "pending"; arrivalObserver?.observe(element); });
     root.dataset.motion = "on";
     if (!reduce.matches) request();
     return () => {
@@ -82,6 +101,9 @@ export function useHomeMotion(rootRef: RefObject<HTMLElement | null>, layoutKey:
       hero?.removeEventListener("pointerleave", onPointerLeave);
       reduce.removeEventListener("change", onMotionPreference);
       finePointer.removeEventListener("change", onMotionPreference);
+      phone.removeEventListener("change", onMotionPreference);
+      arrivalObserver?.disconnect();
+      arrivals.forEach((element) => { delete element.dataset.arrive; });
       io?.disconnect();
       if (frameId) window.cancelAnimationFrame(frameId);
     };
