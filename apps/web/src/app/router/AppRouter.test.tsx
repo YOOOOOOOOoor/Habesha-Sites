@@ -54,8 +54,10 @@ test("root route renders customer entry points without promoting administrator s
   assert.doesNotMatch(html, /id="examples-heading"/u);
   assert.match(html, /aria-label="Main navigation"/u);
   assert.doesNotMatch(html, /<iframe/u, "SSR should not present the built-in fallback before the saved public design is loaded");
-  // The design repeats the main action in the header and the hero, and nowhere else.
-  assert.equal((html.match(/Create your website/gu) ?? []).length, 2);
+  // The design repeats the main action in the header and the hero; phones also get it in a sticky
+  // bar that stays hidden (inert) until the hero's own button has scrolled away.
+  assert.equal((html.match(/Create your website/gu) ?? []).length, 3);
+  assert.match(html, /<div[^>]*class="lp-mcta"[^>]*aria-hidden="true"|<div[^>]*aria-hidden="true"[^>]*class="lp-mcta"/u);
   assert.doesNotMatch(html, /Already have an account\?|Explore features|Platform administrator|A simpler start for your business online|Create an account in minutes\. No technical skills needed/u);
   assert.doesNotMatch(html, /href="\/admin\/login"/u);
   assert.match(homepage, /handleMarketingAnchorClick\(event\.nativeEvent\)/u);
