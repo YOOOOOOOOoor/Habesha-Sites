@@ -499,6 +499,50 @@
   .lp-showcase .lp-phone-screen { border-radius: 18px; }
 }
 
+/* ---------- Homepage on phones: designed, not squeezed ---------- */
+@media (max-width: 640px) {
+  .lp-wrap { width: calc(100% - 40px); }
+  .lp-site-head .lp-wrap { height: 64px; }
+  .lp-site-head .lp-account { display: none; }
+  .lp-hero { padding: 96px 0 64px; }
+  .lp-h-xl { font-size: clamp(42px, 12.4vw, 54px); line-height: .96; }
+  .lp-h-lg { font-size: clamp(32px, 9vw, 40px); }
+  .lp-lead { font-size: 17px; line-height: 1.58; }
+  .lp-hero-copy .lp-lead { margin-top: 18px; }
+  .lp-hero-cta { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 26px; }
+  .lp-hero-cta .lp-btn { width: 100%; }
+  .lp-hero-facts { gap: 8px 16px; margin-top: 22px; font-size: 13.5px; }
+  .lp-tpl-head { gap: 18px; margin-bottom: 20px; }
+  .lp-tpl-controls { width: calc(100% + 40px); margin-inline: -20px; }
+  .lp-chips { flex-wrap: nowrap; overflow-x: auto; padding: 2px 20px 6px; scroll-snap-type: x proximity; scrollbar-width: none; }
+  .lp-chips::-webkit-scrollbar { display: none; }
+  .lp-chip { flex: none; height: 44px; padding: 0 18px; font-size: 14.5px; scroll-snap-align: start; scroll-margin-inline: 20px; }
+  .lp-tpl-track { grid-auto-columns: 84vw; gap: 14px; scroll-padding-inline: 20px; padding: 10px 20px 22px; }
+  .lp-tcard-meta { padding-top: 14px; }
+  .lp-tcard-meta .lp-go { min-height: 44px; }
+  .lp-tpl-foot .lp-row { display: none; }
+  .lp-tpl-foot .lp-progress { max-width: none; }
+  .lp-features, .lp-pricing, .lp-faq-sec { padding: 72px 0; }
+  .lp-btile { padding: 22px; border-radius: 18px; }
+  .lp-faq-list summary { min-height: 44px; padding: 20px 2px; font-size: 17px; }
+  .lp-cta { border-radius: 24px; }
+  .lp-site-foot { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
+  .lp-foot-grid a { min-height: 44px; display: flex; align-items: center; }
+  .lp-foot-grid a.lp-logo { min-height: 0; }
+}
+@media (max-width: 380px) { .lp-site-head .lp-wrap { gap: 8px; } }
+
+/* Phones: a sticky bar with the main action once the hero buttons have scrolled away. */
+.lp-mcta { display: none; }
+@media (max-width: 640px) {
+  .lp-mcta { position: fixed; z-index: 45; left: 0; right: 0; bottom: 0; display: flex; gap: 10px; padding: 10px max(16px, env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); border-top: 1px solid var(--c-line); background: color-mix(in srgb, var(--paper) 92%, transparent); backdrop-filter: blur(14px); translate: 0 110%; visibility: hidden; transition: translate .35s var(--ease-out), visibility 0s linear .35s; }
+  .lp-mcta[data-shown="true"] { translate: 0 0; visibility: visible; transition: translate .35s var(--ease-out); }
+  .lp-mcta a { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 48px; border-radius: 12px; font-size: 15px; font-weight: 750; }
+  .lp-mcta .lp-mcta-primary { flex: 1.6; background: var(--ink); color: #fff; }
+  .lp-mcta .lp-mcta-secondary { border: 1px solid var(--c-line); background: #fff; color: var(--ink); }
+}
+@media (prefers-reduced-motion: reduce) { .lp-mcta, .lp-mcta[data-shown="true"] { transition: none; } }
+
 /* ---------- Phones and touch devices: only motion that helps ----------
    Kept: blocks fading up once as they arrive (phones, set by useHomeMotion), the How it works steps and
    the marquee. Dropped: scroll-linked photo reveal, parallax, hover pans and the blinking caret. */
@@ -544,17 +588,30 @@ body:has(.lp-home) { background: #F4EDE1; }
 @media (max-width: 640px) { .lp-site-head .lp-wrap { gap: 10px; } .lp-site-head .lp-btn { padding: 0 14px; } }
 @media (max-width: 440px) { .lp-site-head .lp-account .lp-btn-ink { height: 40px; padding: 0 12px; font-size: 13px; } .lp-site-head .lp-logo { font-size: 16px; gap: 8px; } }
 @media (max-width: 359px) { .lp-site-head .lp-account .lp-btn-ink { display: none; } }
-/* Drawer content renders in a portal, outside .lp-home. */
-.lp-drawer-nav { display: grid; gap: 2px; padding: 8px 16px; }
-.lp-drawer-nav a { display: flex; align-items: center; min-height: 48px; padding: 0 12px; border-radius: 10px; font-weight: 700; font-size: 16px; color: inherit; text-decoration: none; }
-.lp-drawer-nav a:hover { background: var(--muted, #F1F2F4); }
-.lp-drawer-account { display: flex; gap: 10px; padding: 16px; margin-top: auto; }
-.lp-drawer-account a { flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 12px; border-radius: 12px; font-size: 15px; font-weight: 700; line-height: 1.2; text-align: center; white-space: nowrap; text-decoration: none; }
-.lp-drawer-account a.lp-drawer-primary { flex-grow: 1.4; }
+/* Menu: a full-screen sheet (Base UI drawer, swipe right to close). It renders in a portal, outside
+   .lp-home, so it spells its colours out. */
+.public-mobile-drawer__backdrop { position: fixed; z-index: 70; inset: 0; background: rgb(10 10 10 / 45%); transition: opacity .24s ease; }
+.public-mobile-drawer__backdrop[data-starting-style], .public-mobile-drawer__backdrop[data-ending-style] { opacity: 0; }
+.public-mobile-drawer__viewport { position: fixed; z-index: 71; inset: 0; display: flex; justify-content: flex-end; overflow: hidden; outline: none; }
+.public-mobile-drawer__popup { display: flex; width: min(100%, 30rem); height: 100%; margin-left: auto; transition: transform .3s cubic-bezier(.2, .75, .25, 1); }
+.public-mobile-drawer__popup[data-starting-style], .public-mobile-drawer__popup[data-ending-style] { transform: translateX(100%); }
+.public-mobile-drawer__popup[data-swipe-direction="right"][data-swiping] { transform: translateX(var(--drawer-swipe-movement-x, 0px)); transition: none; }
+.lp-sheet { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; width: 100%; height: 100%; overflow: hidden; background: #FBF8F2; color: #1C1A16; font-family: "Manrope", ui-sans-serif, system-ui, sans-serif; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); box-shadow: -24px 0 60px -30px rgb(20 14 10 / 45%); }
+.lp-sheet .public-mobile-drawer__header { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 64px; padding: 0 20px; border-bottom: 1px solid #E0D5C2; }
+.lp-sheet .public-mobile-drawer__title { display: inline-flex; align-items: center; gap: 10px; margin: 0; font-size: 17px; font-weight: 800; letter-spacing: -0.03em; }
+.lp-sheet .public-mobile-drawer__title .lp-logo-mark { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: #131418; color: #E3B865; }
+.lp-drawer-nav { display: grid; align-content: start; overflow-y: auto; padding: 12px 20px; }
+.lp-drawer-nav a { display: flex; align-items: center; justify-content: space-between; min-height: 60px; border-bottom: 1px solid #E0D5C2; font-size: 25px; font-weight: 800; letter-spacing: -0.03em; color: inherit; text-decoration: none; }
+.lp-drawer-nav a::after { content: "→"; font-size: 18px; color: #8A5F14; }
+.lp-drawer-nav a:focus-visible, .lp-drawer-account a:focus-visible, .lp-drawer-close:focus-visible { outline: 2px solid #A9761F; outline-offset: 2px; }
+.lp-drawer-account { display: grid; gap: 10px; padding: 16px 20px 20px; }
+.lp-drawer-account a { display: flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 16px; border-radius: 14px; font-size: 16px; font-weight: 750; text-decoration: none; }
 .lp-drawer-primary { background: #131418; color: #fff; }
-.lp-drawer-secondary { border: 1px solid var(--border, #E5E7EB); color: inherit; }
-.lp-drawer-close { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; border: 0; background: transparent; color: inherit; cursor: pointer; }
-.lp-drawer-close:hover { background: var(--muted, #F1F2F4); }
+.lp-drawer-secondary { border: 1px solid #E0D5C2; background: #fff; color: #131418; }
+.lp-drawer-note { margin: 0; text-align: center; font-size: 13px; font-weight: 600; color: #7F7566; }
+.lp-drawer-close { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; border: 1px solid #E0D5C2; background: #fff; color: inherit; cursor: pointer; }
+.lp-drawer-close:hover { background: #F4EDE1; }
+@media (prefers-reduced-motion: reduce) { .public-mobile-drawer__backdrop, .public-mobile-drawer__popup { transition: none; } }
 
 /* Hero: a menu card image from the library; the How it works listing photo when it is shown. */
 .lp-listing-photo { width: 100%; height: 92px; object-fit: cover; border-radius: 6px; }

@@ -84,9 +84,9 @@ export function MarketingSiteHeader({ onHomepage, visibility, solid = !onHomepag
       <span className="lp-account" data-pending={status === "loading" ? "true" : undefined}>{status !== "loading" && account}</span>
       <Drawer modal onOpenChange={setMenuOpen} open={menuOpen} swipeDirection="right">
         <DrawerTrigger render={<button aria-label="Open menu" className="lp-menu-btn" type="button"><Icon icon={Menu} /></button>} />
-        <DrawerContent>
+        <DrawerContent className="lp-sheet">
           <DrawerHeader>
-            <div><DrawerTitle>Ethio Sites</DrawerTitle><DrawerDescription>Site navigation</DrawerDescription></div>
+            <div><DrawerTitle><span aria-hidden="true" className="lp-logo-mark"><Icon className="lp-i-18" icon={Coffee} /></span>Ethio Sites</DrawerTitle><DrawerDescription className="lp-sr-only">Site navigation</DrawerDescription></div>
             <DrawerClose render={<button aria-label="Close menu" className="lp-drawer-close" type="button"><X aria-hidden="true" size={19} /></button>} />
           </DrawerHeader>
           <nav aria-label="Site navigation" className="lp-drawer-nav">
@@ -95,7 +95,7 @@ export function MarketingSiteHeader({ onHomepage, visibility, solid = !onHomepag
           {status !== "loading" && <div className="lp-drawer-account">
             {status === "authenticated"
               ? <Link className="lp-drawer-primary" onClick={close} to={dashboardTo}>Dashboard</Link>
-              : <><Link className="lp-drawer-secondary" onClick={close} to="/login">Sign in</Link><Link className="lp-drawer-primary" onClick={close} to="/register">Create your website</Link></>}
+              : <><Link className="lp-drawer-primary" onClick={close} to="/register">Create your website</Link><Link className="lp-drawer-secondary" onClick={close} to="/login">Sign in</Link><p className="lp-drawer-note">Free Essential plan · No coding needed</p></>}
           </div>}
         </DrawerContent>
       </Drawer>

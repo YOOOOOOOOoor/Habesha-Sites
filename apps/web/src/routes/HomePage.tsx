@@ -12,6 +12,7 @@ import { HomeTemplates } from "@/features/marketing/home/HomeTemplates";
 import { HomeStory } from "@/features/marketing/home/HomeStory";
 import { HomeCategoryBand, HomeContact, HomeCta, HomeFaq, HomeFeatures, HomeTrust } from "@/features/marketing/home/HomeSections";
 import { HomePricing } from "@/features/marketing/home/HomePricing";
+import { HomeMobileCta } from "@/features/marketing/home/HomeMobileCta";
 import { useHomeMotion } from "@/features/marketing/home/useHomeMotion";
 import "@/styles/marketingHome.css";
 
@@ -132,5 +133,6 @@ export function HomePage({ previewContent }: { previewContent?: HomepageContent 
       {visibility.cta && <HomeCta cta={content.cta} hero={content.hero} isShown={destinationShown} />}
     </main>
     <MarketingSiteFooter accountStatus={accountStatus} contact={content.contact} footer={{ ...content.footer, links: content.footer.links.filter((link) => destinationShown(link.destination)) }} onHomepage visibility={visibility} />
+    <HomeMobileCta hero={content.hero} isShown={heroDestinationShown} layoutKey={layoutKey} />
   </div>;
 }
