@@ -175,8 +175,19 @@
 .lp-tpl-foot { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-top: 20px; color: #A39C90; font-size: 14px; font-weight: 600; }
 .lp-tpl-foot .lp-progress { flex: 1; max-width: 360px; margin: 0; }
 
-/* ---------- Scroll story ---------- */
-.lp-story { position: relative; height: 420vh; background: var(--paper); border-radius: 40px 40px 0 0; margin-top: -40px; z-index: 2; --s0: 0; --s1: 0; --s2: 0; --s3: 0; }
+/* ---------- How it works: one gesture = one step (useStorySteps) ----------
+   The section is pinned for three slices of scroll, one per step change. The step lives in data-step;
+   the registered --s1..--s3 properties transition between 0 and 1, so each step's animation plays once. */
+@property --s1 { syntax: "<number>"; inherits: true; initial-value: 0; }
+@property --s2 { syntax: "<number>"; inherits: true; initial-value: 0; }
+@property --s3 { syntax: "<number>"; inherits: true; initial-value: 0; }
+@property --fill { syntax: "<number>"; inherits: true; initial-value: 0; }
+.lp-story { position: relative; height: calc(100vh + 3 * 70vh); background: var(--paper); border-radius: 40px 40px 0 0; margin-top: -40px; z-index: 2; --s1: 0; --s2: 0; --s3: 0;
+  transition: --s1 .9s var(--ease-out), --s2 1s var(--ease-out), --s3 .9s var(--ease-out); }
+.lp-story[data-step="1"] { --s1: 1; }
+.lp-story[data-step="2"] { --s1: 1; --s2: 1; }
+.lp-story[data-step="3"] { --s1: 1; --s2: 1; --s3: 1; }
+.lp-story-caption { display: none; }
 .lp-story-pin { position: sticky; top: 0; height: 100vh; min-height: 640px; display: grid; align-items: center; overflow: hidden; }
 .lp-story-grid { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 56px; align-items: center; }
 .lp-story-copy .lp-h-lg { margin: 16px 0 34px; font-size: clamp(32px, 3.6vw, 50px); }
@@ -188,6 +199,8 @@
 .lp-steps .lp-d { font-size: 14.5px; line-height: 1.5; color: var(--c-text-2); max-height: 0; overflow: hidden; opacity: 0; transition: max-height .45s var(--ease-out), opacity .3s; }
 .lp-steps .lp-bar { position: absolute; left: 0; top: 14px; bottom: 14px; width: 2px; border-radius: 2px; background: var(--c-line); overflow: hidden; }
 .lp-steps .lp-bar i { position: absolute; inset: 0; background: var(--brass); transform-origin: top; transform: scaleY(var(--fill, 0)); }
+.lp-steps li { --fill: 0; transition: --fill .9s var(--ease-out); }
+.lp-steps li[data-state="active"], .lp-steps li[data-state="done"] { --fill: 1; }
 .lp-steps li[data-state="active"] button { background: #fff; box-shadow: 0 1px 0 rgba(28,26,22,.04), 0 10px 24px -16px rgba(43,28,18,.3); }
 .lp-steps li[data-state="active"] .lp-n { color: var(--brass-text); }
 .lp-steps li[data-state="active"] .lp-t { color: var(--c-text); }
@@ -244,7 +257,10 @@
 .lp-stage .lp-phone .lp-phone-screen img { animation: none; }
 .lp-live-badge { position: absolute; top: -18px; right: 30%; opacity: calc(var(--s3) * 2 - .6); transform: scale(calc(.8 + min(var(--s3), 1) * .2)); }
 .lp-stage-cursor { position: absolute; width: 22px; height: 22px; pointer-events: none; z-index: 5;
-  left: calc(26% + var(--s1) * 22% + var(--s2) * 18%); top: calc(64% - var(--s1) * 18% + var(--s2) * 10%); opacity: calc(var(--s1) * 2 - var(--s3) * 3); transition: left .25s, top .25s; filter: drop-shadow(0 3px 4px rgba(0,0,0,.3)); }
+  left: calc(26% + var(--s1) * 22% + var(--s2) * 18%); top: calc(64% - var(--s1) * 18% + var(--s2) * 10%); opacity: calc(var(--s1) * 2 - var(--s3) * 3); transition: left .9s var(--ease-out), top .9s var(--ease-out); filter: drop-shadow(0 3px 4px rgba(0,0,0,.3)); }
+
+@keyframes lp-cap-in { from { opacity: 0; translate: 0 8px; } }
+@media (min-width: 641px) and (max-width: 1080px) { .lp-story-grid { width: min(680px, calc(100% - 56px)); } }
 
 /* ---------- Features (bento) ---------- */
 .lp-features { position: relative; background: var(--cream); padding: 120px 0; overflow: hidden; }
@@ -383,15 +399,40 @@
   .lp-hero-grid { grid-template-columns: minmax(0, 1fr); }
   .lp-showcase { height: 520px; max-width: 720px; width: 100%; margin: 20px auto 0; }
   .lp-site-nav { display: none; }
-  .lp-story-grid { grid-template-columns: minmax(0, 1fr); gap: 20px; }
-  .lp-story-pin { align-items: start; padding-top: 84px; }
-  .lp-story-copy .lp-h-lg { margin: 10px 0 14px; font-size: 30px; }
-  .lp-story-copy .lp-lead-sm { display: none; }
-  .lp-steps { grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
-  .lp-steps button { grid-template-columns: 1fr; padding: 10px; }
-  .lp-steps .lp-t { font-size: 13px; } .lp-steps .lp-d { display: none; } .lp-steps .lp-bar { inset: auto 10px 0 10px; width: auto; height: 2px; top: auto; }
+  /* How it works on phones and small tablets: visual on top, the active step's short text below it,
+     and a four-part progress control at the bottom (each part a 44px tap target). */
+  .lp-story { height: calc(100svh + 3 * 60svh); }
+  .lp-story-pin { height: 100svh; min-height: 0; display: flex; flex-direction: column; padding: 80px 0 max(14px, env(safe-area-inset-bottom)); }
+  .lp-story-grid { flex: 1; min-height: 0; display: grid; gap: 0; align-items: stretch; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto auto; grid-template-areas: "kicker" "title" "stage" "caption" "steps"; }
+  .lp-story-copy { display: contents; }
+  .lp-story-copy > .lp-kicker { grid-area: kicker; }
+  .lp-story-copy .lp-h-lg { grid-area: title; margin: 8px 0 16px; font-size: clamp(26px, 7vw, 34px); line-height: 1.04; }
+  .lp-stage { grid-area: stage; height: auto; min-height: 0; }
+  .lp-stage .lp-bf { inset: 0; display: flex; flex-direction: column; }
+  .lp-stage .lp-bf-screen { flex: 1; height: auto; }
+  .lp-story-caption { grid-area: caption; display: grid; align-content: start; gap: 4px; min-height: 104px; padding: 18px 2px 12px; }
+  .lp-story-caption .lp-cap-n { font-size: 12px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--brass-text); }
+  .lp-story-caption h3 { font-size: 21px; line-height: 1.15; letter-spacing: -0.025em; }
+  .lp-story-caption p { font-size: 15px; line-height: 1.5; color: var(--c-text-2); }
+  .lp-story-caption > * { animation: lp-cap-in .45s var(--ease-out) both; }
+  .lp-steps { grid-area: steps; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+  .lp-steps button { grid-template-columns: 1fr; min-height: 44px; padding: 10px 2px 0; border-radius: 10px; }
+  .lp-steps li[data-state="active"] button { background: transparent; box-shadow: none; }
+  .lp-steps .lp-n { padding: 0; font-size: 12px; }
+  .lp-steps .lp-t, .lp-steps .lp-d { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .lp-steps .lp-bar { inset: 0 0 auto 0; width: auto; height: 3px; }
   .lp-steps .lp-bar i { transform-origin: left; transform: scaleX(var(--fill, 0)); }
-  .lp-stage { height: 50vh; } .lp-stage .lp-bf-screen { height: calc(50vh - 30px); }
+  .lp-stage .lp-phone { right: -1%; bottom: -3%; width: 34%; }
+  .lp-live-badge { top: auto; right: auto; bottom: 10px; left: 12px; }
+  .lp-stage-cursor { display: none; }
+  .lp-listing { width: min(78%, 300px); padding: 14px; }
+  .lp-ms-nav { justify-content: center; } .lp-ms-nav span:not(.lp-logo-b) { display: none; }
+  .lp-ms-hero { height: 52%; padding: 36px 16px 16px; }
+  .lp-ms-hero h4 { font-size: clamp(22px, 7vw, 30px); }
+  .lp-ms-menu { gap: 10px; padding: 14px; }
+  .lp-sk-body { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 14px; }
+  .lp-sk-body > div:last-child { display: none; }
+  .lp-sk-hero { height: 110px; }
   .lp-features .lp-head { grid-template-columns: minmax(0, 1fr); } .lp-features .lp-head .lp-lead { justify-self: start; }
   .lp-bento { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "a a" "b c" "b e" "d d"; }
   .lp-plans { grid-template-columns: minmax(0, 1fr); max-width: 560px; margin: 0 auto; }
@@ -410,8 +451,7 @@
   .lp-ring { width: 360px; height: 360px; } .lp-ring-line { width: 440px; height: 440px; }
   .lp-fc-hide-sm { display: none; }
   .lp-band { border-radius: 28px 28px 0 0; }
-  .lp-story { border-radius: 28px 28px 0 0; height: 360vh; }
-  .lp-stage { height: 46vh; } .lp-stage .lp-bf-screen { height: calc(46vh - 30px); }
+  .lp-story { border-radius: 28px 28px 0 0; }
   .lp-ms-menu { grid-template-columns: repeat(2, 1fr); } .lp-ms-menu .lp-ms-card:nth-child(3) { display: none; }
   .lp-bento { grid-template-columns: minmax(0, 1fr); grid-template-areas: "a" "b" "c" "e" "d"; }
   .lp-t-a, .lp-t-d { grid-template-columns: minmax(0, 1fr); }
@@ -431,9 +471,9 @@
   .lp-marquee { flex-wrap: wrap; width: auto; justify-content: center; } .lp-marquee ul:last-child { display: none; }
   .lp-layer { transform: none !important; }
   .lp-tcard-inner, .lp-tcard .lp-bf-screen img { transition: none !important; transform: none !important; translate: none !important; }
-  .lp-story { height: auto; --s0: 1; --s1: 1; --s2: 1; --s3: 1; }
-  .lp-story-pin { position: relative; height: auto; padding: 100px 0; }
-  .lp-steps .lp-d { max-height: none; opacity: 1; } .lp-steps .lp-t { color: var(--c-text); }
+  /* How it works keeps one step per gesture; each change is instant. */
+  .lp-story, .lp-steps li, .lp-steps .lp-d, .lp-steps button, .lp-steps .lp-n, .lp-steps .lp-t, .lp-stage-cursor, .lp-url-draft, .lp-url-live { transition: none !important; }
+  .lp-story-caption > * { animation: none; }
   .lp-reveal { --rv: 1; }
 }
 
