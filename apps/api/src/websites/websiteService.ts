@@ -326,7 +326,7 @@ export async function createWebsite(
     if (image.mediaType !== source.mediaType) throw new ApiError(500, "TEMPLATE_DEFAULT_MEDIA_INVALID", "A saved template image is invalid.");
     const copyId = randomUUID();
     const websiteStorage = templateMedia!.websiteStorage;
-    const stored = await storeImage(websiteStorage, { kind: "website", customerAccountId: ownerUserId ?? null, websiteId }, copyId, source.bytes, image);
+    const stored = await storeImage(websiteStorage, { kind: "website", websiteId }, copyId, source.bytes, image);
     stagedImages.push(stored);
     registerTransactionRollbackCleanup(transaction, async () => discardImage(websiteStorage, stored).catch(() => undefined));
     await transaction.query(

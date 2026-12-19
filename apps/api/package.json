@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "predev": "npm run build --workspace=@habesha/contracts",
-    "dev": "tsx watch --clear-screen=false --exclude dist --exclude ../../packages/contracts/dist --exclude ../web/node_modules/.vite-temp src/server.ts",
+    "dev": "tsx watch --clear-screen=false --include ../../.env --exclude dist --exclude ../../packages/contracts/dist --exclude ../web/node_modules/.vite-temp src/server.ts",
     "prebuild": "npm run build --workspace=@habesha/contracts",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/server.js",

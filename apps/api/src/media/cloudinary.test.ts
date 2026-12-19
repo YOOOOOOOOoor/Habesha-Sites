@@ -4,11 +4,11 @@ import { once } from "node:events";
 import { test } from "node:test";
 import type { QueryResult } from "pg";
 import { createApp } from "../app.js";
-import type { CloudinarySettings } from "../config/env.js";
+import { parseEnvironment, type CloudinarySettings } from "../config/env.js";
 import type { DatabaseClient, ManagedDatabasePool } from "../database/pool.js";
 import { ApiError } from "../errors/apiError.js";
 import { deleteTemplateDefaultMedia, uploadTemplateDefaultMedia } from "../settings/templateDefaults.js";
-import { cloudinaryPublicId, createCloudinaryImages, type FetchLike } from "./cloudinary.js";
+import { cloudinaryFolderKey, cloudinaryPublicId, createCloudinaryImages, signDeliveryPath, type FetchLike } from "./cloudinary.js";
 import { withImageHosting } from "./configuredMediaStorage.js";
 import { inspectImage, inspectWebsiteImage } from "./imageValidation.js";
 import { deleteWebsiteMedia, listWebsiteMedia, readAdminWebsiteMedia, uploadWebsiteMedia } from "./mediaService.js";
@@ -35,10 +35,12 @@ function webp(chunks: Array<[string, Buffer]>): Buffer {
 /** A lossless 3×2 WebP header (VP8L): width-1 and height-1 packed into 14-bit fields. */
 const WEBP = webp([["VP8L", Buffer.from([0x2f, 0x02, 0x40, 0x00, 0x00, 0x00])]]);
 
+const siteKey = (websiteId: string) => cloudinaryFolderKey(websiteId, SETTINGS.apiSecret);
+const signedDelivery = (transformation: string, publicId: string, version = 1765000000) => `https://res.cloudinary.com/demo-cloud/image/upload/${signDeliveryPath(transformation, publicId, SETTINGS.apiSecret)}/${transformation}/v${version}/${publicId}`;
 const signed = (params: Record<string, string>) => createHash("sha1").update(Object.keys(params).sort().map((key) => `${key}=${params[key]}`).join("&") + SETTINGS.apiSecret).digest("hex");
 
 /** Cloudinary's upload, destroy and delivery endpoints, in memory. Requests must carry a valid signature. */
-function fakeCloudinary(tamper?: "signature" | "public_id") {
+function fakeCloudinary(tamper?: "signature" | "public_id", settings: CloudinarySettings = SETTINGS) {
   const uploads: Array<Record<string, string>> = [];
   const destroyed: string[] = [];
   const delivered: string[] = [];
@@ -77,7 +79,7 @@ function fakeCloudinary(tamper?: "signature" | "public_id") {
     }
     throw new Error(`Unexpected Cloudinary request: ${input}`);
   };
-  const images = createCloudinaryImages(SETTINGS, { uploadsEnabled: true, fetch: fetchImpl, now: () => 1_765_000_000_000 });
+  const images = createCloudinaryImages(settings, { uploadsEnabled: true, fetch: fetchImpl, now: () => 1_765_000_000_000 });
   const storageWrites: string[] = [];
   const storageFiles = new Map<string, Buffer>();
   const base: MediaStorage = {
@@ -85,7 +87,7 @@ function fakeCloudinary(tamper?: "signature" | "public_id") {
     async read(key) { const bytes = storageFiles.get(key); if (!bytes) throw Object.assign(new Error("missing"), { code: "ENOENT" }); return bytes; },
     async remove(key) { storageFiles.delete(key); },
   };
-  const storage = withImageHosting("media", base, { uploadProvider: "cloudinary", cloudinary: SETTINGS }, images);
+  const storage = withImageHosting("media", base, { uploadProvider: "cloudinary", cloudinary: settings }, images);
   return { images, storage, uploads, destroyed, delivered, calls, storageWrites, storageFiles };
 }
 
@@ -133,23 +135,22 @@ function fakeMediaDatabase() {
 
 test("the server chooses the folder and public_id and signs the upload; the secret never leaves the server", async () => {
   const cloud = fakeCloudinary();
-  const ref = await cloud.images.upload({ kind: "website", customerAccountId: CUSTOMER_A, websiteId: WEBSITE_A }, ASSET_A, PNG, inspectWebsiteImage(PNG));
-  assert.deepEqual(ref, { publicId: `customers/${CUSTOMER_A}/websites/${WEBSITE_A}/${ASSET_A}`, version: 1_765_000_000, format: "png" });
+  const ref = await cloud.images.upload({ kind: "website", websiteId: WEBSITE_A }, ASSET_A, PNG, inspectWebsiteImage(PNG));
+  assert.deepEqual(ref, { publicId: `sites/${siteKey(WEBSITE_A)}/${ASSET_A}`, version: 1_765_000_000, format: "png" });
   assert.equal(cloud.uploads[0]!.public_id, ref.publicId);
   assert.equal(cloud.uploads[0]!.overwrite, "false");
   assert.equal(cloud.uploads[0]!.allowed_formats, "jpg,png,webp");
-  assert.equal(cloud.images.deliveryUrl(ref, 700), `https://res.cloudinary.com/demo-cloud/image/upload/f_auto,q_auto,c_limit,w_960/v1765000000/${ref.publicId}`);
+  assert.equal(cloud.images.deliveryUrl(ref, 700), signedDelivery("f_auto,q_auto,c_limit,w_960", ref.publicId));
 
-  assert.equal(cloudinaryPublicId({ kind: "template", templateId: "modern-editorial" }, ASSET_A, "staging"), `staging/platform/templates/modern-editorial/${ASSET_A}`);
-  assert.equal(cloudinaryPublicId({ kind: "homepage" }, ASSET_A), `platform/homepage/${ASSET_A}`);
-  assert.equal(cloudinaryPublicId({ kind: "customer-library", customerAccountId: CUSTOMER_B }, ASSET_B), `customers/${CUSTOMER_B}/library/${ASSET_B}`);
+  assert.equal(cloudinaryPublicId({ kind: "template", templateId: "modern-editorial" }, ASSET_A, { ...SETTINGS, folderPrefix: "staging" }), `staging/platform/templates/modern-editorial/${ASSET_A}`);
+  assert.equal(cloudinaryPublicId({ kind: "homepage" }, ASSET_A, SETTINGS), `platform/homepage/${ASSET_A}`);
+  assert.equal(cloudinaryPublicId({ kind: "customer-library" }, ASSET_B, SETTINGS), `library/${ASSET_B}`);
   // Nothing that is not a server-generated id can become part of a path.
   for (const folder of [
-    { kind: "website", customerAccountId: "../platform", websiteId: WEBSITE_A },
-    { kind: "website", customerAccountId: CUSTOMER_A, websiteId: "x/../../platform/homepage" },
+    { kind: "website", websiteId: "x/../../platform/homepage" },
     { kind: "template", templateId: "../homepage" },
-  ] as const) assert.throws(() => cloudinaryPublicId(folder, ASSET_A));
-  assert.throws(() => cloudinaryPublicId({ kind: "homepage" }, "../other"));
+  ] as const) assert.throws(() => cloudinaryPublicId(folder, ASSET_A, SETTINGS));
+  assert.throws(() => cloudinaryPublicId({ kind: "homepage" }, "../other", SETTINGS));
 });
 
 test("an upload whose response signature or public_id does not match is rejected and removed", async () => {
@@ -160,7 +161,7 @@ test("an upload whose response signature or public_id does not match is rejected
     await assert.rejects(uploadWebsiteMedia(WEBSITE_A, CUSTOMER_A, PNG, cloud.storage, db.getPool), (error) => error instanceof ApiError && error.code === "IMAGE_PROVIDER_UNAVAILABLE");
     assert.equal(db.assets.size, before, `${tamper}: no media record is saved`);
     assert.equal(cloud.destroyed.length, 1, `${tamper}: the unverified asset is destroyed`);
-    assert.match(cloud.destroyed[0]!, new RegExp(`^customers/${CUSTOMER_A}/websites/${WEBSITE_A}/`, "u"));
+    assert.match(cloud.destroyed[0]!, new RegExp(`^sites/${siteKey(WEBSITE_A)}/`, "u"));
   }
 });
 
@@ -170,12 +171,27 @@ test("a customer upload lands in the website Owner's folder whoever uploads it, 
   const editorId = "7bcf9b5f-ae4d-4d8d-8a91-d06e8192a314";
   const uploaded = await uploadWebsiteMedia(WEBSITE_A, editorId, WEBP, cloud.storage, db.getPool, "../../platform/homepage/x.webp");
   assert.equal(uploaded.mediaType, "image/webp");
-  assert.equal(cloud.uploads[0]!.public_id, `customers/${CUSTOMER_A}/websites/${WEBSITE_A}/${uploaded.id}`);
+  assert.equal(cloud.uploads[0]!.public_id, `sites/${siteKey(WEBSITE_A)}/${uploaded.id}`);
   assert.deepEqual(cloud.storageWrites, [], "Cloudinary uploads do not also write to MEDIA_STORAGE");
   const saved = db.assets.get(uploaded.id)!;
   assert.equal(saved.provider, "cloudinary");
   assert.equal(saved.cloudinary_format, "webp");
   assert.equal(saved.storage_key, `${uploaded.id}.webp`);
+});
+
+test("CLOUDINARY_FOLDER_PREFIX from the environment prefixes customer website uploads, and URLs show no customer or website id", async () => {
+  const hosting = parseEnvironment({ NODE_ENV: "development", IMAGE_UPLOAD_PROVIDER: "cloudinary", CLOUDINARY_CLOUD_NAME: SETTINGS.cloudName, CLOUDINARY_API_KEY: SETTINGS.apiKey, CLOUDINARY_API_SECRET: SETTINGS.apiSecret, CLOUDINARY_FOLDER_PREFIX: "dev" }).IMAGE_HOSTING;
+  assert.equal(hosting.cloudinary?.folderPrefix, "dev");
+  const cloud = fakeCloudinary(undefined, hosting.cloudinary);
+  const db = fakeMediaDatabase();
+  const uploaded = await uploadWebsiteMedia(WEBSITE_A, CUSTOMER_A, PNG, cloud.storage, db.getPool);
+  const publicId = cloud.uploads[0]!.public_id!;
+  assert.equal(publicId, `dev/sites/${siteKey(WEBSITE_A)}/${uploaded.id}`);
+  assert.equal(db.assets.get(uploaded.id)!.cloudinary_public_id, publicId);
+  for (const id of [CUSTOMER_A, WEBSITE_A]) assert.ok(!cloud.images.deliveryUrl({ publicId, version: 1, format: "png" }).includes(id), "no internal id in the image URL");
+  // Two websites of the same owner get unrelated keys.
+  assert.notEqual(siteKey(WEBSITE_A), siteKey(WEBSITE_B));
+  assert.match(siteKey(WEBSITE_A), /^[0-9a-f]{32}$/u);
 });
 
 test("non-images and SVG are rejected before anything reaches Cloudinary", async () => {
@@ -277,11 +293,12 @@ test("/media/<id> redirects Cloudinary images to an f_auto,q_auto URL and still 
   const cloud = fakeCloudinary();
   const redirected = await serveWebsiteImage({ provider: "cloudinary", storage_key: `${ASSET_A}.png`, media_type: "image/png", cloudinary_public_id: `customers/${CUSTOMER_A}/websites/${WEBSITE_A}/${ASSET_A}`, cloudinary_version: "1765000000", cloudinary_format: "png" }, cloud.storage, `/media/${ASSET_A}?w=500`);
   assert.equal(redirected.status, 302);
-  assert.equal(redirected.headers.get("location"), `https://res.cloudinary.com/demo-cloud/image/upload/f_auto,q_auto,c_limit,w_640/v1765000000/customers/${CUSTOMER_A}/websites/${WEBSITE_A}/${ASSET_A}`);
+  // An image uploaded before opaque folders keeps its stored public_id and still gets a signed URL.
+  assert.equal(redirected.headers.get("location"), signedDelivery("f_auto,q_auto,c_limit,w_640", `customers/${CUSTOMER_A}/websites/${WEBSITE_A}/${ASSET_A}`));
   assert.equal(redirected.headers.get("cache-control"), "no-store");
   assert.match(redirected.headers.get("content-security-policy") ?? "", /img-src[^;]*https:\/\/res\.cloudinary\.com/u);
   const unknownWidth = await serveWebsiteImage({ provider: "cloudinary", storage_key: `${ASSET_A}.png`, media_type: "image/png", cloudinary_public_id: `customers/${CUSTOMER_A}/websites/${WEBSITE_A}/${ASSET_A}`, cloudinary_version: "1765000000", cloudinary_format: "png" }, cloud.storage, `/media/${ASSET_A}?w=../../x`);
-  assert.match(unknownWidth.headers.get("location") ?? "", /\/f_auto,q_auto,c_limit,w_1600\//u);
+  assert.match(unknownWidth.headers.get("location") ?? "", /\/s--[A-Za-z0-9_-]{8}--\/f_auto,q_auto,c_limit,w_1600\//u);
 
   await cloud.storage.write(`${ASSET_A}.png`, PNG);
   const old = await serveWebsiteImage({ provider: "local", storage_key: `${ASSET_A}.png`, media_type: "image/png", cloudinary_public_id: null, cloudinary_version: null, cloudinary_format: null }, cloud.storage, `/media/${ASSET_A}`);

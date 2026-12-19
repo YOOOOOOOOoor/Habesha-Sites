@@ -74,6 +74,8 @@ async function bootstrap(): Promise<void> {
 
         console.log(`Habesha Sites API listening on port ${env.PORT} (NODE_ENV=${env.NODE_ENV}, HABESHA_RUNTIME_MODE=${env.HABESHA_RUNTIME_MODE}).`);
         console.log(JSON.stringify({ event: "gemini_template_configuration", apiKeyConfigured: Boolean(env.GEMINI_API_KEY), model: getDefaultGeneratedTemplateModelId(env.GEMINI_MODEL) }));
+        // Which image host new uploads use, and under which Cloudinary folder prefix (no credentials).
+        console.log(JSON.stringify({ event: "image_hosting_configuration", uploadProvider: env.IMAGE_HOSTING.uploadProvider, cloudinaryConfigured: Boolean(env.IMAGE_HOSTING.cloudinary), cloudinaryFolderPrefix: env.IMAGE_HOSTING.cloudinary?.folderPrefix ?? null }));
 
         function shutDown(signal: string) {
           console.log(`${signal} received; shutting down.`);

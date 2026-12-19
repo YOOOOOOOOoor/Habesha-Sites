@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import type { CloudinarySettings } from "../config/env.js";
 import { ApiError } from "../errors/apiError.js";
 import type { InspectedWebsiteImage } from "./imageValidation.js";
@@ -16,10 +16,15 @@ import type { InspectedWebsiteImage } from "./imageValidation.js";
 export type CloudinaryFormat = "jpg" | "png" | "webp";
 export interface CloudinaryImageRef { publicId: string; version: number; format: CloudinaryFormat }
 
-/** Where an image belongs. Each kind maps to one fixed folder; nothing in a request can change it. */
+/**
+ * Where an image belongs. Each kind maps to one fixed folder; nothing in a request can change it.
+ * Customer images never carry account or website ids: website images sit under an opaque per-website key (see
+ * cloudinaryFolderKey) and account library images (review photos, which may appear on several of an owner's
+ * websites) in one shared folder, so no URL shows which websites share an owner.
+ */
 export type CloudinaryFolder =
-  | { kind: "website"; customerAccountId: string | null; websiteId: string }
-  | { kind: "customer-library"; customerAccountId: string }
+  | { kind: "website"; websiteId: string }
+  | { kind: "customer-library" }
   | { kind: "template"; templateId: string }
   | { kind: "homepage" };
 
@@ -31,6 +36,7 @@ export interface CloudinaryImages {
   destroy(ref: Pick<CloudinaryImageRef, "publicId">): Promise<void>;
   /** The original bytes, for copying a template image into a new website. */
   fetchOriginal(ref: CloudinaryImageRef): Promise<Buffer>;
+  /** A signed URL for one of the fixed delivery transformations (works with Strict transformations on). */
   deliveryUrl(ref: CloudinaryImageRef, width?: number): string;
 }
 
@@ -43,15 +49,23 @@ const REQUEST_TIMEOUT_MS = 30_000;
 export const DELIVERY_WIDTHS = [320, 480, 640, 960, 1280, 1600, 2000] as const;
 export const DEFAULT_DELIVERY_WIDTH = 1600;
 
-function folderPath(folder: CloudinaryFolder): string {
+/**
+ * The opaque folder name for a website: an HMAC-SHA256 of the website id under a key derived from the API
+ * secret, cut to 128 bits. Image URLs therefore show neither the website id nor its owner, and nobody without
+ * the secret can map a key back to a website. Each asset stores its full public_id, so a later change of secret
+ * only moves new uploads to a new folder; existing images keep working.
+ */
+export function cloudinaryFolderKey(websiteId: string, apiSecret: string): string {
+  if (!UUID.test(websiteId)) throw new Error("Invalid Cloudinary website id.");
+  return createHmac("sha256", `cloudinary-folder-key:${apiSecret}`).update(`website:${websiteId}`).digest("hex").slice(0, 32);
+}
+
+function folderPath(folder: CloudinaryFolder, apiSecret: string): string {
   switch (folder.kind) {
     case "website":
-      if (!UUID.test(folder.websiteId) || (folder.customerAccountId !== null && !UUID.test(folder.customerAccountId))) throw new Error("Invalid Cloudinary website folder.");
-      // A website without an Owner yet (created by an administrator) keeps its images under "unassigned".
-      return `customers/${folder.customerAccountId ?? "unassigned"}/websites/${folder.websiteId}`;
+      return `sites/${cloudinaryFolderKey(folder.websiteId, apiSecret)}`;
     case "customer-library":
-      if (!UUID.test(folder.customerAccountId)) throw new Error("Invalid Cloudinary library folder.");
-      return `customers/${folder.customerAccountId}/library`;
+      return "library";
     case "template":
       if (!SEGMENT.test(folder.templateId) || folder.templateId.length > 120) throw new Error("Invalid Cloudinary template folder.");
       return `platform/templates/${folder.templateId}`;
@@ -61,9 +75,24 @@ function folderPath(folder: CloudinaryFolder): string {
 }
 
 /** The public_id the server assigns to an asset: <prefix>/<folder>/<asset id>. */
-export function cloudinaryPublicId(folder: CloudinaryFolder, assetId: string, folderPrefix?: string): string {
+export function cloudinaryPublicId(folder: CloudinaryFolder, assetId: string, settings: Pick<CloudinarySettings, "apiSecret" | "folderPrefix">): string {
   if (!UUID.test(assetId)) throw new Error("Invalid Cloudinary asset id.");
-  return `${folderPrefix ? `${folderPrefix}/` : ""}${folderPath(folder)}/${assetId}`;
+  return `${settings.folderPrefix ? `${settings.folderPrefix}/` : ""}${folderPath(folder, settings.apiSecret)}/${assetId}`;
+}
+
+/** The fixed delivery transformation for a width. Only these few strings are ever signed. */
+export function deliveryTransformation(width: number | undefined): string {
+  return `f_auto,q_auto,c_limit,w_${snapDeliveryWidth(width)}`;
+}
+
+/**
+ * Cloudinary's delivery URL signature ("s--XXXXXXXX--"): the first 8 characters of the URL-safe base64 SHA-1
+ * of "<transformation>/<public_id>" followed by the API secret (the version is not signed). With "Strict
+ * transformations" on, Cloudinary serves a transformation only from a correctly signed URL.
+ */
+export function signDeliveryPath(transformation: string, publicId: string, apiSecret: string): string {
+  const digest = createHash("sha1").update(`${transformation}/${publicId}${apiSecret}`, "utf8").digest("base64").replace(/\+/gu, "-").replace(/\//gu, "_");
+  return `s--${digest.slice(0, 8)}--`;
 }
 
 /** Cloudinary's request signature: sorted key=value pairs joined by &, followed by the secret. */
@@ -118,7 +147,7 @@ export function createCloudinaryImages(settings: CloudinarySettings, options: { 
     uploadsEnabled: options.uploadsEnabled,
 
     async upload(folder, assetId, bytes, image) {
-      const publicId = cloudinaryPublicId(folder, assetId, settings.folderPrefix);
+      const publicId = cloudinaryPublicId(folder, assetId, settings);
       const params = {
         allowed_formats: "jpg,png,webp",
         overwrite: "false",
@@ -176,7 +205,8 @@ export function createCloudinaryImages(settings: CloudinarySettings, options: { 
     },
 
     deliveryUrl(ref, width) {
-      return `https://res.cloudinary.com/${encodeURIComponent(settings.cloudName)}/image/upload/f_auto,q_auto,c_limit,w_${snapDeliveryWidth(width)}/v${ref.version}/${ref.publicId}`;
+      const transformation = deliveryTransformation(width);
+      return `https://res.cloudinary.com/${encodeURIComponent(settings.cloudName)}/image/upload/${signDeliveryPath(transformation, ref.publicId, settings.apiSecret)}/${transformation}/v${ref.version}/${ref.publicId}`;
     },
   };
   return images;

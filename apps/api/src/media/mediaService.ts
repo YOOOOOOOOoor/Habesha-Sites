@@ -398,7 +398,7 @@ export async function uploadWebsiteMedia(
   const id = randomUUID();
   // The Cloudinary folder belongs to the website's Owner (the customer account), chosen here, never by the request.
   const ownerId = uploadsToCloudinary(storage) ? await websiteOwnerId(websiteId, getPool) : null;
-  const stored = await storeImage(storage, { kind: "website", customerAccountId: ownerId, websiteId }, id, bytes, image);
+  const stored = await storeImage(storage, { kind: "website", websiteId }, id, bytes, image);
   const storageKey = stored.storageKey;
   try {
     const createdAt = await withTransaction(async (transaction) => {
