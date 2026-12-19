@@ -4,7 +4,7 @@ import { getAdminDestination, isWebsiteEditorRoute } from "./adminNavigation.js"
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Route, Routes, StaticRouter } from "react-router";
-import { AdminSidebarNavigation } from "./AdminLayout.js";
+import { AdminSidebarNavigation, AdminTabBar } from "./AdminLayout.js";
 import { CustomerPortalNavigation } from "./CustomerPortalLayout.js";
 import { AdminDashboardActivityFeed, AdminDashboardQueueCard, AdminPage } from "@/routes/AdminPage";
 import { AdminSupportPage } from "@/routes/AdminSupportPage";
@@ -173,4 +173,16 @@ test("sidebar queue counts refresh on a timer, window focus, route changes, and 
   assert.match(source,/\}, \[location\.pathname\]\)/u);
   assert.match(source,/admin-work-queue-updated/u);
   assert.doesNotMatch(source,/admin-support-read/u);
+});
+
+test("phones get an admin tab bar whose More button opens the full navigation drawer", () => {
+  const html = renderToStaticMarkup(createElement(StaticRouter, { location: "/admin/payments" }, createElement(AdminTabBar, { pathname: "/admin/payments", counts: { paymentReviews: 2, supportUnread: 0 }, menuOpen: false, onOpenMenu: () => undefined })));
+  assert.match(html, /<nav aria-label="Admin sections" class="portal-tabbar">/u);
+  assert.match(html, /aria-current="page" class="portal-tabbar-item" href="\/admin\/payments"/u);
+  assert.match(html, /2 waiting/u);
+  assert.doesNotMatch(html, /0 waiting/u);
+  assert.match(html, /aria-controls="admin-navigation-drawer" aria-expanded="false" aria-haspopup="dialog"[^>]*>.*More/u);
+  const elsewhere = renderToStaticMarkup(createElement(StaticRouter, { location: "/admin/activity" }, createElement(AdminTabBar, { pathname: "/admin/activity", menuOpen: false, onOpenMenu: () => undefined })));
+  assert.doesNotMatch(elsewhere, /aria-current="page"/u);
+  assert.match(elsewhere, /data-active="true"/u);
 });

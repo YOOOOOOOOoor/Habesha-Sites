@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type Ref } from "react";
 import { Activity, BadgeDollarSign, Building2, ChartNoAxesCombined, ClipboardCheck, CreditCard, FileText, Globe2, Home, LayoutDashboard, LogOut, Mail, Menu, PanelsTopLeft, Plus, Users, X } from "lucide-react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router";
 import { useAuth } from "@/app/providers/AuthProvider";
@@ -55,6 +55,31 @@ export function AdminSidebarNavigation({ pathname, collapsed = false, onNavigate
   </nav>;
 }
 
+const adminTabs = [
+  { to: "/admin", label: "Overview", icon: LayoutDashboard },
+  { to: "/admin/websites", label: "Websites", icon: Globe2 },
+  { to: "/admin/payments", label: "Payments", icon: BadgeDollarSign },
+  { to: "/admin/support", label: "Support", icon: FileText },
+] as const;
+
+/** Phones and small tablets: the busiest admin sections and "More" (the full navigation drawer) at the bottom. */
+export function AdminTabBar({ pathname, counts, menuOpen, onOpenMenu, menuRef }: { pathname: string; counts?: Partial<AdminSidebarCounts>; menuOpen: boolean; onOpenMenu: () => void; menuRef?: Ref<HTMLButtonElement> }) {
+  const current = getAdminDestination(pathname);
+  const anyActive = adminTabs.some(({ to }) => getAdminDestination(to) === current);
+  return <nav aria-label="Admin sections" className="portal-tabbar">
+    {adminTabs.map(({ to, label, icon: Icon }) => {
+      const active = getAdminDestination(to) === current;
+      const count = label === "Payments" ? counts?.paymentReviews : label === "Support" ? counts?.supportUnread : undefined;
+      return <Link aria-current={active ? "page" : undefined} className="portal-tabbar-item" key={to} to={to}>
+        <Icon aria-hidden="true" size={22} strokeWidth={1.8}/>
+        {count !== undefined && count > 0 && <span className="portal-tabbar-dot"><span className="sr-only">{count} waiting</span></span>}
+        <span>{label}</span>
+      </Link>;
+    })}
+    <button aria-controls="admin-navigation-drawer" aria-expanded={menuOpen} aria-haspopup="dialog" className="portal-tabbar-item" data-active={anyActive ? undefined : "true"} onClick={onOpenMenu} ref={menuRef} type="button"><Menu aria-hidden="true" size={22} strokeWidth={1.8}/><span>More</span></button>
+  </nav>;
+}
+
 function pageTitle(pathname: string) {
   const titleByPath: Record<string, string> = {
       overview: "Overview", analytics: "Analytics", templates: "Templates & Defaults", websites: "Websites", create: "Create Website", homepage: "Home Page", subscriptions: "Subscriptions",
@@ -75,6 +100,7 @@ export function AdminLayout() {
   const editorDrawerRef = useRef<HTMLElement>(null);
   const mobileTriggerRef = useRef<HTMLButtonElement>(null);
   const mobileDrawerCloseRef = useRef<HTMLButtonElement>(null);
+  const tabMenuRef = useRef<HTMLButtonElement>(null);
   const desktopSidebarRef = useRef<HTMLElement>(null);
   const mobileWasOpen = useRef(false);
   const isEditorRoute = isWebsiteEditorRoute(location.pathname);
@@ -92,7 +118,7 @@ export function AdminLayout() {
       if (isEditorRoute) mobileDrawerCloseRef.current?.focus();
       else mobileDrawerRef.current?.querySelector<HTMLElement>('a[href],button:not([disabled])')?.focus();
     }
-    else if (mobileWasOpen.current) mobileTriggerRef.current?.focus();
+    else if (mobileWasOpen.current) (mobileTriggerRef.current?.offsetParent ? mobileTriggerRef.current : tabMenuRef.current ?? mobileTriggerRef.current)?.focus();
     mobileWasOpen.current = mobileOpen;
   }, [mobileOpen, isEditorRoute]);
   useEffect(() => { setMobileOpen(false); }, [location.pathname]);
@@ -162,8 +188,9 @@ export function AdminLayout() {
           <PortalSidebarTooltips collapsed={sidebarCollapsed} containerRef={desktopSidebarRef}/>
         </aside>
         <div className="portal-content">
-          <PortalHeaderFrame brandHref="/admin" section="Admin" sectionHref="/admin" title={pageTitle(location.pathname)} leading={<button aria-controls="admin-navigation-drawer" aria-expanded={mobileOpen} aria-haspopup="dialog" aria-label="Open admin navigation" className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring lg:hidden" onClick={() => setMobileOpen(true)} ref={mobileTriggerRef} type="button"><Menu aria-hidden="true" size={18}/></button>} actions={<><ThemeToggle/>{/* The overview, websites and website creation pages already offer Create Website, so the top bar omits it there. */}{!["/admin", "/admin/websites", "/admin/websites/new"].includes(location.pathname.replace(/\/+$/u, "")) && <Link aria-label="Create website" className={buttonClassName({ className: "max-sm:w-10 max-sm:px-0" })} to="/admin/websites/new"><Plus aria-hidden="true" size={16}/><span className="max-sm:sr-only">Create website</span></Link>}</>} />
+          <PortalHeaderFrame brandHref="/admin" section="Admin" sectionHref="/admin" title={pageTitle(location.pathname)} leading={<button aria-controls="admin-navigation-drawer" aria-expanded={mobileOpen} aria-haspopup="dialog" aria-label="Open admin navigation" className="hidden size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" onClick={() => setMobileOpen(true)} ref={mobileTriggerRef} type="button"><Menu aria-hidden="true" size={18}/></button>} actions={<><ThemeToggle/>{/* The overview, websites and website creation pages already offer Create Website, so the top bar omits it there. */}{!["/admin", "/admin/websites", "/admin/websites/new"].includes(location.pathname.replace(/\/+$/u, "")) && <Link aria-label="Create website" className={buttonClassName({ className: "max-sm:w-10 max-sm:px-0" })} to="/admin/websites/new"><Plus aria-hidden="true" size={16}/><span className="max-sm:sr-only">Create website</span></Link>}</>} />
           <main className="portal-main min-h-[calc(100dvh-4rem)] px-4 py-6 sm:px-7 sm:py-8 lg:px-9"><Outlet /></main>
+          <AdminTabBar counts={sidebarCounts} menuOpen={mobileOpen} menuRef={tabMenuRef} onOpenMenu={() => setMobileOpen(true)} pathname={location.pathname}/>
         </div>
       </div>
       {mobileOpen && <div className="fixed inset-0 z-50 lg:hidden"><button aria-label="Close admin navigation backdrop" className="absolute inset-0 bg-black/45" onClick={closeMobile} type="button"/><div aria-label="Admin navigation menu" aria-modal="true" className="absolute inset-y-0 left-0 flex w-[min(20rem,88vw)] min-w-0 flex-col overflow-x-hidden overflow-y-auto border-r border-border bg-sidebar text-foreground shadow-overlay" id="admin-navigation-drawer" onKeyDown={focusDrawer} ref={mobileDrawerRef} role="dialog" tabIndex={-1}><div className="relative"><PortalSidebarBrand caption="Platform administration" href="/admin" label="Ethio Sites"/><button aria-label="Close admin navigation" className="absolute right-3 top-3 inline-flex size-10 items-center justify-center rounded-lg text-secondary-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" onClick={closeMobile} ref={mobileDrawerCloseRef} type="button"><X size={18}/></button></div><div className="flex min-h-0 flex-1 flex-col">{sidebarNavigation(false)}</div></div></div>}
