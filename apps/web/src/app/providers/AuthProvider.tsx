@@ -41,7 +41,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
     } catch (cause) {
       setApiCsrfToken(undefined);
       setAdmin(undefined);
-      if (cause instanceof ApiError && cause.status === 401) {
+      // 403: signed in, but not as an administrator (for example a customer); the admin area stays hidden.
+      if (cause instanceof ApiError && (cause.status === 401 || cause.status === 403)) {
         setStatus("unauthenticated");
       } else {
         setStatus("error");

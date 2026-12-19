@@ -101,6 +101,44 @@ function readCorsOrigin(value: string | undefined, nodeEnvironment: NodeEnvironm
   return origin;
 }
 
+export const GOOGLE_OAUTH_CALLBACK_PATH = "/api/v1/auth/google/callback";
+export interface GoogleOAuthSettings { clientId: string; clientSecret: string; redirectOrigin: string; redirectUri: string; }
+
+function readRedirectOrigin(name: string, value: string, nodeEnvironment: NodeEnvironment): string {
+  let parsed: URL;
+  try { parsed = new URL(value); } catch { throw new Error(`${name} must be a valid absolute origin URL.`); }
+  if ((parsed.protocol !== "http:" && parsed.protocol !== "https:") || (parsed.pathname !== "/" && parsed.pathname !== "")
+    || parsed.search || parsed.hash || parsed.username || parsed.password) {
+    throw new Error(`${name} must contain only one HTTP or HTTPS origin.`);
+  }
+  if (nodeEnvironment === "production" && parsed.protocol !== "https:") throw new Error(`${name} must use HTTPS in production.`);
+  return parsed.origin;
+}
+
+/**
+ * Customer "Continue with Google". Both credentials or neither: with neither, the sign-in pages hide the
+ * Google button. Google redirects back to <origin>/api/v1/auth/google/callback, where <origin> is
+ * GOOGLE_OAUTH_REDIRECT_ORIGIN, else PUBLIC_SITE_ORIGIN, else CORS_ORIGIN (the browser-facing origin).
+ */
+export function readGoogleOAuthSettings(source: NodeJS.ProcessEnv, nodeEnvironment: NodeEnvironment, corsOrigin: string): GoogleOAuthSettings | undefined {
+  const clientId = source.GOOGLE_OAUTH_CLIENT_ID?.trim();
+  const clientSecret = source.GOOGLE_OAUTH_CLIENT_SECRET?.trim();
+  if (!clientId && !clientSecret) return undefined;
+  if (!clientId || !clientSecret) throw new Error("GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET must be configured together.");
+  if (!/^[0-9]{6,32}-[a-z0-9]{8,64}\.apps\.googleusercontent\.com$/u.test(clientId)) {
+    throw new Error("GOOGLE_OAUTH_CLIENT_ID must be an OAuth client ID ending in .apps.googleusercontent.com.");
+  }
+  if (!/^[A-Za-z0-9_-]{16,128}$/u.test(clientSecret)) throw new Error("GOOGLE_OAUTH_CLIENT_SECRET must be the client secret from Google Cloud Console.");
+  const explicit = source.GOOGLE_OAUTH_REDIRECT_ORIGIN?.trim();
+  const publicOrigin = source.PUBLIC_SITE_ORIGIN?.trim();
+  const redirectOrigin = explicit
+    ? readRedirectOrigin("GOOGLE_OAUTH_REDIRECT_ORIGIN", explicit, nodeEnvironment)
+    : publicOrigin
+      ? readRedirectOrigin("PUBLIC_SITE_ORIGIN", publicOrigin, nodeEnvironment)
+      : readRedirectOrigin("CORS_ORIGIN", corsOrigin, nodeEnvironment);
+  return Object.freeze({ clientId, clientSecret, redirectOrigin, redirectUri: `${redirectOrigin}${GOOGLE_OAUTH_CALLBACK_PATH}` });
+}
+
 function readCookieSameSite(value: string | undefined, nodeEnvironment: NodeEnvironment): CookieSameSite {
   const normalized = value?.trim().toLowerCase();
   if (!normalized) {
@@ -415,6 +453,7 @@ export function parseEnvironment(
   if (TRUSTED_PROXY_CIDRS.length > 0 && TRUSTED_PROXY_HOPS !== undefined) {
     throw new Error("Set either TRUSTED_PROXY_CIDRS or TRUSTED_PROXY_HOPS, not both.");
   }
+  const CORS_ORIGIN = readCorsOrigin(source.CORS_ORIGIN, NODE_ENV);
   return Object.freeze({
     NODE_ENV,
     HABESHA_RUNTIME_MODE,
@@ -422,7 +461,7 @@ export function parseEnvironment(
     SHUTDOWN_GRACE_PERIOD_MS: readShutdownGracePeriod(source.SHUTDOWN_GRACE_PERIOD_MS),
     ENTITLEMENT_OVERRIDE_EXPIRY_INTERVAL_MS: readEntitlementOverrideExpiryInterval(source.ENTITLEMENT_OVERRIDE_EXPIRY_INTERVAL_MS),
     ENTITLEMENT_OVERRIDE_EXPIRY_BATCH_SIZE: readEntitlementOverrideExpiryBatchSize(source.ENTITLEMENT_OVERRIDE_EXPIRY_BATCH_SIZE),
-    CORS_ORIGIN: readCorsOrigin(source.CORS_ORIGIN, NODE_ENV),
+    CORS_ORIGIN,
     AUTH_COOKIE_SAME_SITE: readCookieSameSite(source.AUTH_COOKIE_SAME_SITE, NODE_ENV),
     SESSION_SECRET: readSessionSecret(source.SESSION_SECRET, NODE_ENV),
     CUSTOMER_ACTIVATION_TOKEN_ENCRYPTION_KEY: readActivationTokenEncryptionKey(source.CUSTOMER_ACTIVATION_TOKEN_ENCRYPTION_KEY, NODE_ENV),
@@ -442,6 +481,8 @@ export function parseEnvironment(
     GEMINI_REQUEST_TIMEOUT_MS: readGeminiRequestTimeout(source.GEMINI_REQUEST_TIMEOUT_MS),
     GOOGLE_CLOUD_PROJECT_ID,
     GOOGLE_CLOUD_PROJECT_NUMBER,
+    /** Customer Google sign-in; undefined hides the "Continue with Google" button. QA never signs in with Google. */
+    GOOGLE_OAUTH: HABESHA_RUNTIME_MODE === "qa" ? undefined : readGoogleOAuthSettings(source, NODE_ENV, CORS_ORIGIN),
   });
 }
 

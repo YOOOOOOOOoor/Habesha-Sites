@@ -26,8 +26,9 @@ import { createAdminHomepageRouter, createPublicHomepageRouter } from "./homepag
 import { createAdminTemplateVisibilityRouter, createPublicTemplateVisibilityRouter } from "./templateVisibility.routes.js";
 import { createPublicGeneratedTemplatesRouter } from "./publicGeneratedTemplates.routes.js";
 import { createAdminSupportRouter, createAnalyticsRouter, createWebsiteAnalyticsRouter, createWebsiteReviewsRouter } from "./engagement.routes.js";
+import { createGoogleAuthRouter, type GoogleSignInOptions } from "./googleAuth.routes.js";
 
-export function createV1Router(getPool?: DatabasePoolProvider, limiter?: LoginAttemptLimiter, mediaStorage?: MediaStorage, recoveryMailer?: CustomerPasswordRecoveryMailer, templateMediaStorage: MediaStorage = createConfiguredMediaStorage("template-defaults"), generatedTemplateService?: GeneratedTemplateService) {
+export function createV1Router(getPool?: DatabasePoolProvider, limiter?: LoginAttemptLimiter, mediaStorage?: MediaStorage, recoveryMailer?: CustomerPasswordRecoveryMailer, templateMediaStorage: MediaStorage = createConfiguredMediaStorage("template-defaults"), generatedTemplateService?: GeneratedTemplateService, googleSignIn?: GoogleSignInOptions) {
   const router = Router();
   const privatePaymentReceiptStorage = createConfiguredMediaStorage("payment-receipts");
   router.use(validateUnsafeRequestOrigin);
@@ -37,6 +38,7 @@ export function createV1Router(getPool?: DatabasePoolProvider, limiter?: LoginAt
   router.use("/public/generated-templates", createPublicGeneratedTemplatesRouter(getPool ?? getApiDatabasePool, templateMediaStorage));
   router.use("/public/orders", createPublicOrdersRouter(getPool ?? getApiDatabasePool));
   router.use(createAuthRouter({ getPool, limiter, recoveryMailer }));
+  router.use(createGoogleAuthRouter(getPool ?? getApiDatabasePool, googleSignIn));
   router.use("/customer", createCustomerRouter(getPool ?? getApiDatabasePool, privatePaymentReceiptStorage, mediaStorage, templateMediaStorage));
   router.use("/public/websites", createAnalyticsRouter(getPool ?? getApiDatabasePool));
   router.use("/websites", createWebsitesRouter(getPool ?? getApiDatabasePool, mediaStorage, templateMediaStorage));

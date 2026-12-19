@@ -1,9 +1,12 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { Link, Navigate, useLocation, useNavigate } from "react-router";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Navigate, useLocation, useNavigate } from "react-router";
 import { AdminCredentialInputSchema } from "@habesha/contracts";
 import { ApiError } from "@/lib/apiClient";
 import { useAuth } from "@/app/providers/AuthProvider";
+import { FormAlert, PasswordField, SubmitButton, TextField } from "@/features/auth/authUi";
+import "@/styles/authPages.css";
 
+/** Administrator sign-in at /gentesyor/login: email and password only, nothing public links here. */
 export function AdminLoginPage() {
   const auth = useAuth();
   const navigate = useNavigate();
@@ -12,6 +15,9 @@ export function AdminLoginPage() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
+  const emailInput = useRef<HTMLInputElement | null>(null);
+  const passwordInput = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (auth.status === "loading") void auth.refresh();
@@ -22,6 +28,13 @@ export function AdminLoginPage() {
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError(undefined);
+    const errors = {
+      ...(!email.trim() ? { email: "Enter your email address." } : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(email.trim()) ? { email: "Enter a valid email address." } : {}),
+      ...(!password ? { password: "Enter your password." } : {}),
+    };
+    setFieldErrors(errors);
+    if (errors.email) { emailInput.current?.focus(); return; }
+    if (errors.password) { passwordInput.current?.focus(); return; }
     const parsed = AdminCredentialInputSchema.safeParse({ email, password });
     if (!parsed.success) {
       setError("Enter a valid email address and password.");
@@ -34,15 +47,10 @@ export function AdminLoginPage() {
       const from = (location.state as { from?: unknown } | null)?.from;
       navigate(typeof from === "string" && from.startsWith("/admin") ? from : "/admin", { replace: true });
     } catch (cause) {
-      if (cause instanceof ApiError && cause.code === "LOGIN_RATE_LIMITED") {
-        setError("Too many attempts. Try again in a few minutes.");
-      } else if (cause instanceof ApiError && cause.status === 401) {
-        setError("Email or password is incorrect.");
-      } else if (cause instanceof ApiError && cause.status === 400) {
-        setError("Enter a valid email address and password.");
-      } else {
-        setError("Sign-in could not be completed. Please try again.");
-      }
+      if (cause instanceof ApiError && cause.code === "LOGIN_RATE_LIMITED") setError("Too many attempts. Try again in a few minutes.");
+      else if (cause instanceof ApiError && cause.status === 401) setError("Email or password is incorrect.");
+      else if (cause instanceof ApiError && cause.status === 400) setError("Enter a valid email address and password.");
+      else setError("Sign-in could not be completed. Please try again.");
     } finally {
       setBusy(false);
       setPassword("");
@@ -50,50 +58,22 @@ export function AdminLoginPage() {
   };
 
   return (
-    <section className="mx-auto flex min-h-[80vh] w-full max-w-md flex-col justify-center px-6 py-12">
-      <Link className="text-sm text-muted-foreground hover:text-foreground" to="/">← Ethio Sites</Link>
-      <div className="mt-8 rounded-card border border-border bg-card p-8 shadow-raised">
-        <p className="text-sm font-medium text-primary">Platform administration</p>
-        <h1 className="mt-2 text-3xl font-semibold tracking-tight">Sign in</h1>
-        <form className="mt-7 space-y-5" onSubmit={(event) => void onSubmit(event)}>
-          <label className="block space-y-2 text-sm font-medium">
-            Email address
-            <input
-              autoComplete="username"
-              className="w-full rounded-lg border border-input bg-card px-3 py-2.5 font-normal text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-ring"
-              maxLength={254}
-              name="email"
-              onChange={(event) => setEmail(event.target.value)}
-              required
-              inputMode="email"
-              type="text"
-              value={email}
-            />
-          </label>
-          <label className="block space-y-2 text-sm font-medium">
-            Password
-            <input
-              autoComplete="current-password"
-              className="w-full rounded-lg border border-input bg-card px-3 py-2.5 font-normal text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-ring"
-              maxLength={256}
-              name="password"
-              onChange={(event) => setPassword(event.target.value)}
-              required
-              type="password"
-              value={password}
-            />
-          </label>
-          {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
-          {auth.status === "error" && <p className="text-sm text-destructive" role="status">{auth.error}</p>}
-          <button
-            className="w-full rounded-lg bg-primary px-4 py-2.5 font-medium text-primary-foreground disabled:opacity-60"
-            disabled={busy || auth.status === "loading"}
-            type="submit"
-          >
-            {busy ? "Signing in…" : "Sign in"}
-          </button>
-        </form>
-      </div>
-    </section>
+    <div className="au-page au-admin">
+      <title>Sign in — Administration</title>
+      <meta content="noindex, nofollow" name="robots" />
+      <section aria-labelledby="admin-login-heading" className="au-panel">
+        <p className="au-admin-name">Ethio Sites administration</p>
+        <h1 className="au-title" id="admin-login-heading">Sign in</h1>
+        <div className="au-card">
+          <form aria-busy={busy} className="au-form" noValidate onSubmit={(event) => void onSubmit(event)}>
+            <TextField autoComplete="username" error={fieldErrors.email} id="admin-email" inputMode="email" inputRef={(element) => { emailInput.current = element; }} label="Email address" maxLength={254} onChange={(value) => { setEmail(value); setFieldErrors(({ email: _cleared, ...rest }) => rest); }} type="email" value={email} />
+            <PasswordField autoComplete="current-password" error={fieldErrors.password} id="admin-password" inputRef={(element) => { passwordInput.current = element; }} label="Password" maxLength={256} onChange={(value) => { setPassword(value); setFieldErrors(({ password: _cleared, ...rest }) => rest); }} value={password} />
+            {error && <FormAlert>{error}</FormAlert>}
+            {auth.status === "error" && <FormAlert tone="info">{auth.error}</FormAlert>}
+            <SubmitButton busy={busy || auth.status === "loading"} busyLabel={busy ? "Signing in…" : "Checking your session…"}>Sign in</SubmitButton>
+          </form>
+        </div>
+      </section>
+    </div>
   );
 }

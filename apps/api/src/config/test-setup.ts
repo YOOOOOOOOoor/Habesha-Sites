@@ -9,3 +9,7 @@ process.env.CLOUDINARY_CLOUD_NAME = "";
 process.env.CLOUDINARY_API_KEY = "";
 process.env.CLOUDINARY_API_SECRET = "";
 process.env.CLOUDINARY_FOLDER_PREFIX = "";
+// Tests never sign in with the real Google client from the root .env; Google sign-in tests inject settings and a fake Google.
+process.env.GOOGLE_OAUTH_CLIENT_ID = "";
+process.env.GOOGLE_OAUTH_CLIENT_SECRET = "";
+process.env.GOOGLE_OAUTH_REDIRECT_ORIGIN = "";

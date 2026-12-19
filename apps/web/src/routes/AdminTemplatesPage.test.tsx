@@ -96,5 +96,5 @@ test("template library and defaults routes are nested behind the admin session g
     assert.ok(homepage > protectedAdmin && source.indexOf('<Route path="homepage/platform-configuration" element={<Navigate replace to="/admin/subscriptions?tab=plans" />} />') > homepage);
   assert.ok(closeGuard > defaults);
   const guard = await readFile(new URL("./AdminRoute.tsx", import.meta.url), "utf8");
-  assert.match(guard, /auth\.status !== "authenticated"[\s\S]*?<Navigate to="\/admin\/login"/u);
+  assert.match(guard, /auth\.status !== "authenticated"\) return <NotFoundPage \/>/u);
 });

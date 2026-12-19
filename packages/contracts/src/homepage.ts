@@ -2,7 +2,11 @@ import { z } from "zod";
 import { CafeTemplateDesignIdSchema } from "./templateDesign.js";
 import { GeneratedTemplateIdSchema } from "./generatedTemplate.js";
 
-export const HomepageDestinationSchema = z.enum(["#home", "#features", "#how-it-works", "#examples", "#templates", "#pricing", "#faq", "#contact", "/customer/register", "/customer/login"]);
+/** Where homepage buttons can point. Customer sign-in lives at /login and /register. */
+export const HomepageDestinationValueSchema = z.enum(["#home", "#features", "#how-it-works", "#examples", "#templates", "#pricing", "#faq", "#contact", "/register", "/login"]);
+/** Content saved before the sign-in pages moved says /customer/register or /customer/login: it is read as the new paths. */
+const MOVED_DESTINATIONS: Readonly<Record<string, string>> = { "/customer/register": "/register", "/customer/login": "/login" };
+export const HomepageDestinationSchema = z.preprocess((value) => typeof value === "string" ? MOVED_DESTINATIONS[value] ?? value : value, HomepageDestinationValueSchema);
 export const HomepageWebsiteExampleInputSchema = z.object({
   displayName:z.string().trim().min(1).max(100),
   websiteUrl:z.string().trim().max(2000).url().refine((value)=>{try{const url=new URL(value);return ["http:","https:"].includes(url.protocol)&&!url.username&&!url.password;}catch{return false;}},"Use a public HTTP or HTTPS website URL."),
@@ -170,11 +174,11 @@ export const DEFAULT_HOMEPAGE_CONTENT: ResolvedHomepageContent = {
     kicker:"Websites for Ethiopian businesses",
     heading:"Your business online, simply.", headingAccent:"simply.",
     description:"Ethio Sites helps Ethiopian businesses create beautiful, professional websites without needing technical skills. Start from a designed template, add your menu and photos, preview on desktop and mobile, then publish.",
-    primaryLabel:"Create your website", primaryDestination:"/customer/register", secondaryLabel:"Browse templates", secondaryDestination:"#templates",
+    primaryLabel:"Create your website", primaryDestination:"/register", secondaryLabel:"Browse templates", secondaryDestination:"#templates",
     facts:["Free Essential plan","No coding needed","Pay in ETB with CBE or telebirr"],
     showcase:{ back:template("restaurant-heritage"), front:template("cafe-heritage"), phone:template("cafe-heritage") },
     menuCard:{ visible:true, label:"Menu item added", title:"Cardamom macchiato", image:photo("coffee-and-pastry", 480) },
-    ctaEyebrow:"Start with your account", ctaHeading:"Your next chapter starts here.", ctaDescription:"Sign up and create a personalized first draft for your business.", ctaButtonLabel:"Create an account", ctaDestination:"/customer/register",
+    ctaEyebrow:"Start with your account", ctaHeading:"Your next chapter starts here.", ctaDescription:"Sign up and create a personalized first draft for your business.", ctaButtonLabel:"Create an account", ctaDestination:"/register",
   },
   demo:{templateId:"modern-editorial"},
   features:{

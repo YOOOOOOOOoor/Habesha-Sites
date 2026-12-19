@@ -19,7 +19,7 @@ const PAGE_TITLE = "Ethio Sites — Websites for Ethiopian businesses";
 const PAGE_DESCRIPTION = "Create, preview and publish a professional business website with Ethio Sites. Start from a designed template, add your menu and photos, and publish when you are ready.";
 
 /** Account routes make no sense to someone already signed in, so buttons that lead there are left out. */
-const isAccountRoute = (destination: string) => destination === "/customer/register" || destination === "/customer/login";
+const isAccountRoute = (destination: string) => destination === "/register" || destination === "/login";
 /** In-page destinations need their section to be shown. */
 const SECTION_FOR_DESTINATION: Readonly<Record<string, keyof ResolvedHomepageContent["sections"]["visibility"]>> = {
   "#home": "hero", "#templates": "templates", "#examples": "templates", "#how-it-works": "steps", "#features": "features", "#pricing": "pricing", "#faq": "faq", "#contact": "contact",

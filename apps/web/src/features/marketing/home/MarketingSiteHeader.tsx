@@ -69,8 +69,8 @@ export function MarketingSiteHeader({ onHomepage, visibility, solid = !onHomepag
   const account = status === "authenticated"
     ? <Link className="lp-btn lp-btn-ink" to={dashboardTo}>Dashboard</Link>
     : <>
-      <Link className="lp-btn lp-btn-ghost lp-hide-sm" to="/customer/login">Sign in</Link>
-      <Link className="lp-btn lp-btn-ink" to="/customer/register">Create your website</Link>
+      <Link className="lp-btn lp-btn-ghost lp-hide-sm" to="/login">Sign in</Link>
+      <Link className="lp-btn lp-btn-ink" to="/register">Create your website</Link>
     </>;
 
   return <header className={`lp-site-head${scrolled ? " lp-scrolled" : ""}`} ref={headerRef}>
@@ -95,7 +95,7 @@ export function MarketingSiteHeader({ onHomepage, visibility, solid = !onHomepag
           {status !== "loading" && <div className="lp-drawer-account">
             {status === "authenticated"
               ? <Link className="lp-drawer-primary" onClick={close} to={dashboardTo}>Dashboard</Link>
-              : <><Link className="lp-drawer-secondary" onClick={close} to="/customer/login">Sign in</Link><Link className="lp-drawer-primary" onClick={close} to="/customer/register">Create your website</Link></>}
+              : <><Link className="lp-drawer-secondary" onClick={close} to="/login">Sign in</Link><Link className="lp-drawer-primary" onClick={close} to="/register">Create your website</Link></>}
           </div>}
         </DrawerContent>
       </Drawer>

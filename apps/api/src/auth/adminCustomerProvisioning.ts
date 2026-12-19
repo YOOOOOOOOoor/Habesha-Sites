@@ -145,7 +145,7 @@ export async function activateAdminCustomer(input:unknown,getPool:GetPool){
     await tx.query("UPDATE public.customer_activation_tokens SET used_at=clock_timestamp() WHERE customer_id=$1 AND used_at IS NULL",[id]);
     await tx.query("UPDATE public.customer_lifecycles SET activation_state='activated',updated_at=clock_timestamp() WHERE customer_id=$1",[id]);
     await tx.query("INSERT INTO public.customer_activation_audit_events(customer_id,admin_user_id,action) VALUES($1,NULL,'activated')",[id]);
-    await createCustomerNotificationOnce(tx,{userId:id,type:"account_activation",title:"Account activated",message:"Your Habesha Sites account is ready. Sign in to continue.",targetPath:"/customer/login",sourceEventType:"customer.account_activated",sourceEventId:id});
+    await createCustomerNotificationOnce(tx,{userId:id,type:"account_activation",title:"Account activated",message:"Your Habesha Sites account is ready. Sign in to continue.",targetPath:"/customer/dashboard",sourceEventType:"customer.account_activated",sourceEventId:id});
     await tx.query("UPDATE public.customer_activation_tokens SET revoked_at=clock_timestamp() WHERE customer_id=$1 AND used_at IS NULL",[id]);
     return true;
   },getPool);

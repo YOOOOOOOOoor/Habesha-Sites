@@ -45,7 +45,9 @@ export async function createClientAppRouter(clientRootDirectory: string) {
       next();
       return;
     }
-    response.status(200).type("html").set("Cache-Control", "no-cache").send(indexHtml);
+    // An earlier handler may mark the page as not found (the app then renders its not-found page).
+    const status = response.locals.clientAppStatus === 404 ? 404 : 200;
+    response.status(status).type("html").set("Cache-Control", "no-cache").send(indexHtml);
   });
 
   return router;

@@ -257,7 +257,7 @@ export function CustomerPortalLayout() {
   const signOut = async () => {
     setSignOutBusy(true);
     setSignOutError(undefined);
-    try { await confirmCustomerSignOut({ logout: async () => { await apiClient.post("/customer/logout"); }, clearSession: auth.clearSession, navigate: () => navigate("/customer/login", { replace: true }) }); setSignOutConfirmOpen(false); }
+    try { await confirmCustomerSignOut({ logout: async () => { await apiClient.post("/customer/logout"); }, clearSession: auth.clearSession, navigate: () => navigate("/login", { replace: true }) }); setSignOutConfirmOpen(false); }
     catch { setSignOutError("Sign-out could not be confirmed. Please retry."); }
     finally { setSignOutBusy(false); }
   };

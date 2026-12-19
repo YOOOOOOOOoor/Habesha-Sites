@@ -1,7 +1,8 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Coffee } from "lucide-react";
 import {
+  AccountCategoryKeySchema,
   AdminCredentialInputSchema,
   CustomerRegistrationInputSchema,
   CustomerSessionResponseDataSchema,
@@ -11,35 +12,76 @@ import { fetchCustomerOnboarding } from "@/features/customer/customerApi";
 import { customerDestination } from "@/features/customer/customerApiResponse";
 import { useCustomerAuth } from "@/app/providers/CustomerAuthProvider";
 import { parsePublicTemplateSelection } from "@/templates/templatePreviewCatalog";
-import { AccountCategoryKeySchema } from "@habesha/contracts";
-import { PortalBrandMark } from "@/components/PortalHeaderFrame";
-import { buttonClassName } from "@/components/ui/button";
+import { templateScreenshot } from "@/features/marketing/home/homeAssets";
+import {
+  clearSignInReturnState,
+  fetchSignInProviders,
+  googleSignInErrorMessage,
+  googleSignInStartUrl,
+  readSignInReturnState,
+  storeSignInReturnState,
+  type SignInProviders,
+} from "@/features/auth/signInProviders";
+import { FormAlert, GoogleSignInButton, PasswordField, SubmitButton, TextField } from "@/features/auth/authUi";
+import "@/styles/authPages.css";
 
-export function CustomerAuthPage({ mode }: { mode: "login" | "register" }) {
+type Field = "name" | "email" | "password";
+type FieldErrors = Partial<Record<Field, string>>;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
+const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/u;
+
+function stateString(state: unknown, key: string, pattern: RegExp): string | undefined {
+  const value = typeof state === "object" && state !== null && key in state ? (state as Record<string, unknown>)[key] : undefined;
+  return typeof value === "string" && pattern.test(value) ? value : undefined;
+}
+
+export function validateCustomerAuthFields(mode: "login" | "register", values: { displayName: string; email: string; password: string }): FieldErrors {
+  const errors: FieldErrors = {};
+  if (mode === "register" && !values.displayName.trim()) errors.name = "Enter your name.";
+  if (!values.email.trim()) errors.email = "Enter your email address.";
+  else if (!EMAIL_PATTERN.test(values.email.trim())) errors.email = "Enter a valid email address, like name@example.com.";
+  if (!values.password) errors.password = mode === "register" ? "Create a password of at least 12 characters." : "Enter your password.";
+  else if (mode === "register" && values.password.length < 12) errors.password = "Use at least 12 characters.";
+  else if (values.password.length > 128) errors.password = "Use 128 characters or fewer.";
+  return errors;
+}
+
+/** Customer sign-in (/login) and registration (/register). */
+export function CustomerAuthPage({ mode, initialProviders }: { mode: "login" | "register"; initialProviders?: SignInProviders }) {
   const navigate = useNavigate();
   const location = useLocation();
   const customerAuth = useCustomerAuth();
-  const invitationToken = typeof location.state === "object" && location.state !== null && "invitationToken" in location.state
-    && typeof location.state.invitationToken === "string" && /^[A-Za-z0-9_-]{43}$/u.test(location.state.invitationToken)
-    ? location.state.invitationToken : undefined;
-  const primaryOwnerInvitationToken = typeof location.state === "object" && location.state !== null && "primaryOwnerInvitationToken" in location.state
-    && typeof location.state.primaryOwnerInvitationToken === "string" && /^[A-Za-z0-9_-]{43}$/u.test(location.state.primaryOwnerInvitationToken)
-    ? location.state.primaryOwnerInvitationToken : undefined;
-  const primaryOwnerInvitationEmail = typeof location.state === "object" && location.state !== null && "primaryOwnerInvitationEmail" in location.state
-    && typeof location.state.primaryOwnerInvitationEmail === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(location.state.primaryOwnerInvitationEmail)
-    ? location.state.primaryOwnerInvitationEmail : undefined;
+  // After Google sign-in the browser returns without navigation state; the state saved before leaving is used.
+  const [storedState] = useState(() => location.state === null || location.state === undefined ? readSignInReturnState() : undefined);
+  const navigationState: unknown = location.state ?? storedState ?? null;
+  const invitationToken = stateString(navigationState, "invitationToken", TOKEN_PATTERN);
+  const primaryOwnerInvitationToken = stateString(navigationState, "primaryOwnerInvitationToken", TOKEN_PATTERN);
+  const primaryOwnerInvitationEmail = stateString(navigationState, "primaryOwnerInvitationEmail", EMAIL_PATTERN);
   const registering = mode === "register";
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState(primaryOwnerInvitationEmail ?? "");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [providers, setProviders] = useState<SignInProviders | undefined>(initialProviders);
+  const fields = useRef<Partial<Record<Field, HTMLInputElement | null>>>({});
+  const googleError = googleSignInErrorMessage(location.search);
   const customer = customerAuth.customer;
-  const templateSelection = parsePublicTemplateSelection(location.state);
+  const templateSelection = parsePublicTemplateSelection(navigationState);
   // The website type chosen in homepage pricing; website setup still asks the customer to confirm it.
-  const websiteType = AccountCategoryKeySchema.safeParse((location.state as { websiteType?: unknown } | null)?.websiteType).data;
+  const websiteType = AccountCategoryKeySchema.safeParse((navigationState as { websiteType?: unknown } | null)?.websiteType).data;
+
+  useEffect(() => {
+    if (initialProviders) return;
+    const controller = new AbortController();
+    void fetchSignInProviders(controller.signal).then((result) => { if (!controller.signal.aborted) setProviders(result); });
+    return () => controller.abort();
+  }, [initialProviders]);
 
   const continueToAccount = async () => {
+    clearSignInReturnState();
     if (primaryOwnerInvitationToken) {
       navigate("/customer/owner-invitations", { replace: true, state: { primaryOwnerInvitationToken, primaryOwnerInvitationEmail } });
       return;
@@ -72,13 +114,15 @@ export function CustomerAuthPage({ mode }: { mode: "login" | "register" }) {
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError(undefined);
+    const errors = validateCustomerAuthFields(mode, { displayName, email, password });
+    setFieldErrors(errors);
+    const firstInvalid = (["name", "email", "password"] as const).find((field) => errors[field]);
+    if (firstInvalid) { fields.current[firstInvalid]?.focus(); return; }
     const parsed = registering
       ? CustomerRegistrationInputSchema.safeParse({ displayName, email, password })
       : AdminCredentialInputSchema.safeParse({ email, password });
     if (!parsed.success) {
-      setError(registering
-        ? "Enter your name, a valid email, and a password of at least 12 characters."
-        : "Enter a valid email address and password.");
+      setError(registering ? "Check your name, email and password, then try again." : "Enter a valid email address and password.");
       return;
     }
 
@@ -109,67 +153,125 @@ export function CustomerAuthPage({ mode }: { mode: "login" | "register" }) {
     }
   };
 
+  const update = (field: Field, setter: (value: string) => void) => (value: string) => {
+    setter(value);
+    if (fieldErrors[field]) setFieldErrors(({ [field]: _cleared, ...rest }) => rest);
+  };
+
   return (
-    <div className="platform-auth min-h-screen bg-background text-foreground">
-      <header className="mx-auto flex h-[76px] max-w-7xl items-center justify-between px-5 sm:px-8 lg:px-12">
-        <Link aria-label="Ethio Sites home" className="inline-flex items-center gap-3" to="/">
-          <PortalBrandMark />
-          <span className="text-[15px] font-semibold tracking-[-0.01em]">Ethio Sites</span>
-        </Link>
-        <Link className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground" to="/">
-          <ArrowLeft aria-hidden="true" size={15} /> Back to home
-        </Link>
-      </header>
+    <div className="au-page">
+      <title>{registering ? "Create your account — Ethio Sites" : "Sign in — Ethio Sites"}</title>
+      <div className="au-main">
+        <header className="au-top">
+          <Link aria-label="Ethio Sites home" className="au-logo" to="/">
+            <span className="au-logo-mark"><Coffee aria-hidden="true" focusable="false" size={18} strokeWidth={1.8} /></span>Ethio Sites
+          </Link>
+          <Link className="au-back" to="/"><ArrowLeft aria-hidden="true" size={15} /> Back to home</Link>
+        </header>
 
-      <main className="mx-auto flex min-h-[calc(100vh-76px)] max-w-7xl items-center justify-center px-5 pb-14 pt-5 sm:px-8 lg:px-12 lg:pb-20">
-        <section aria-labelledby="customer-auth-heading" className="mx-auto w-full max-w-[500px] lg:ml-auto">
-          {customer ? (
-            <div className="rounded-card border border-border bg-card p-6 shadow-raised sm:p-8">
-              <p className="text-[13px] font-medium text-brass-strong">Customer account</p>
-              <h1 className="mt-1.5 text-2xl font-semibold tracking-[-0.02em]" id="customer-auth-heading">You are signed in</h1>
-              <p className="mt-4 text-sm text-muted-foreground">{customer.displayName} <span aria-hidden="true">·</span> {customer.email}</p>
-              <p className="mt-5 rounded-control border border-border bg-surface-secondary p-3 text-sm leading-6 text-muted-foreground">Taking you to your saved setup…</p>
-              {error && <p className="mt-4 text-sm text-danger" role="alert">{error}</p>}
-              <button className={buttonClassName({ variant: "secondary", size: "lg", className: "mt-6 w-full" })} onClick={() => void logout()} type="button">Sign out</button>
-            </div>
-          ) : (
-            <div className="rounded-card border border-border bg-card p-6 shadow-raised sm:p-8">
-              <p className="text-[13px] font-medium text-brass-strong">Customer account</p>
-              <h1 className="mt-1.5 text-2xl font-semibold tracking-[-0.02em]" id="customer-auth-heading">{registering ? "Create your account" : "Sign in"}</h1>
-              <p className="mt-2 text-sm leading-6 text-muted-foreground">{registering ? "Start with your account, then tell us about your business." : "Use the email and password for your customer account."}</p>
+        <div className="au-body">
+          <section aria-labelledby="customer-auth-heading" className="au-panel">
+            {customer ? (
+              <div className="au-signed-in">
+                <p className="au-kicker">Customer account</p>
+                <h1 className="au-title" id="customer-auth-heading">You’re <span className="au-serif">signed in.</span></h1>
+                <div className="au-identity"><strong>{customer.displayName}</strong>{customer.email}</div>
+                <FormAlert tone="info">Taking you to your saved setup…</FormAlert>
+                {error && <FormAlert>{error}</FormAlert>}
+                <button className="au-submit au-submit-secondary" onClick={() => void logout()} type="button">Sign out</button>
+              </div>
+            ) : (
+              <>
+                <p className="au-kicker">{registering ? "Start for free" : "Customer account"}</p>
+                <h1 className="au-title" id="customer-auth-heading">
+                  {registering ? <>Create your <span className="au-serif">account.</span></> : <>Welcome <span className="au-serif">back.</span></>}
+                </h1>
+                <p className="au-lead">{registering
+                  ? "Set up your account, then tell us about your business. Your first draft is ready in minutes."
+                  : "Sign in to edit, preview and publish your website."}</p>
 
-              <form className="mt-6 space-y-4" noValidate onSubmit={(event) => void submit(event)}>
-                {registering && (
-                  <label className="block text-[13px] font-medium text-foreground" htmlFor="customer-name">
-                    Your name
-                    <input autoComplete="name" className="mt-1.5 block min-h-11 w-full rounded-control border border-border-strong bg-card px-3 text-sm font-normal text-foreground shadow-raised outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25" id="customer-name" maxLength={120} onChange={(event) => setDisplayName(event.target.value)} required value={displayName} />
-                  </label>
-                )}
-                <label className="block text-[13px] font-medium text-foreground" htmlFor="customer-email">
-                  {primaryOwnerInvitationEmail ? "Invited customer email" : "Email address"}
-                  <input autoComplete="email" className="mt-1.5 block min-h-11 w-full rounded-control border border-border-strong bg-card px-3 text-sm font-normal text-foreground shadow-raised outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25" id="customer-email" maxLength={254} onChange={(event) => setEmail(event.target.value)} readOnly={Boolean(primaryOwnerInvitationEmail)} required inputMode="email" type="email" value={email} />
-                </label>
-                <label className="block text-[13px] font-medium text-foreground" htmlFor="customer-password">
-                  Password
-                  <input autoComplete={registering ? "new-password" : "current-password"} className="mt-1.5 block min-h-11 w-full rounded-control border border-border-strong bg-card px-3 text-sm font-normal text-foreground shadow-raised outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25" id="customer-password" maxLength={128} onChange={(event) => setPassword(event.target.value)} required type="password" value={password} />
-                </label>
-                {!registering && <div className="-mt-2 text-right"><Link className="text-xs font-semibold text-primary hover:underline" to="/customer/forgot-password">Forgot password?</Link></div>}
-                {registering && <p className="-mt-2 text-xs leading-5 text-muted-foreground">Use 12–128 characters. You’ll continue to website setup after registration.</p>}
-                {error && <p className="rounded-control border border-danger/30 bg-danger-soft px-3 py-2.5 text-sm text-danger" role="alert">{error}</p>}
-                <button className={buttonClassName({ size: "lg", className: "w-full disabled:cursor-wait" })} disabled={busy} type="submit">
-                  {busy ? "Please wait…" : registering ? "Create account" : "Sign in"}
-                  {!busy && <ArrowRight aria-hidden="true" size={16} />}
-                </button>
-              </form>
+                <div className="au-card">
+                  {googleError && <FormAlert>{googleError}</FormAlert>}
+                  {providers?.google && <>
+                    <GoogleSignInButton
+                      busy={googleBusy}
+                      href={googleSignInStartUrl(mode)}
+                      onNavigate={() => { storeSignInReturnState(navigationState); setGoogleBusy(true); }}
+                    />
+                    <div aria-hidden="true" className="au-divider">or</div>
+                  </>}
 
-              <p className="mt-6 text-center text-sm text-muted-foreground">
-                {registering ? "Already have an account? " : "New to Ethio Sites? "}
-                <Link className="font-semibold text-primary underline-offset-4 hover:underline" state={location.state} to={registering ? "/customer/login" : "/customer/register"}>{registering ? "Sign in" : "Create an account"}</Link>
-              </p>
-            </div>
-          )}
-        </section>
-      </main>
+                  <form aria-busy={busy} aria-describedby={error ? "customer-auth-error" : undefined} className="au-form" noValidate onSubmit={(event) => void submit(event)}>
+                    {registering && (
+                      <TextField autoComplete="name" error={fieldErrors.name} id="customer-name" inputRef={(element) => { fields.current.name = element; }} label="Your name" maxLength={120} onChange={update("name", setDisplayName)} value={displayName} />
+                    )}
+                    <TextField
+                      autoComplete="email"
+                      error={fieldErrors.email}
+                      hint={primaryOwnerInvitationEmail ? "This is the email address your invitation was sent to." : undefined}
+                      id="customer-email"
+                      inputMode="email"
+                      inputRef={(element) => { fields.current.email = element; }}
+                      label={primaryOwnerInvitationEmail ? "Invited email address" : "Email address"}
+                      maxLength={254}
+                      onChange={update("email", setEmail)}
+                      readOnly={Boolean(primaryOwnerInvitationEmail)}
+                      type="email"
+                      value={email}
+                    />
+                    <PasswordField
+                      autoComplete={registering ? "new-password" : "current-password"}
+                      error={fieldErrors.password}
+                      hint={registering ? "Use 12 to 128 characters." : undefined}
+                      id="customer-password"
+                      inputRef={(element) => { fields.current.password = element; }}
+                      label="Password"
+                      labelAside={registering ? undefined : <Link className="au-link" to="/customer/forgot-password">Forgot password?</Link>}
+                      maxLength={128}
+                      onChange={update("password", setPassword)}
+                      value={password}
+                    />
+                    {error && <FormAlert id="customer-auth-error">{error}</FormAlert>}
+                    <SubmitButton busy={busy} busyLabel={registering ? "Creating your account…" : "Signing in…"}>
+                      {registering ? "Create account" : "Sign in"}<ArrowRight aria-hidden="true" focusable="false" />
+                    </SubmitButton>
+                  </form>
+                </div>
+
+                <p className="au-switch">
+                  {registering ? "Already have an account? " : "New to Ethio Sites? "}
+                  <Link state={navigationState} to={registering ? "/login" : "/register"}>{registering ? "Sign in" : "Create an account"}</Link>
+                </p>
+              </>
+            )}
+          </section>
+        </div>
+      </div>
+      <AuthShowcase />
     </div>
+  );
+}
+
+/** The brand side: the homepage's message and two real template screenshots. */
+function AuthShowcase() {
+  const desktop = templateScreenshot("cafe-heritage", "desktop");
+  const phone = templateScreenshot("restaurant-heritage", "mobile");
+  return (
+    <aside aria-label="About Ethio Sites" className="au-aside">
+      <div>
+        <p className="au-kicker">Websites for Ethiopian businesses</p>
+        <p className="au-aside-title">Your business, <span className="au-serif">beautifully</span> online.</p>
+        <p className="au-aside-lead">Start from a designed template, add your menu and photos, and publish when you’re ready.</p>
+      </div>
+      <div aria-hidden="true" className="au-showcase">
+        {desktop && <div className="au-frame au-frame-desktop"><div className="au-frame-bar"><span /><span /><span /></div><img alt="" decoding="async" height={desktop.height} loading="lazy" src={desktop.src} width={desktop.width} /></div>}
+        {phone && <div className="au-frame au-frame-phone"><img alt="" decoding="async" height={phone.height} loading="lazy" src={phone.src} width={phone.width} /></div>}
+      </div>
+      <ul className="au-facts">
+        <li><Check aria-hidden="true" focusable="false" />No coding needed</li>
+        <li><Check aria-hidden="true" focusable="false" />Preview before you publish</li>
+        <li><Check aria-hidden="true" focusable="false" />Works on every phone</li>
+      </ul>
+    </aside>
   );
 }

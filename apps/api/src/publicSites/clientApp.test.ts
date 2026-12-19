@@ -63,9 +63,10 @@ test("client app router fails fast when the built index.html is missing", async 
 
 test("browser navigations to client-side routes receive index.html without caching", async () => {
   await withClientApp(async (baseUrl) => {
-    for (const path of ["/", "/admin", "/admin/customers/123", "/customer/websites", "/login"]) {
+    // Admin pages are the app's not-found page (404) for visitors without an administrator session.
+    for (const [path, status] of [["/", 200], ["/admin", 404], ["/admin/customers/123", 404], ["/customer/websites", 200], ["/login", 200], ["/gentesyor/login", 200]] as const) {
       const response = await fetch(`${baseUrl}${path}`, { headers: html });
-      assert.equal(response.status, 200, path);
+      assert.equal(response.status, status, path);
       assert.match(response.headers.get("content-type") ?? "", /^text\/html/u, path);
       assert.equal(response.headers.get("cache-control"), "no-cache", path);
       assert.equal(await response.text(), INDEX_HTML, path);

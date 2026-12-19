@@ -1,4 +1,4 @@
-import { BrowserRouter, Navigate, Route, Routes } from "react-router";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
 import { PublicLayout } from "@/app/layouts/PublicLayout";
 import { PublicMarketingLayout } from "@/app/layouts/PublicMarketingLayout";
 import { AdminPage } from "@/routes/AdminPage";
@@ -51,6 +51,16 @@ import { WebsiteOrdersPage } from "@/routes/WebsiteOrdersPage";
 import { TEMPLATES_SECTION_STATE } from "@/features/marketing/marketingNavigation";
 import { AdminHomepageEditorPage, AdminHomepagePreviewPage, LegacyHomepageSectionRedirect } from "@/routes/AdminHomepageEditorPage";
 
+/** Replaces a moved path with its new one, keeping the query string, hash and navigation state. */
+export function movedPath(to: string, location: { search: string; hash: string }): string {
+  return `${to}${location.search}${location.hash}`;
+}
+
+export function MovedPage({ to }: { to: string }) {
+  const location = useLocation();
+  return <Navigate replace state={location.state} to={movedPath(to, location)} />;
+}
+
 interface AppRoutesProps {
   websiteData?: PublicWebsiteData;
 }
@@ -65,10 +75,14 @@ export function AppRoutes({ websiteData }: AppRoutesProps) {
           <Route path="templates" element={<Navigate replace state={TEMPLATES_SECTION_STATE} to="/" />} />
           <Route path="templates/:category/:slug" element={<TemplatePreviewPage />} />
         </Route>
-        <Route path="admin/login" element={<AdminLoginPage />} />
-        <Route path="customer/login" element={<CustomerAuthPage mode="login" />} />
+        {/* Administrator sign-in. /admin/login no longer exists and renders the not-found page. */}
+        <Route path="gentesyor/login" element={<AdminLoginPage />} />
+        <Route path="login" element={<CustomerAuthPage mode="login" />} />
+        <Route path="register" element={<CustomerAuthPage mode="register" />} />
+        {/* Old customer sign-in paths (in emails already sent); the server also answers them with a 301. */}
+        <Route path="customer/login" element={<MovedPage to="/login" />} />
+        <Route path="customer/register" element={<MovedPage to="/register" />} />
         <Route path="customer/activate" element={<CustomerActivationPage />} />
-        <Route path="customer/register" element={<CustomerAuthPage mode="register" />} />
         <Route path="customer/forgot-password" element={<CustomerPasswordRecoveryPage mode="request" />} />
         <Route path="customer/reset-password" element={<CustomerPasswordRecoveryPage mode="reset" />} />
         <Route path="customer/invitations" element={<CustomerInvitationPage />} />

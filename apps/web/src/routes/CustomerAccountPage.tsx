@@ -35,7 +35,7 @@ export function CustomerAccountPage() {
     try {
       await apiClient.post("/customer/logout");
       customerAuth.clearSession();
-      navigate("/customer/login", { replace: true });
+      navigate("/login", { replace: true });
       return true;
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : "Sign out could not be completed. Please try again.");

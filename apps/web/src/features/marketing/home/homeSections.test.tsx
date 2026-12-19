@@ -26,7 +26,7 @@ const pricing = (props: { information?: PublicPlanInformation; loading?: boolean
 
 test("pricing shows the configured plans and features and never invents prices", () => {
   const html = pricing({ information });
-  for (const text of ["Free", "Basic", "Premium", "1 website", "Unlimited websites", "30 gallery images", "Pricing details coming soon", "href=\"/customer/register\""]) assert.ok(html.includes(text), `expected ${text}`);
+  for (const text of ["Free", "Basic", "Premium", "1 website", "Unlimited websites", "30 gallery images", "Pricing details coming soon", "href=\"/register\""]) assert.ok(html.includes(text), `expected ${text}`);
   assert.doesNotMatch(html, /ETB\s?\d|\$\s?\d/u, "no price is shown when none is configured");
   assert.doesNotMatch(html, /Monthly|Annual/u, "the period toggle needs configured prices");
   assert.doesNotMatch(html, /website_limit|gallery_image_limit|remove_branding/u);

@@ -119,7 +119,7 @@ export function HomePricing({ content, information, loading, error, onRetry, acc
                 ? <p className="lp-plan-status" role="status">You are signed in. Use Dashboard to manage your website.</p>
                 : accountStatus === "loading"
                   ? <span aria-hidden="true" className="lp-btn lp-btn-lg lp-btn-placeholder" />
-                  : <><Link className={`lp-btn lp-btn-lg ${highlighted ? "lp-btn-ink" : "lp-btn-ghost-dark"}`} state={selectedType ? { websiteType: selectedType.categoryKey } : undefined} to="/customer/register">Get started</Link>{typeLabel && <p className="lp-plan-next">Next: create your account and confirm {typeLabel} as your website type.</p>}</>}
+                  : <><Link className={`lp-btn lp-btn-lg ${highlighted ? "lp-btn-ink" : "lp-btn-ghost-dark"}`} state={selectedType ? { websiteType: selectedType.categoryKey } : undefined} to="/register">Get started</Link>{typeLabel && <p className="lp-plan-next">Next: create your account and confirm {typeLabel} as your website type.</p>}</>}
             <ul>{plan.features.map((entry) => {
               const definition = information!.features.find((feature) => feature.key === entry.key);
               if (!definition) return null;

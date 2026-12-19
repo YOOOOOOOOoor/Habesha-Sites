@@ -4,7 +4,8 @@ import { readFile } from "node:fs/promises";
 import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Navigate, StaticRouter, createRoutesFromChildren, matchRoutes } from "react-router";
-import { AppRoutes } from "@/app/router/AppRouter";
+import { AppRoutes, MovedPage, movedPath } from "@/app/router/AppRouter";
+import { googleSignInErrorMessage } from "@/features/auth/signInProviders";
 import { TEMPLATES_SECTION_STATE, homepageLocationAfterSectionScroll } from "@/features/marketing/marketingNavigation";
 import { HomeLink, TemplatesSectionLink } from "@/features/marketing/home/homeUi";
 import { test } from "node:test";
@@ -17,7 +18,7 @@ import { CustomerPortalButton, CustomerPortalCard, CustomerPortalPageHeader, Cus
 import { CustomerWebsiteCard } from "@/features/customer/CustomerWebsiteCard";
 import { CustomerPortalContext, type CustomerPortalState } from "@/app/providers/CustomerPortalContext";
 import { CustomerDashboardPage } from "@/routes/CustomerDashboardPage";
-import { CustomerAuthPage } from "@/routes/CustomerAuthPage";
+import { CustomerAuthPage, validateCustomerAuthFields } from "@/routes/CustomerAuthPage";
 import { CustomerAnalyticsPage } from "@/routes/CustomerAnalyticsPage";
 import { CustomerSupportPage } from "@/routes/CustomerSupportPage";
 import { CustomerReviewsPage } from "@/routes/CustomerReviewsPage";
@@ -42,8 +43,8 @@ test("root route renders customer entry points without promoting administrator s
   assert.match(routes, /<Route index element=\{<HomePage \/>\}\s*\/>/u);
   const html = render(createElement(HomePage), "/", "unauthenticated");
   assert.match(html, /Your business online/);
-  assert.match(html, /href="\/customer\/register"/);
-  assert.match(html, /href="\/customer\/login"/);
+  assert.match(html, /href="\/register"/);
+  assert.match(html, /href="\/login"/);
   assert.doesNotMatch(html, /href="\/site\/demo-cafe"/);
   assert.match(html, /Loading current plan features/u);
   assert.match(html, /Common <span class="lp-serif">questions\.<\/span>/u);
@@ -129,7 +130,7 @@ test("homepage CTA preserves signup for guests, shows the customer dashboard whe
   const guest=render(createElement(HomePage),"/","unauthenticated","unauthenticated");
   assert.match(guest,/Create your website/u);
   assert.match(guest,/Create an account/u);
-  assert.match(guest,/href="\/customer\/register"/u);
+  assert.match(guest,/href="\/register"/u);
   const customer=render(createElement(HomePage),"/","authenticated","unauthenticated");
   assert.match(customer,/Dashboard/u);
   assert.match(customer,/href="\/customer\/dashboard"/u);
@@ -160,15 +161,15 @@ test("dashboard account action points to the customer dashboard", () => {
 test("authenticated administrator homepage navigation points only to the platform dashboard", () => {
   const html = render(createElement(HomePage), "/", "error", "authenticated");
   assert.equal((html.match(/href="\/admin"/gu) ?? []).length, 1, "the visible account navigation exposes one platform dashboard destination");
-  assert.doesNotMatch(html, /href="\/customer\/dashboard"|href="\/customer\/(?:login|register)"/u);
+  assert.doesNotMatch(html, /href="\/customer\/dashboard"|href="\/(?:customer\/)?(?:login|register)"/u);
   assert.match(html, /Dashboard/u);
 });
 
 test("customer registration/login routes and separate administrator login are declared", async () => {
   const routes = await routeSource();
   const authPage = await readFile(new URL("../../routes/CustomerAuthPage.tsx", import.meta.url), "utf8");
-  assert.match(routes, /path="customer\/register" element=\{<CustomerAuthPage mode="register" \/>\}/u);
-  assert.match(routes, /path="customer\/login" element=\{<CustomerAuthPage mode="login" \/>\}/u);
+  assert.match(routes, /path="register" element=\{<CustomerAuthPage mode="register" \/>\}/u);
+  assert.match(routes, /path="login" element=\{<CustomerAuthPage mode="login" \/>\}/u);
   assert.match(routes, /path="customer\/activate" element=\{<CustomerActivationPage \/>\}/u);
   const activationPage = await readFile(new URL("../../routes/CustomerActivationPage.tsx", import.meta.url), "utf8");
   assert.match(activationPage, /window\.history\.replaceState/u);
@@ -190,16 +191,17 @@ test("customer registration/login routes and separate administrator login are de
   assert.match(routes, /path="customer\/websites\/:websiteId\/team" element=\{<WebsiteTeamPage \/>\}/u);
   assert.match(routes, /path="customer\/forgot-password" element=\{<CustomerPasswordRecoveryPage mode="request" \/>\}/u);
   assert.match(routes, /path="customer\/reset-password" element=\{<CustomerPasswordRecoveryPage mode="reset" \/>\}/u);
-  assert.match(routes, /path="admin\/login" element=\{<AdminLoginPage \/>\}/u);
+  assert.match(routes, /path="gentesyor\/login" element=\{<AdminLoginPage \/>\}/u);
+  assert.doesNotMatch(routes, /path="admin\/login"/u);
   assert.match(routes, /path="site\/:slug\/\*"/u);
   assert.match(authPage, /Create your account/);
   assert.match(authPage, /customer-name/);
   assert.match(authPage, /customer-email/);
-  assert.match(authPage, /Use the email and password for your customer account/);
+  assert.match(authPage, /Sign in to edit, preview and publish your website/);
   assert.match(authPage, /customer-password/);
   assert.match(authPage, /Forgot password\?/u);
   for(const mode of ["login","register"] as const){
-    const html=render(createElement(CustomerAuthPage,{mode}),mode==="login"?"/customer/login":"/customer/register");
+    const html=render(createElement(CustomerAuthPage,{mode}),mode==="login"?"/login":"/register");
     assert.doesNotMatch(html,/Platform administrator sign-in|Your business online, simply|Secure sign-in with your private customer account/u);
     assert.match(html,/customer-email/u);assert.match(html,/customer-password/u);
     assert.match(html,mode==="login"?/Forgot password\?/u:/Create your account/u);
@@ -444,4 +446,80 @@ test("customer dashboard shows loading and retryable error states", () => {
 test("notification errors do not also render the caught-up empty state", async () => {
   const page = await readFile(new URL("../../routes/CustomerNotificationsPage.tsx", import.meta.url), "utf8");
   assert.match(page, /!error\s*&&\s*<section aria-label="Notification list"/u);
+});
+
+test("old customer sign-in paths redirect to /login and /register, keeping the query string", async () => {
+  const routes = createRoutesFromChildren((AppRoutes({}) as { props: { children: ReactNode } }).props.children);
+  for (const [path, to] of [["/customer/login", "/login"], ["/customer/register", "/register"]] as const) {
+    const element = matchRoutes(routes, path)?.at(-1)?.route.element as { type?: unknown; props?: { to?: string } } | undefined;
+    assert.equal(element?.type, MovedPage, path);
+    assert.equal(element?.props?.to, to, path);
+  }
+  assert.equal(movedPath("/login", { search: "?next=%2Fcustomer%2Fbilling", hash: "#top" }), "/login?next=%2Fcustomer%2Fbilling#top");
+  for (const path of ["/customer/forgot-password", "/customer/reset-password", "/customer/activate", "/customer/invitations", "/customer/owner-invitations"]) {
+    assert.notEqual((matchRoutes(routes, path)?.at(-1)?.route.element as { type?: unknown } | undefined)?.type, MovedPage, `${path} keeps working`);
+  }
+});
+
+test("/admin/login and admin pages for visitors show the normal not-found page, never an admin sign-in redirect", () => {
+  for (const path of ["/admin/login", "/admin", "/admin/customers"]) {
+    const html = render(createElement(AppRoutes), path, "unauthenticated", "unauthenticated");
+    assert.match(html, /Page not found/u, path);
+    assert.doesNotMatch(html, /gentesyor|admin-password/u, path);
+  }
+  assert.match(render(createElement(AppRoutes), "/admin/login", "unauthenticated", "authenticated"), /Page not found/u, "the old path is gone even for administrators");
+  const adminLogin = render(createElement(AppRoutes), "/gentesyor/login", "unauthenticated", "unauthenticated");
+  assert.match(adminLogin, /id="admin-email"/u);
+  assert.match(adminLogin, /id="admin-password"/u);
+  assert.doesNotMatch(adminLogin, /Continue with Google|Ethio Sites home|Create an account/u, "plain administrator sign-in: no Google, no marketing");
+});
+
+test("no public page or link points at the administrator sign-in path", async () => {
+  const html = render(createElement(HomePage), "/", "unauthenticated");
+  const login = render(createElement(CustomerAuthPage, { mode: "login", initialProviders: { google: true } }), "/login", "unauthenticated");
+  for (const page of [html, login]) assert.doesNotMatch(page, /gentesyor|admin\/login/u);
+  for (const file of ["../../features/marketing/home/MarketingSiteHeader.tsx", "../../features/marketing/home/MarketingSiteFooter.tsx", "../../routes/CustomerAuthPage.tsx", "../../routes/NotFoundPage.tsx", "../../routes/AdminRoute.tsx"]) {
+    assert.doesNotMatch(await readFile(new URL(file, import.meta.url), "utf8"), /gentesyor/u, file);
+  }
+  const layout = await readFile(new URL("../layouts/AdminLayout.tsx", import.meta.url), "utf8");
+  assert.match(layout, /navigate\("\/gentesyor\/login", \{ replace: true \}\)/u, "admin sign-out goes to the administrator sign-in");
+});
+
+test("the Continue with Google button shows only when the server offers Google sign-in", () => {
+  for (const mode of ["login", "register"] as const) {
+    const path = `/${mode}`;
+    const hidden = render(createElement(CustomerAuthPage, { mode, initialProviders: { google: false } }), path, "unauthenticated");
+    assert.doesNotMatch(hidden, /Continue with Google/u);
+    assert.doesNotMatch(hidden, /au-divider/u);
+    assert.doesNotMatch(render(createElement(CustomerAuthPage, { mode }), path, "unauthenticated"), /Continue with Google/u, "hidden until the server answers");
+    const shown = render(createElement(CustomerAuthPage, { mode, initialProviders: { google: true } }), path, "unauthenticated");
+    assert.match(shown, new RegExp(`href="/api/v1/auth/google/start\\?intent=${mode}"`, "u"));
+    assert.match(shown, /Continue with Google/u);
+    assert.match(shown, /class="au-divider">or</u);
+    assert.ok(shown.indexOf("Continue with Google") < shown.indexOf("customer-email"), "Google first, then the email form");
+  }
+});
+
+test("Google sign-in errors returned to /login read as friendly messages", () => {
+  const html = render(createElement(CustomerAuthPage, { mode: "login", initialProviders: { google: true } }), "/login?error=google_unverified", "unauthenticated");
+  assert.match(html, /role="alert"/u);
+  assert.match(html, /email address isn’t verified/u);
+  for (const [code, text] of [["google_cancelled", /cancelled/u], ["google_suspended", /suspended/u], ["unknown_code", /could not be completed/u]] as const) {
+    assert.match(googleSignInErrorMessage(`?error=${code}`) ?? "", text, code);
+  }
+  assert.equal(googleSignInErrorMessage(""), undefined);
+});
+
+test("customer sign-in forms are labelled, validate each field, and offer a password visibility toggle", () => {
+  const html = render(createElement(CustomerAuthPage, { mode: "register", initialProviders: { google: false } }), "/register", "unauthenticated");
+  for (const id of ["customer-name", "customer-email", "customer-password"]) assert.match(html, new RegExp(`<label class="au-label" for="${id}">`, "u"), id);
+  assert.match(html, /aria-label="Show password"/u);
+  assert.match(html, /aria-pressed="false"/u);
+  assert.match(html, /aria-controls="customer-password"/u);
+  assert.match(html, /autoComplete="new-password"|autocomplete="new-password"/u);
+  assert.deepEqual(validateCustomerAuthFields("register", { displayName: " ", email: "nope", password: "short" }), {
+    name: "Enter your name.", email: "Enter a valid email address, like name@example.com.", password: "Use at least 12 characters.",
+  });
+  assert.deepEqual(validateCustomerAuthFields("login", { displayName: "", email: "a@b.co", password: "" }), { password: "Enter your password." });
+  assert.deepEqual(validateCustomerAuthFields("login", { displayName: "", email: "a@b.co", password: "x" }), {});
 });

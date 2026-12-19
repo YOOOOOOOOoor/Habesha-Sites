@@ -25,7 +25,7 @@ export function MarketingSiteFooter({ footer, contact, onHomepage, accountStatus
         <nav aria-label="Your website"><h2 className="lp-foot-h">Your website</h2>
           {visibility.steps && <a href={sectionHref("#how-it-works", onHomepage)}>How it works</a>}
           {/* The header carries the one Dashboard link; account links wait for the session check. */}
-          {accountStatus === "unauthenticated" && <><Link to="/customer/register">Create an account</Link><Link to="/customer/login">Sign in</Link></>}
+          {accountStatus === "unauthenticated" && <><Link to="/register">Create an account</Link><Link to="/login">Sign in</Link></>}
         </nav>
         <nav aria-label="Help"><h2 className="lp-foot-h">Help</h2>
           {visibility.faq && <a href={sectionHref("#faq", onHomepage)}>FAQ</a>}

@@ -1,17 +1,21 @@
 import { useEffect } from "react";
-import { Navigate, Outlet, useLocation } from "react-router";
+import { Outlet } from "react-router";
 import { useAuth } from "@/app/providers/AuthProvider";
+import { NotFoundPage } from "@/routes/NotFoundPage";
 
+/**
+ * Administrator pages. Visitors without an administrator session see the ordinary not-found page (the
+ * server answers 404 too), so the admin area and its sign-in path are never advertised.
+ */
 export function AdminRoute() {
   const auth = useAuth();
-  const location = useLocation();
 
   useEffect(() => {
     if (auth.status === "loading") void auth.refresh();
   }, [auth.status, auth.refresh]);
 
   if (auth.status === "loading") {
-    return <p className="mx-auto max-w-xl px-6 py-16 text-muted-foreground">Checking your session…</p>;
+    return <p className="mx-auto max-w-xl px-6 py-16 text-muted-foreground">Loading…</p>;
   }
   if (auth.status === "error") {
     return (
@@ -24,8 +28,6 @@ export function AdminRoute() {
       </section>
     );
   }
-  if (auth.status !== "authenticated") {
-    return <Navigate to="/admin/login" replace state={{ from: location.pathname }} />;
-  }
+  if (auth.status !== "authenticated") return <NotFoundPage />;
   return <Outlet />;
 }

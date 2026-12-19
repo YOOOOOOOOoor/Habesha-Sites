@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DEFAULT_HOMEPAGE_CONTENT, HomepageContentSchema, HomepageWebsiteExampleInputSchema } from "../src/index.js";
+import { DEFAULT_HOMEPAGE_CONTENT, HomepageContentSchema, HomepageDestinationSchema, HomepageWebsiteExampleInputSchema } from "../src/index.js";
 
 test("homepage defaults match the structured public editing contract",()=>{
   assert.equal(HomepageContentSchema.safeParse(DEFAULT_HOMEPAGE_CONTENT).success,true);
@@ -118,4 +118,13 @@ test("stale accents are tolerated and never shown twice, images stay on approved
   assert.equal(HomepageContentSchema.safeParse({ ...value, trust: { ...value.trust!, image: { src: "/media/8fb26f31-7f6c-4da7-8e1d-e37f19fb0810", alt: "Bakery counter", decorative: false } } }).success, true);
   assert.equal(HomepageContentSchema.safeParse({ ...value, hero: { ...value.hero, showcase: { ...value.hero.showcase!, back: { templateId: "../x", alt: "", decorative: true } } } }).success, false);
   assert.doesNotMatch(JSON.stringify(DEFAULT_HOMEPAGE_CONTENT), /Habesha|Ethio Websites/u);
+});
+
+test("homepage buttons saved with the old /customer sign-in paths read as /register and /login", () => {
+  assert.equal(HomepageDestinationSchema.parse("/customer/register"), "/register");
+  assert.equal(HomepageDestinationSchema.parse("/customer/login"), "/login");
+  assert.equal(HomepageDestinationSchema.parse("/login"), "/login");
+  assert.equal(HomepageDestinationSchema.parse("#pricing"), "#pricing");
+  assert.equal(HomepageDestinationSchema.safeParse("/gentesyor/login").success, false);
+  assert.equal(DEFAULT_HOMEPAGE_CONTENT.hero.primaryDestination, "/register");
 });

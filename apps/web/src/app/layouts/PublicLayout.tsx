@@ -6,8 +6,9 @@ export function PublicLayout() {
   const isCustomerWebsite = pathname.startsWith("/site/");
   const isPublicMarketingPage = pathname === "/" || pathname.startsWith("/templates/");
   // Portal pages carry a theme toggle in their own header, and customer sign-in
-  // pages are always light, so the floating toggle is only for the remaining pages.
-  const hasOwnThemeControl = pathname.startsWith("/customer") || (pathname.startsWith("/admin") && pathname !== "/admin/login");
+  // pages (/login, /register and the administrator sign-in) are always light, so the floating toggle is only for the remaining pages.
+  const isSignInPage = pathname === "/login" || pathname === "/register" || pathname === "/gentesyor/login";
+  const hasOwnThemeControl = isSignInPage || pathname.startsWith("/customer") || pathname.startsWith("/admin");
   // The homepage has its own header, main landmark and footer, so its wrapper is not a second <main>.
   const Root = pathname === "/" ? "div" : "main";
   return (

@@ -33,7 +33,7 @@ export function CustomerPasswordRecoveryPage({ mode }: { mode: "request" | "rese
 
   return <main className="platform-auth min-h-screen bg-background px-5 py-14 text-foreground sm:px-8">
     <section className="mx-auto max-w-md rounded-card border border-border bg-card p-6 shadow-raised sm:p-8">
-      <Link className="text-sm font-medium text-primary hover:underline" to="/customer/login">← Customer sign in</Link>
+      <Link className="text-sm font-medium text-primary hover:underline" to="/login">← Customer sign in</Link>
       <h1 className="mt-5 text-2xl font-semibold tracking-[-0.02em]">{mode === "request" ? "Reset your password" : "Choose a new password"}</h1>
       <p className="mt-3 text-sm leading-6 text-muted-foreground">{mode === "request" ? "Enter the email for your customer account. If it matches, we’ll send a one-time reset link." : "Reset links expire after 20 minutes and can be used only once."}</p>
       <form className="mt-6 space-y-4" noValidate onSubmit={(event) => void submit(event)}>
@@ -45,7 +45,7 @@ export function CustomerPasswordRecoveryPage({ mode }: { mode: "request" | "rese
         {error && <p className="rounded-control border border-danger/30 bg-danger-soft px-3 py-2.5 text-sm text-danger" role="alert">{error}</p>}
         <button className={buttonClassName({ size: "lg", className: "w-full disabled:cursor-wait" })} disabled={busy} type="submit">{busy ? "Please wait…" : mode === "request" ? "Send reset link" : "Update password"}</button>
       </form>
-      {mode === "reset" && message && <Link className="mt-5 block text-center text-sm font-semibold text-primary hover:underline" to="/customer/login">Sign in</Link>}
+      {mode === "reset" && message && <Link className="mt-5 block text-center text-sm font-semibold text-primary hover:underline" to="/login">Sign in</Link>}
     </section>
   </main>;
 }

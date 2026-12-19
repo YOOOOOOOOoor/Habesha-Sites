@@ -29,7 +29,7 @@ export function CustomerWebsiteEditorLayout() {
 
   const signOut = async () => {
     setError("");
-    try { await apiClient.post("/customer/logout"); auth.clearSession(); navigate("/customer/login", { replace: true }); }
+    try { await apiClient.post("/customer/logout"); auth.clearSession(); navigate("/login", { replace: true }); }
     catch { setError("Sign-out could not be confirmed. Please retry."); }
   };
   const navigation = (collapsed: boolean, onNavigate?: () => void) => <CustomerPortalNavigation

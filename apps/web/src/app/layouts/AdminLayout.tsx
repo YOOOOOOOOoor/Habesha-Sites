@@ -117,7 +117,7 @@ export function AdminLayout() {
 
   const signOut = async () => {
     setLogoutError(undefined);
-    try { await auth.logout(); navigate("/admin/login", { replace: true }); }
+    try { await auth.logout(); navigate("/gentesyor/login", { replace: true }); }
     catch { setLogoutError("Sign-out could not be confirmed. Please retry."); }
   };
 

@@ -495,7 +495,7 @@ function TemplatePreviewPageContent() {
 
   const getThisTemplate = () => {
     if (!activeTemplate) return;
-    navigate("/customer/register", {
+    navigate("/register", {
       state: { templateSelection: { category: activeTemplate.category, catalogTemplateId: activeTemplate.id } },
     });
   };

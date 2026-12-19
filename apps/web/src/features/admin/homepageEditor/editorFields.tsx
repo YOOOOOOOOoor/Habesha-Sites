@@ -1,6 +1,6 @@
 import { createContext, useContext, useId, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ImageIcon, Trash2 } from "lucide-react";
-import { HomepageDestinationSchema, type HomepageImage } from "@habesha/contracts";
+import { HomepageDestinationValueSchema, type HomepageImage } from "@habesha/contracts";
 import { controlClassName } from "@/components/ui/field";
 import { getAt, pathKey, type Issues, type Path, type WorkingContent } from "./editorModel";
 
@@ -21,7 +21,7 @@ export function useEditor(): EditorApi {
 export const DESTINATION_LABELS: Readonly<Record<string, string>> = {
   "#home": "Top of the page", "#templates": "Templates section", "#examples": "Templates section (old link)", "#how-it-works": "How it works section",
   "#features": "Features section", "#pricing": "Pricing section", "#faq": "FAQ section", "#contact": "Contact section",
-  "/customer/register": "Create an account", "/customer/login": "Sign in",
+  "/register": "Create an account", "/login": "Sign in",
 };
 
 function FieldShell({ id, label, hint, error, count, children }: { id: string; label: ReactNode; hint?: ReactNode; error?: string; count?: ReactNode; children: ReactNode }) {
@@ -51,7 +51,7 @@ export function DestinationField({ label, path }: { label: ReactNode; path: Path
   const id = useId();
   return <FieldShell id={id} label={label}>
     <select className={`${controlClassName} min-h-10`} id={id} onChange={(event) => update(path, event.target.value)} value={String(getAt(content, path) ?? "")}>
-      {HomepageDestinationSchema.options.map((destination) => <option key={destination} value={destination}>{DESTINATION_LABELS[destination] ?? destination}</option>)}
+      {HomepageDestinationValueSchema.options.map((destination) => <option key={destination} value={destination}>{DESTINATION_LABELS[destination] ?? destination}</option>)}
     </select>
   </FieldShell>;
 }

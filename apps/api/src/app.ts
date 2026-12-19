@@ -24,6 +24,10 @@ import { ApiError } from "./errors/apiError.js";
 import { z } from "zod";
 import type { CustomerPasswordRecoveryMailer } from "./auth/passwordRecoveryMailer.js";
 import type { GeneratedTemplateService } from "./generatedTemplates/generatedTemplateService.js";
+import type { GoogleSignInOptions } from "./routes/v1/googleAuth.routes.js";
+import type { ManagedDatabasePool } from "./database/pool.js";
+import { readSessionCookie } from "./auth/sessionCookie.js";
+import { resolveUserSession } from "./auth/sessionService.js";
 
 interface CreateAppOptions {
   publicWebsiteService?: PublicWebsiteService;
@@ -44,6 +48,31 @@ interface CreateAppOptions {
   templateMediaStorage?: MediaStorage;
   customerRecoveryMailer?: CustomerPasswordRecoveryMailer;
   generatedTemplateService?: GeneratedTemplateService;
+  /** Customer Google sign-in; defaults to GOOGLE_OAUTH_* from the environment. */
+  googleSignIn?: GoogleSignInOptions;
+}
+
+/** Old customer sign-in URLs (still in emails already sent) and their new paths. */
+const MOVED_CUSTOMER_AUTH_PATHS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/^\/customer\/login\/?$/u, "/login"],
+  [/^\/customer\/register\/?$/u, "/register"],
+];
+
+/** Pages under /admin answer 404 (the app's not-found page) unless an administrator is signed in, so the admin area is not advertised. */
+function hideAdminAreaFromVisitors(getPool: () => Pick<ManagedDatabasePool, "connect">): RequestHandler {
+  return async (request, response, next) => {
+    if ((request.method !== "GET" && request.method !== "HEAD") || !/^\/admin(\/|$)/u.test(request.path)) { next(); return; }
+    // The old admin sign-in path is gone: it is not found for everyone.
+    if (/^\/admin\/login\/?$/u.test(request.path)) { response.locals.clientAppStatus = 404; next(); return; }
+    try {
+      const secret = readSessionCookie(request.headers.cookie);
+      const session = secret ? await resolveUserSession(secret, getPool) : undefined;
+      if (session?.user.platformRole !== "admin") response.locals.clientAppStatus = 404;
+    } catch {
+      response.locals.clientAppStatus = 404;
+    }
+    next();
+  };
 }
 
 export function createApp(options: CreateAppOptions = {}) {
@@ -83,7 +112,7 @@ export function createApp(options: CreateAppOptions = {}) {
   app.use(express.json({ limit: "1mb" }));
   const mediaStorage = options.mediaStorage ?? createConfiguredMediaStorage("media");
   const templateMediaStorage = options.templateMediaStorage ?? createConfiguredMediaStorage("template-defaults");
-  app.use("/api/v1", createV1Router(options.databasePoolProvider, options.loginAttemptLimiter, mediaStorage, options.customerRecoveryMailer, templateMediaStorage, options.generatedTemplateService));
+  app.use("/api/v1", createV1Router(options.databasePoolProvider, options.loginAttemptLimiter, mediaStorage, options.customerRecoveryMailer, templateMediaStorage, options.generatedTemplateService, options.googleSignIn));
   if (options.clientAssetsDirectory) {
     app.use(
       "/assets",
@@ -131,6 +160,14 @@ export function createApp(options: CreateAppOptions = {}) {
     const queryStart = request.originalUrl.indexOf("?");
     response.redirect(301, `/${queryStart === -1 ? "" : request.originalUrl.slice(queryStart)}#templates`);
   });
+  // Customer sign-in moved to /login and /register; links in emails already sent keep working, query string included.
+  for (const [oldPath, newPath] of MOVED_CUSTOMER_AUTH_PATHS) {
+    app.get(oldPath, (request, response) => {
+      const queryStart = request.originalUrl.indexOf("?");
+      response.redirect(301, `${newPath}${queryStart === -1 ? "" : request.originalUrl.slice(queryStart)}`);
+    });
+  }
+  app.use(hideAdminAreaFromVisitors(() => (options.databasePoolProvider ?? getApiDatabasePool)()));
   if (options.devMiddleware) app.use(options.devMiddleware);
   app.use(
     "/site",
