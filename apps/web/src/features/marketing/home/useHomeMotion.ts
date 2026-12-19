@@ -15,6 +15,8 @@ export function useHomeMotion(rootRef: RefObject<HTMLElement | null>, layoutKey:
     const root = rootRef.current;
     if (!root) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+    // Hero depth (cursor and scroll) is for desktops with a mouse; touch devices get a still composition.
+    const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
     const hero = root.querySelector<HTMLElement>("[data-home-hero]");
     const reveal = root.querySelector<HTMLElement>("[data-home-reveal] .lp-reveal");
     const tile = root.querySelector<HTMLElement>("[data-home-parallax-tile]");
@@ -29,10 +31,10 @@ export function useHomeMotion(rootRef: RefObject<HTMLElement | null>, layoutKey:
     const observed = [hero, reveal, tile, cta].filter((element): element is HTMLElement => Boolean(element));
     observed.forEach((element) => io ? io.observe(element) : visible.add(element));
 
-    // Hero: pointer depth (mouse only) eased toward its target, plus scroll depth.
+    // Hero: pointer depth (mouse on a fine-pointer device only) eased toward its target, plus scroll depth.
     let mx = 0, my = 0, tx = 0, ty = 0;
     const onPointerMove = (event: PointerEvent) => {
-      if (event.pointerType !== "mouse" || !hero) return;
+      if (event.pointerType !== "mouse" || !hero || !finePointer.matches) return;
       const bounds = hero.getBoundingClientRect();
       tx = ((event.clientX - bounds.left) / bounds.width - 0.5) * 2;
       ty = ((event.clientY - bounds.top) / bounds.height - 0.5) * 2;
@@ -47,7 +49,7 @@ export function useHomeMotion(rootRef: RefObject<HTMLElement | null>, layoutKey:
       frameId = 0;
       if (reduce.matches) return;
       mx += (tx - mx) * 0.08; my += (ty - my) * 0.08;
-      if (hero && visible.has(hero)) {
+      if (hero && visible.has(hero) && finePointer.matches) {
         hero.style.setProperty("--mx", mx.toFixed(3));
         hero.style.setProperty("--my", my.toFixed(3));
         hero.style.setProperty("--sy", clamp(window.scrollY / (hero.offsetHeight || 1)).toFixed(3));
@@ -60,13 +62,17 @@ export function useHomeMotion(rootRef: RefObject<HTMLElement | null>, layoutKey:
       if (cta && visible.has(cta)) cta.style.setProperty("--cp", (progressThrough(cta) - 0.5).toFixed(3));
       if (Math.abs(tx - mx) > 0.002 || Math.abs(ty - my) > 0.002) request();
     }
-    const onMotionPreference = () => { if (!reduce.matches) request(); };
+    const onMotionPreference = () => {
+      if (!finePointer.matches) { tx = ty = mx = my = 0; for (const name of ["--mx", "--my", "--sy"]) hero?.style.removeProperty(name); }
+      if (!reduce.matches) request();
+    };
 
     window.addEventListener("scroll", request, { passive: true });
     window.addEventListener("resize", request, { passive: true });
     hero?.addEventListener("pointermove", onPointerMove, { passive: true });
     hero?.addEventListener("pointerleave", onPointerLeave);
     reduce.addEventListener("change", onMotionPreference);
+    finePointer.addEventListener("change", onMotionPreference);
     root.dataset.motion = "on";
     if (!reduce.matches) request();
     return () => {
@@ -75,6 +81,7 @@ export function useHomeMotion(rootRef: RefObject<HTMLElement | null>, layoutKey:
       hero?.removeEventListener("pointermove", onPointerMove);
       hero?.removeEventListener("pointerleave", onPointerLeave);
       reduce.removeEventListener("change", onMotionPreference);
+      finePointer.removeEventListener("change", onMotionPreference);
       io?.disconnect();
       if (frameId) window.cancelAnimationFrame(frameId);
     };

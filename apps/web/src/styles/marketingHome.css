@@ -477,6 +477,27 @@
   .lp-reveal { --rv: 1; }
 }
 
+/* ---------- Hero on touch devices and phones ----------
+   Cursor and scroll depth are desktop-only (useHomeMotion checks (hover: hover) and (pointer: fine)).
+   Touch devices get a still composition: no layer depth, no floating, and only the front browser's
+   screenshot keeps its slow scroll. Phones show a composition cropped for a narrow screen. */
+@media (hover: none), (pointer: coarse) {
+  .lp-layer { transform: none; will-change: auto; }
+  .lp-floaty { animation: none; }
+  .lp-l-back .lp-pan img, .lp-l-phone .lp-pan img { animation: none; }
+}
+@media (max-width: 767px) {
+  .lp-showcase { height: auto; aspect-ratio: 1 / .9; max-width: 520px; margin: 12px auto 0; perspective: none; }
+  .lp-l-back, .lp-l-menu, .lp-l-ready, .lp-ring-line { display: none; }
+  .lp-showcase > .lp-l-front { top: 12% !important; left: 0 !important; width: 86% !important; }
+  .lp-showcase > .lp-l-phone { right: 0 !important; bottom: 0 !important; width: 31% !important; }
+  .lp-showcase > .lp-l-pill { top: 0 !important; left: 6% !important; }
+  .lp-showcase .lp-floaty { rotate: 0deg; }
+  .lp-ring { inset: 4% -4% auto auto; width: 80%; height: auto; aspect-ratio: 1; }
+  .lp-showcase .lp-phone { padding: 5px; border-radius: 22px; }
+  .lp-showcase .lp-phone-screen { border-radius: 18px; }
+}
+
 /* Home page editor: "Show menu card" off. The front browser moves up into the space the card left. */
 .lp-showcase.lp-no-menu-card > .lp-layer:nth-child(4) { top: 9% !important; }
 

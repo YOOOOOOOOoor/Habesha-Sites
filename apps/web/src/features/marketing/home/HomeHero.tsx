@@ -54,22 +54,22 @@ export function HomeHero({ hero, demoSlug, visibleIds, isShown }: { hero: Resolv
       <div className={`lp-showcase${hero.menuCard.visible ? "" : " lp-no-menu-card"}`}>
         <div aria-hidden="true" className="lp-layer lp-ring" style={vars({ "--d": 0.15 })} />
         <div aria-hidden="true" className="lp-layer lp-ring-line" style={vars({ "--d": 0.25 })} />
-        <div aria-hidden={hidden(back)} className="lp-layer" style={vars({ "--d": 0.35, top: 0, right: "-4%", width: "62%" })}><div className="lp-floaty" style={vars({ "--rot": "5deg", "--dur": "11s" })}>
+        <div aria-hidden={hidden(back)} className="lp-layer lp-l-back" style={vars({ "--d": 0.35, top: 0, right: "-4%", width: "62%" })}><div className="lp-floaty" style={vars({ "--rot": "5deg", "--dur": "11s" })}>
           <div className="lp-bf lp-dark-bar"><div aria-hidden="true" className="lp-bf-bar"><i /><i /><i /><span className="lp-bf-url"><Icon icon={Lock} />{back ? siteAddressFor(back.name) : ""}</span></div><div className="lp-bf-screen lp-pan" style={vars({ "--pan": "30s", "--pan-to": "-55%" })}><FrameShot frame={back} /></div></div>
         </div></div>
-        <div aria-hidden={hidden(front)} className="lp-layer" style={vars({ "--d": 0.6, top: "17%", left: "3%", width: "80%" })}><div className="lp-floaty" style={vars({ "--rot": "-1.5deg", "--dur": "9s", "--delay": "-3s" })}>
+        <div aria-hidden={hidden(front)} className="lp-layer lp-l-front" style={vars({ "--d": 0.6, top: "17%", left: "3%", width: "80%" })}><div className="lp-floaty" style={vars({ "--rot": "-1.5deg", "--dur": "9s", "--delay": "-3s" })}>
           <div className="lp-bf"><div aria-hidden="true" className="lp-bf-bar"><i /><i /><i /><span className="lp-bf-url"><Icon icon={Lock} />{front ? siteAddressFor(front.name) : ""}</span></div><div className="lp-bf-screen lp-pan" style={vars({ "--pan": "26s", "--pan-to": "-60%" })}><FrameShot frame={front} /></div></div>
         </div></div>
-        <div aria-hidden={hidden(phone)} className="lp-layer" style={vars({ "--d": 1, right: "1%", bottom: "-2%", width: "27%" })}><div className="lp-floaty" style={vars({ "--rot": "4deg", "--dur": "8s", "--delay": "-1s" })}>
+        <div aria-hidden={hidden(phone)} className="lp-layer lp-l-phone" style={vars({ "--d": 1, right: "1%", bottom: "-2%", width: "27%" })}><div className="lp-floaty" style={vars({ "--rot": "4deg", "--dur": "8s", "--delay": "-1s" })}>
           <div className="lp-phone"><div className="lp-phone-screen lp-pan" style={vars({ "--pan": "22s", "--pan-to": "-48%" })}><FrameShot frame={phone} /></div></div>
         </div></div>
-        {hero.menuCard.visible && <div aria-hidden="true" className="lp-layer" style={vars({ "--d": 1.35, top: "6%", left: "-7%", width: "236px" })}><div className="lp-floaty" style={vars({ "--rot": "-3deg", "--dur": "7s", "--delay": "-2s" })}>
+        {hero.menuCard.visible && <div aria-hidden="true" className="lp-layer lp-l-menu" style={vars({ "--d": 1.35, top: "6%", left: "-7%", width: "236px" })}><div className="lp-floaty" style={vars({ "--rot": "-3deg", "--dur": "7s", "--delay": "-2s" })}>
           <div className="lp-float-card"><div className="lp-fc-row"><HomeImage eager image={{ ...hero.menuCard.image, decorative: true }} /><div><div className="lp-fc-sub">{hero.menuCard.label}</div><div className="lp-fc-title">{hero.menuCard.title}</div></div></div></div>
         </div></div>}
-        <div aria-hidden="true" className="lp-layer lp-fc-hide-sm" style={vars({ "--d": 1.2, bottom: "6%", left: "-4%", width: "258px" })}><div className="lp-floaty" style={vars({ "--rot": "2deg", "--dur": "10s", "--delay": "-5s" })}>
+        <div aria-hidden="true" className="lp-layer lp-l-ready lp-fc-hide-sm" style={vars({ "--d": 1.2, bottom: "6%", left: "-4%", width: "258px" })}><div className="lp-floaty" style={vars({ "--rot": "2deg", "--dur": "10s", "--delay": "-5s" })}>
           <div className="lp-float-card"><div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><span className="lp-fc-title">Ready to publish</span><span className="lp-fc-badge">Draft saved</span></div><div className="lp-fc-sub" style={{ marginTop: 4 }}>Checked on desktop and mobile</div><div className="lp-fc-actions"><span>Preview</span><span className="lp-primary">Publish</span></div></div>
         </div></div>
-        <div aria-hidden="true" className="lp-layer" style={vars({ "--d": 1.5, top: "-3%", left: "44%" })}><div className="lp-floaty" style={vars({ "--dur": "6s", "--delay": "-1.5s" })}>
+        <div aria-hidden="true" className="lp-layer lp-l-pill" style={vars({ "--d": 1.5, top: "-3%", left: "44%" })}><div className="lp-floaty" style={vars({ "--dur": "6s", "--delay": "-1.5s" })}>
           <span className="lp-pill-live"><b><Icon icon={Check} /></b>Published · /site/{demoSlug}</span>
         </div></div>
       </div>
