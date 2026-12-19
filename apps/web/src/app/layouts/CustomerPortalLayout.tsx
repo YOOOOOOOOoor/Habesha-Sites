@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Bell, ChartNoAxesCombined, CreditCard, Globe2, LayoutDashboard, LifeBuoy, LogOut, Menu, Settings, Users, X, Star } from "lucide-react";
+import type { Ref } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router";
 import { CustomerPortalContext } from "@/app/providers/CustomerPortalContext";
 import { useCustomerAuth } from "@/app/providers/CustomerAuthProvider";
@@ -80,6 +81,28 @@ export function CustomerPortalNavigation({ pathname, unreadCount = 0, onNavigate
   </nav>;
 }
 
+const TAB_ITEMS = ["overview", "websites", "billing", "support"] as const;
+const TAB_LABELS: Record<(typeof TAB_ITEMS)[number], string> = { overview: "Overview", websites: "Websites", billing: "Billing", support: "Support" };
+
+/** Phones and small tablets: the main sections and "More" (the full navigation drawer) at the bottom. */
+export function CustomerPortalTabBar({ pathname, unreadSupport = false, menuOpen, onOpenMenu, menuRef }: { pathname: string; unreadSupport?: boolean; menuOpen: boolean; onOpenMenu: () => void; menuRef?: Ref<HTMLButtonElement> }) {
+  const items = sections.flatMap((section) => section.items).filter((item) => (TAB_ITEMS as readonly string[]).includes(item.id));
+  const anyActive = items.some((item) => navItemActive(item.id, pathname));
+  return <nav aria-label="Customer sections" className="portal-tabbar">
+    {items.map(({ id, to, icon: Icon }) => {
+      const active = navItemActive(id, pathname);
+      return <Link aria-current={active ? "page" : undefined} className="portal-tabbar-item" key={id} to={to}>
+        <Icon aria-hidden="true" size={22} strokeWidth={1.8} />
+        {id === "support" && unreadSupport && <span className="portal-tabbar-dot"><span className="sr-only">New reply</span></span>}
+        <span>{TAB_LABELS[id as (typeof TAB_ITEMS)[number]]}</span>
+      </Link>;
+    })}
+    <button aria-controls="customer-navigation-drawer" data-active={anyActive ? undefined : "true"} aria-expanded={menuOpen} aria-haspopup="dialog" className="portal-tabbar-item" onClick={onOpenMenu} ref={menuRef} type="button">
+      <Menu aria-hidden="true" size={22} strokeWidth={1.8} /><span>More</span>
+    </button>
+  </nav>;
+}
+
 export function CustomerPortalLayout() {
   const auth = useCustomerAuth();
   const location = useLocation();
@@ -110,6 +133,8 @@ export function CustomerPortalLayout() {
   const previousCustomerId = useRef(customerId);
   const drawerRef = useRef<HTMLDivElement>(null);
   const mobileTriggerRef = useRef<HTMLButtonElement>(null);
+  const tabMenuRef = useRef<HTMLButtonElement>(null);
+  const drawerOpener = useRef<HTMLElement | null>(null);
   const drawerCloseRef = useRef<HTMLButtonElement>(null);
   const wasMobileOpen = useRef(false);
   const previousPath = useRef(location.pathname);
@@ -245,7 +270,7 @@ export function CustomerPortalLayout() {
       drawerCloseRef.current?.focus();
     } else if (wasMobileOpen.current) {
       wasMobileOpen.current = false;
-      mobileTriggerRef.current?.focus();
+      (drawerOpener.current?.offsetParent ? drawerOpener.current : mobileTriggerRef.current?.offsetParent ? mobileTriggerRef.current : tabMenuRef.current)?.focus();
     }
     return () => { if (mobileOpen) document.body.style.overflow = previousOverflow; };
   }, [mobileOpen]);
@@ -262,6 +287,7 @@ export function CustomerPortalLayout() {
     finally { setSignOutBusy(false); }
   };
 
+  const openDrawer = (event: { currentTarget: HTMLElement }) => { drawerOpener.current = event.currentTarget; setMobileOpen(true); };
   const requestSignOut = () => { setSignOutError(undefined); setMobileOpen(false); setSignOutConfirmOpen(true); };
   const navigation = <CustomerPortalNavigation pathname={location.pathname} unreadCount={unreadCount} onNavigate={() => setMobileOpen(false)} onSignOut={requestSignOut} signOutError={signOutError} />;
 
@@ -276,8 +302,9 @@ export function CustomerPortalLayout() {
           <PortalSidebarTooltips collapsed={sidebarCollapsed} containerRef={desktopSidebarRef}/>
         </aside>
         <div className="portal-content">
-          <CustomerPortalHeader unreadCount={unreadCount} title={customerPageTitle(location.pathname)} leading={<button aria-controls="customer-navigation-drawer" aria-expanded={mobileOpen} aria-haspopup="dialog" aria-label="Open customer navigation" className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring lg:hidden" onClick={() => setMobileOpen(true)} ref={mobileTriggerRef} type="button"><Menu aria-hidden="true" size={18} /></button>} />
+          <CustomerPortalHeader unreadCount={unreadCount} title={customerPageTitle(location.pathname)} leading={<button aria-controls="customer-navigation-drawer" aria-expanded={mobileOpen} aria-haspopup="dialog" aria-label="Open customer navigation" className="hidden size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" onClick={openDrawer} ref={mobileTriggerRef} type="button"><Menu aria-hidden="true" size={18} /></button>} />
           <main className="customer-portal-main portal-main min-h-[calc(100dvh-4rem)] min-w-0 px-4 py-5 sm:px-6 sm:py-6 xl:px-8" style={{ ["--portal-max" as string]: "1440px" }}>{needsFirstWebsite && /^\/customer\/websites\/[^/]+\/(settings|analytics|reviews|team)$/u.test(location.pathname) ? <CustomerFirstWebsitePrompt loadError={dashboardError} onRetry={() => setLoadVersion((version) => version + 1)}/> : <Outlet />}</main>
+          <CustomerPortalTabBar menuOpen={mobileOpen} menuRef={tabMenuRef} onOpenMenu={() => openDrawer({ currentTarget: tabMenuRef.current! })} pathname={location.pathname} unreadSupport={supportNew} />
         </div>
       </div>
       {mobileOpen && <div className="fixed inset-0 z-50 lg:hidden"><button aria-label="Close customer navigation" className="absolute inset-0 bg-black/45" onClick={() => setMobileOpen(false)} type="button"/><div aria-label="Customer navigation menu" aria-modal="true" className="absolute inset-y-0 left-0 flex w-[min(20rem,88vw)] min-w-0 flex-col overflow-x-hidden overflow-y-auto border-r border-border bg-sidebar text-foreground shadow-overlay" id="customer-navigation-drawer" onKeyDown={(event) => {

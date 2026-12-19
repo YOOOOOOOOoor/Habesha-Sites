@@ -440,19 +440,19 @@ export function PaymentRequestsTable({ payments, requests = [], activeRequest = 
   return <CustomerPortalCard aria-labelledby="payment-requests-heading" padding="none">
     <CustomerPortalCardHead title="Payment requests" titleId="payment-requests-heading" description="CBE and telebirr transfers you’ve submitted. Each request keeps the price it was submitted at." actions={<Link className="inline-flex min-h-8 items-center gap-1 text-[13px] font-semibold text-brass underline-offset-2 hover:underline" to="?view=details">Details<ArrowRight aria-hidden="true" size={13}/></Link>}/>
     {payments.length === 0 ? <p className="px-4 py-5 text-sm text-muted-foreground sm:px-5">You have no payment requests. Payment is available for a plan change when payment is due.</p> : <div className="relative overflow-x-auto">
-      <table className="w-full min-w-[46rem] text-left text-sm">
+      <table className="portal-card-table w-full min-w-[46rem] text-left text-sm">
         <caption className="sr-only">Payment requests</caption>
         <thead><tr className="border-b border-border bg-surface-secondary text-xs text-muted-foreground"><th className="px-4 py-2.5 font-medium sm:px-5" scope="col">Reference</th><th className="px-3 py-2.5 font-medium" scope="col">Plan</th><th className="px-3 py-2.5 font-medium" scope="col">Method</th><th className="px-3 py-2.5 text-right font-medium" scope="col">Amount</th><th className="px-3 py-2.5 font-medium" scope="col">Submitted</th><th className="px-3 py-2.5 font-medium" scope="col">Status</th><th className="px-4 py-2.5 text-right font-medium sm:px-5" scope="col"><span className="sr-only">Receipt</span></th></tr></thead>
         <tbody>{payments.map((payment) => {
           const originalRequest = requests.find((request) => request.id === payment.planChangeRequestId);
           const recoverable = payment.status === "rejected" && originalRequest?.status === "rejected";
           return <tr className="border-b border-border align-top last:border-0" key={payment.id}>
-            <td className="break-all px-4 py-3 font-semibold text-foreground sm:px-5">{payment.transactionReference}</td>
-            <td className="px-3 py-3 text-secondary-foreground">{planNames[payment.planKey]} · {customerBillingPeriodLabel(payment.billingPeriod)}{paymentWebsiteType(payment) ? ` · ${ACCOUNT_CATEGORY_LABELS[paymentWebsiteType(payment)!]}` : ""}</td>
-            <td className="px-3 py-3 text-secondary-foreground">{shortMethodLabel(payment.method)}</td>
-            <td className="whitespace-nowrap px-3 py-3 text-right font-semibold tabular-nums text-foreground">{money(payment.amount, payment.currency)}</td>
-            <td className="whitespace-nowrap px-3 py-3 text-secondary-foreground"><time dateTime={payment.submittedAt}>{dateLabel(payment.submittedAt)}</time></td>
-            <td className="px-3 py-3"><CustomerPortalStatusBadge dot tone={toneForPayment(payment.status)}>{paymentStatusLabel(payment.status)}</CustomerPortalStatusBadge>
+            <td className="break-all px-4 py-3 font-semibold text-foreground sm:px-5" data-card-title="">{payment.transactionReference}</td>
+            <td className="px-3 py-3 text-secondary-foreground" data-label="Plan">{planNames[payment.planKey]} · {customerBillingPeriodLabel(payment.billingPeriod)}{paymentWebsiteType(payment) ? ` · ${ACCOUNT_CATEGORY_LABELS[paymentWebsiteType(payment)!]}` : ""}</td>
+            <td className="px-3 py-3 text-secondary-foreground" data-label="Method">{shortMethodLabel(payment.method)}</td>
+            <td className="whitespace-nowrap px-3 py-3 text-right font-semibold tabular-nums text-foreground" data-label="Amount">{money(payment.amount, payment.currency)}</td>
+            <td className="whitespace-nowrap px-3 py-3 text-secondary-foreground" data-label="Submitted"><time dateTime={payment.submittedAt}>{dateLabel(payment.submittedAt)}</time></td>
+            <td className="px-3 py-3" data-label="Status"><CustomerPortalStatusBadge dot tone={toneForPayment(payment.status)}>{paymentStatusLabel(payment.status)}</CustomerPortalStatusBadge>
               {payment.status === "rejected" && <p className="mt-1.5 max-w-56 text-xs leading-5 text-danger">{payment.rejectionReason || originalRequest?.decisionReason || "No reason was provided."}</p>}
               {recoverable && onRecover && <CustomerPortalButton className="mt-2" disabled={activeRequest || Boolean(recoveringId)} onClick={() => onRecover(originalRequest)} type="button" variant="outline">{recoveringId === payment.id ? "Starting…" : "Start a new request"}</CustomerPortalButton>}
             </td>
