@@ -31,7 +31,7 @@ export type StudioHost = {
   onSave: () => void;
   saveLabel: string;
   publish?: { available: boolean; publishing: boolean; onPublish: () => void; stateLabel: string; liveUrl?: string };
-  media: { uploads: StudioLibraryImage[]; resolve: (url: string) => string; upload?: (file: File) => Promise<StudioLibraryImage>; previewBasePath?: string };
+  media: { uploads: StudioLibraryImage[]; resolve: (url: string) => string; upload?: (file: File) => Promise<StudioLibraryImage>; previewBasePath?: string; maxUploadBytes?: number };
   /** Public address shown read-only under Site details (customer websites only). */
   siteAddress?: string;
   /** Extra controls for Site details that only one host has (e.g. the admin-only expiry date). */
@@ -193,7 +193,7 @@ export function TemplateStudio({ skin, content, update, host }: { skin: StudioSk
         </div>
       </section>
     </div>
-    {picker && <StudioImagePicker title={picker.title} intro={picker.intro} current={picker.current} currentAlt={picker.alt} round={picker.round} removable={picker.removable}
+    {picker && <StudioImagePicker maxUploadBytes={host.media.maxUploadBytes} title={picker.title} intro={picker.intro} current={picker.current} currentAlt={picker.alt} round={picker.round} removable={picker.removable}
       uploads={host.media.uploads} resolve={host.media.resolve} onUpload={host.media.upload}
       onChoose={(choice) => { picker.apply(choice); setPicker(undefined); }} onRemove={() => { picker.apply(null); setPicker(undefined); }} onClose={() => setPicker(undefined)} />}
     {tour.open && <GuidedTour steps={tourSteps} narrow={narrow} prefix="ts" scope=".ts-studio" className={`ts--${skin.id}`} onClose={tour.close} />}

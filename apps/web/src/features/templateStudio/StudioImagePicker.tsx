@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { ImagePlus, LoaderCircle, X } from "lucide-react";
+import { freeDraftLimitMessage, SeePlansLink } from "@/features/customer/freeDraftLimits";
+import { guidance } from "@/content/guidance";
+
+const MiB = 1024 * 1024;
+const DEFAULT_MAX_UPLOAD_BYTES = 5 * MiB;
 
 export type StudioLibraryImage = { url: string; label: string; alt?: string };
 
@@ -26,8 +31,10 @@ export type StudioImageChoice = { url: string; alt: string };
  * One picker for every photo slot: current photo, the shared library, this site's (or template's)
  * uploads, a fresh upload and the description visitors' screen readers hear.
  */
-export function StudioImagePicker({ title, intro, current, currentAlt, uploads, resolve, onUpload, removable, onChoose, onRemove, onClose, round }: {
+export function StudioImagePicker({ title, intro, current, currentAlt, uploads, resolve, onUpload, removable, onChoose, onRemove, onClose, round, maxUploadBytes = DEFAULT_MAX_UPLOAD_BYTES }: {
   title: string;
+  /** The largest image this account may upload: 5 MB, or less on the free plan. */
+  maxUploadBytes?: number;
   intro?: string;
   current?: string;
   currentAlt?: string;
@@ -45,6 +52,7 @@ export function StudioImagePicker({ title, intro, current, currentAlt, uploads, 
   const [alt, setAlt] = useState(currentAlt ?? "");
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
+  const [upgrade, setUpgrade] = useState(false);
   const [added, setAdded] = useState<StudioLibraryImage[]>([]);
   useEffect(() => { const dialog = dialogRef.current; if (dialog && !dialog.open) dialog.showModal(); }, []);
   const all = [...added, ...uploads.filter((entry) => !added.some((item) => item.url === entry.url))];
@@ -52,10 +60,10 @@ export function StudioImagePicker({ title, intro, current, currentAlt, uploads, 
   const upload = async (file?: File) => {
     if (!file || !onUpload) return;
     if (!/^image\/(jpeg|png|webp)$/u.test(file.type)) { setError("Choose a JPEG, PNG or WebP image."); return; }
-    if (file.size > 5 * 1024 * 1024) { setError("Images can be up to 5 MB."); return; }
-    setUploading(true); setError("");
+    if (file.size > maxUploadBytes) { setError(maxUploadBytes < DEFAULT_MAX_UPLOAD_BYTES ? guidance.freePlan.imageTooLarge(maxUploadBytes / MiB) : "Images can be up to 5 MB."); setUpgrade(maxUploadBytes < DEFAULT_MAX_UPLOAD_BYTES); return; }
+    setUploading(true); setError(""); setUpgrade(false);
     try { const image = await onUpload(file); setAdded((list) => [image, ...list]); setSelected(image.url); setAlt((value) => value.trim() ? value : image.alt ?? ""); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "The image could not be uploaded."); }
+    catch (cause) { const limit = freeDraftLimitMessage(cause); setUpgrade(Boolean(limit)); setError(limit ?? (cause instanceof Error ? cause.message : "The image could not be uploaded.")); }
     finally { setUploading(false); }
   };
   const canUse = Boolean(selected && alt.trim());
@@ -70,8 +78,8 @@ export function StudioImagePicker({ title, intro, current, currentAlt, uploads, 
     <div className="ts-pick-body">
       <div className="ts-pick-current">{selected ? <img src={resolve(selected)} alt="" /> : <span>No photo chosen</span>}</div>
       <div className="ts-pick-side">
-        {onUpload && <label className="ts-pick-upload">{uploading ? <LoaderCircle className="ts-spin" size={18} /> : <ImagePlus size={18} />}<span>{uploading ? "Uploading…" : "Upload a photo"}<small>JPEG, PNG or WebP, up to 5 MB</small></span><input type="file" accept="image/jpeg,image/png,image/webp" className="ts-sr" disabled={uploading} onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; void upload(file); }} /></label>}
-        {error && <p className="ts-error" role="alert">{error}</p>}
+        {onUpload && <label className="ts-pick-upload">{uploading ? <LoaderCircle className="ts-spin" size={18} /> : <ImagePlus size={18} />}<span>{uploading ? "Uploading…" : "Upload a photo"}<small>JPEG, PNG or WebP, up to {maxUploadBytes / MiB} MB</small></span><input type="file" accept="image/jpeg,image/png,image/webp" className="ts-sr" disabled={uploading} onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; void upload(file); }} /></label>}
+        {error && <p className="ts-error" role="alert">{error}{upgrade && <> <SeePlansLink/></>}</p>}
         <label className="ts-field"><span>Describe the photo</span><input value={alt} maxLength={300} onChange={(event) => setAlt(event.target.value)} placeholder="What is in the picture?" /><small>Read aloud to visitors who use screen readers. Required.</small></label>
       </div>
     </div>

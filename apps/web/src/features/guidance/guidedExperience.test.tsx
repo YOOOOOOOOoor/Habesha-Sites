@@ -108,3 +108,31 @@ test("Edit website replaces Open content editor, including a clear button on the
   assert.equal(settings.match(/guidance\.actions\.editWebsite/gu)?.length, 2, "in the page header and in Content and lifecycle");
   assert.equal(guidance.actions.editWebsite, "Edit website");
 });
+
+test("every restaurant and personal design a new customer can pick opens in an editor with the tour", async () => {
+  const { builtInTemplateCatalog } = await import("@/templates/catalog");
+  const { hasPublicTemplatePreview } = await import("@/templates/rendererRegistry");
+  const { isCatalogStudioTemplate, opensInCatalogStudio } = await import("@/features/catalogStudio/CatalogStudioHosts");
+  const { createInitialPersonalWebsiteContent, createRestaurantCatalogDefaults } = await import("@habesha/contracts");
+  const pickable = builtInTemplateCatalog.filter((template) => (template.category === "restaurant" || template.category === "personal") && hasPublicTemplatePreview(template.rendererKey));
+  assert.deepEqual(pickable.map((template) => template.id).sort(), ["personal-brand", "personal-portfolio", "restaurant-heritage", "restaurant-modern"]);
+  for (const template of pickable) assert.ok(isCatalogStudioTemplate(template.id), `${template.id} is edited in the catalog studio, not a legacy editor`);
+  // A new website starts from these defaults (or admin defaults saved in the same studio), which the studio must read.
+  assert.ok(opensInCatalogStudio("restaurant-heritage", createRestaurantCatalogDefaults("Sable & Stone", "luxury")));
+  assert.ok(opensInCatalogStudio("restaurant-modern", createRestaurantCatalogDefaults("Good Company", "modern")));
+  assert.ok(opensInCatalogStudio("personal-portfolio", createInitialPersonalWebsiteContent("personal-portfolio")));
+  assert.ok(opensInCatalogStudio("personal-brand", createInitialPersonalWebsiteContent("personal-brand")));
+});
+
+test("free-plan image limits explain themselves and point to the plans, without losing the editor", async () => {
+  const { freeDraftLimitMessage } = await import("@/features/customer/freeDraftLimits");
+  assert.match(freeDraftLimitMessage({ code: "FREE_IMAGE_TOO_LARGE" })!, /up to 3 MB/u);
+  assert.match(freeDraftLimitMessage({ code: "FREE_IMAGE_LIMIT_REACHED" })!, /all 20 images/u);
+  assert.match(freeDraftLimitMessage({ code: "FREE_STORAGE_LIMIT_REACHED" })!, /25 MB of image space/u);
+  assert.equal(freeDraftLimitMessage({ code: "WEBSITE_MEDIA_QUOTA_EXCEEDED" }), null, "other errors keep their own message");
+  assert.equal(freeDraftLimitMessage(new Error("network")), null);
+  for (const file of ["../templateStudio/StudioImagePicker.tsx", "../catalogStudio/CatalogImagePicker.tsx", "../../routes/WebsiteContentEditorPage.tsx"]) assert.match(await source(file), /freeDraftLimitMessage\(cause\)[\s\S]*SeePlansLink/u, file);
+  const { renderToStaticMarkup: render } = await import("react-dom/server");
+  const { SeePlansLink } = await import("@/features/customer/freeDraftLimits");
+  assert.match(render(createElement(SeePlansLink)), /href="\/customer\/subscription" rel="noreferrer" target="_blank"/u);
+});

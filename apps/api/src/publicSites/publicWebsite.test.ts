@@ -625,3 +625,24 @@ test("shared request validation accepts valid body, params, and query and report
     assert.ok(!JSON.stringify(unexpectedBody).includes("internal test detail"));
   });
 });
+
+test("Amharic and curly punctuation reach the public HTML and its embedded data byte for byte", async () => {
+  const amharic = "እንኳን ደህና መጡ";
+  const story = `${amharic} — the café’s “first” cup · ጣፋጭ`;
+  const website = PublicWebsiteDataSchema.parse({ ...testWebsite, businessName: amharic, description: story, hero: { title: amharic, description: story }, about: { title: "ታሪካችን", story }, seo: { ...testWebsite.seo, title: `${amharic} | ካፌ`, description: story } });
+  await withServer(serviceReturning({ state: "published", data: website }), productionRuntime.renderer, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/site/test-business`);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("content-type") ?? "", /charset=utf-8/iu, "the page says it is UTF-8");
+    const html = new TextDecoder("utf-8", { fatal: true }).decode(await response.arrayBuffer());
+    assert.match(html, /<meta charset="UTF-8">/iu);
+    assert.ok(html.includes(`<title>${amharic} | ካፌ</title>`), "the title keeps the Amharic");
+    assert.ok(html.includes(story), "the rendered page keeps every character");
+    assert.ok(html.includes("ታሪካችን"));
+    assert.doesNotMatch(html, /â€|Ã[\u0080-\u00ff]|\ufffd/u, "nothing was decoded as Windows-1252 on the way");
+    // The data the browser hydrates from is the same text, so the page does not change after it loads.
+    const embedded = html.match(/data-website="([^"]*)"/u)?.[1];
+    assert.ok(embedded, "the page embeds its website data");
+    assert.ok(embedded.replaceAll("&quot;", "\"").replaceAll("&amp;", "&").includes(story));
+  });
+});

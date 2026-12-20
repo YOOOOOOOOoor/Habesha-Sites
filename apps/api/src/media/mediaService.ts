@@ -7,13 +7,22 @@ import { inspectWebsiteImage, MAX_MEDIA_FILE_BYTES, type InspectedWebsiteImage }
 import { discardDeletedImage, discardImage, imageLocationColumns, loadImage, locationValues, storeImage, uploadsToCloudinary, type LoadedImage, type StoredImageRow } from "./publicImages.js";
 import type { MediaStorage } from "./mediaStorage.js";
 import { enforceAdditionalLimit, requireEnabledFeature } from "../entitlements/entitlementService.js";
-import { upgradeCafeWebsiteContent } from "@habesha/contracts";
+import { FREE_DRAFT_MEDIA_LIMITS, upgradeCafeWebsiteContent, type FreeDraftMediaErrorCode } from "@habesha/contracts";
 import { accountCategoryOfTemplate, assertTemplateCategoryForTemplateChange } from "../subscriptions/accountCategoryService.js";
 import { PUBLIC_WEBSITE_ACCESS_SQL } from "../publicSites/publicWebsiteLifecycle.js";
 
 type GetPool = () => Pick<ManagedDatabasePool, "connect">;
 const WEBSITE_MEDIA_QUOTA_BYTES = 50 * 1024 * 1024;
 const WEBSITE_MEDIA_LIMIT = 100;
+const MiB = 1024 * 1024;
+
+/** Limits for a free draft account. The messages are fallbacks; the editors show their own text for these codes. */
+function freeDraftMediaError(code: FreeDraftMediaErrorCode): ApiError {
+  const { maxImages, maxFileBytes, maxTotalBytes } = FREE_DRAFT_MEDIA_LIMITS;
+  if (code === "FREE_IMAGE_TOO_LARGE") return new ApiError(413, code, `On the free plan each image can be up to ${maxFileBytes / MiB} MB. Try a smaller photo, or choose a plan for larger images.`);
+  if (code === "FREE_IMAGE_LIMIT_REACHED") return new ApiError(413, code, `The free plan includes up to ${maxImages} images. Remove one you no longer use, or choose a plan to add more.`);
+  return new ApiError(413, code, `The free plan includes ${maxTotalBytes / MiB} MB of image storage. Remove images you no longer use, or choose a plan for more space.`);
+}
 const MEDIA_URL_PATTERN = /^\/media\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/u;
 
 interface WebsiteEditorRow {
@@ -392,8 +401,11 @@ export async function uploadWebsiteMedia(
   storage: MediaStorage,
   getPool: GetPool,
   originalFilename?: string,
+  options: { freeDraftOwnerId?: string } = {},
 ): Promise<WebsiteMediaAsset> {
   if (bytes.length < 1 || bytes.length > MAX_MEDIA_FILE_BYTES) throw new ApiError(413, "IMAGE_SIZE_UNSUPPORTED", "Images must be no larger than 5 MiB.");
+  const freeDraftOwnerId = options.freeDraftOwnerId;
+  if (freeDraftOwnerId && bytes.length > FREE_DRAFT_MEDIA_LIMITS.maxFileBytes) throw freeDraftMediaError("FREE_IMAGE_TOO_LARGE");
   const image = inspectWebsiteImage(bytes);
   const id = randomUUID();
   // The Cloudinary folder belongs to the website's Owner (the customer account), chosen here, never by the request.
@@ -412,6 +424,19 @@ export async function uploadWebsiteMedia(
       const count = Number(usage.rows[0]?.count ?? 0);
       if (count >= WEBSITE_MEDIA_LIMIT || currentBytes + bytes.length > WEBSITE_MEDIA_QUOTA_BYTES) {
         throw new ApiError(413, "WEBSITE_MEDIA_QUOTA_EXCEEDED", "This website has reached its image storage limit.");
+      }
+      if (freeDraftOwnerId) {
+        // Free limits count every website the account owns; the owner row serializes uploads across them.
+        await transaction.query("SELECT id FROM public.users WHERE id = $1 FOR UPDATE", [freeDraftOwnerId]);
+        const owned = await transaction.query<{ bytes: string | number; count: number }>(
+          `SELECT COALESCE(sum(asset.size_bytes), 0)::bigint AS bytes, count(*)::int AS count
+             FROM public.media_assets asset
+             JOIN public.website_memberships owner ON owner.website_id = asset.website_id AND owner.role = 'owner'
+            WHERE owner.user_id = $1`,
+          [freeDraftOwnerId],
+        );
+        if (Number(owned.rows[0]?.count ?? 0) >= FREE_DRAFT_MEDIA_LIMITS.maxImages) throw freeDraftMediaError("FREE_IMAGE_LIMIT_REACHED");
+        if (Number(owned.rows[0]?.bytes ?? 0) + bytes.length > FREE_DRAFT_MEDIA_LIMITS.maxTotalBytes) throw freeDraftMediaError("FREE_STORAGE_LIMIT_REACHED");
       }
       const inserted = await transaction.query<{ created_at: Date | string }>(
         `INSERT INTO public.media_assets (id, website_id, provider, storage_key, media_type, width, height, size_bytes, created_by_user_id, original_filename, cloudinary_public_id, cloudinary_version, cloudinary_format)

@@ -32,6 +32,14 @@ export const CustomerOnboardingStateSchema = z.object({
 }).strict();
 
 /** Guided tours whose finished/skipped state is kept per customer on the server (shared across devices). */
+/**
+ * Image limits for a free (unpaid, self-registered) draft, across all of the account's websites.
+ * Paid plans and trials keep the per-website limits (100 images, 50 MiB, 5 MiB each).
+ */
+export const FREE_DRAFT_MEDIA_LIMITS = { maxImages: 20, maxFileBytes: 3 * 1024 * 1024, maxTotalBytes: 25 * 1024 * 1024 } as const;
+export const FREE_DRAFT_MEDIA_ERROR_CODES = ["FREE_IMAGE_TOO_LARGE", "FREE_IMAGE_LIMIT_REACHED", "FREE_STORAGE_LIMIT_REACHED"] as const;
+export type FreeDraftMediaErrorCode = (typeof FREE_DRAFT_MEDIA_ERROR_CODES)[number];
+
 export const CustomerGuideKeySchema = z.enum(["editor_tour"]);
 export const CustomerGuideOutcomeSchema = z.enum(["completed", "skipped"]);
 export const CustomerGuideProgressSchema = z.object({

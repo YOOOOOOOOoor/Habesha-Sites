@@ -26,7 +26,7 @@ export type CatalogHost = {
   onSave: () => void;
   saveLabel: string;
   publish?: { available: boolean; publishing: boolean; onPublish: () => void; stateLabel: string; liveUrl?: string };
-  media: { uploads: CatalogLibraryImage[]; resolve: (url: string) => string; upload?: (file: File) => Promise<CatalogLibraryImage> };
+  media: { uploads: CatalogLibraryImage[]; resolve: (url: string) => string; upload?: (file: File) => Promise<CatalogLibraryImage>; maxUploadBytes?: number };
   /** Public address shown read-only under Site details (customer websites only). */
   siteAddress?: string;
   overlays?: ReactNode;
@@ -207,7 +207,7 @@ export function CatalogStudio<T>({ skin, content, update, host, renderView, rend
         </div>
       </section>
     </div>
-    {picker && <CatalogImagePicker title={picker.title} intro={picker.intro} current={picker.current} currentAlt={picker.alt} removable={picker.removable} uploadsOnly={picker.uploadsOnly}
+    {picker && <CatalogImagePicker maxUploadBytes={host.media.maxUploadBytes} title={picker.title} intro={picker.intro} current={picker.current} currentAlt={picker.alt} removable={picker.removable} uploadsOnly={picker.uploadsOnly}
       uploads={host.media.uploads} library={skin.library} resolve={host.media.resolve} onUpload={host.media.upload} skinClass={`ts--${skin.id}`}
       onChoose={(choice) => { picker.apply(choice); setPicker(undefined); }} onRemove={() => { picker.apply(null); setPicker(undefined); }} onClose={() => setPicker(undefined)} />}
     {tour.open && <GuidedTour steps={tourSteps} narrow={narrow} prefix="ts" scope=".ts-studio" className={`ts--${skin.id}`} onClose={tour.close} />}

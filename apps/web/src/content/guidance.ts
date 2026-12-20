@@ -101,6 +101,15 @@ export const guidance = {
     creating: "Creating your draft…",
   },
 
+  /** Image limits on a free (unpaid) draft. The numbers come from FREE_DRAFT_MEDIA_LIMITS in the contracts. */
+  freePlan: {
+    imageTooLarge: (mb: number) => `On the free plan each image can be up to ${mb} MB. Try a smaller photo (most phones can share a smaller copy), or choose a plan for larger images.`,
+    imageLimit: (count: number) => `You’ve used all ${count} images included in the free plan. Remove one you no longer use, or choose a plan to add more.`,
+    storageLimit: (mb: number) => `You’ve used the ${mb} MB of image space included in the free plan. Remove images you no longer use, or choose a plan for more space.`,
+    seePlans: "See plans",
+    seePlansHint: "Opens in a new tab, so you won’t lose your changes.",
+  },
+
   dashboard: {
     publishWhenReadyTitle: (name: string) => `Publish ${name} when you’re ready`,
     publishWhenReadyText: "Keep editing for free. When you’re happy with it, choose a plan to put your website online.",

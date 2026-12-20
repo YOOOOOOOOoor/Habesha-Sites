@@ -182,3 +182,28 @@ test("development diagnostics capture homepage demo exceptions with sanitized me
     server.close(); await once(server, "close");
   }
 });
+
+test("the app's own 413 errors keep their code and message; only body-parser limits read as too large", async () => {
+  const app = express();
+  app.use(attachRequestId);
+  app.post("/limit", (_request, _response, next) => next(new ApiError(413, "FREE_IMAGE_LIMIT_REACHED", "The free plan includes up to 20 images.")));
+  app.post("/parser", express.raw({ type: () => true, limit: 10 }), (_request, response) => { response.json({}); });
+  app.use(errorHandler);
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  try {
+    const limit = await fetch(`http://127.0.0.1:${address.port}/limit`, { method: "POST" });
+    assert.equal(limit.status, 413);
+    const limitBody = await limit.json() as { code: string; message: string };
+    assert.equal(limitBody.code, "FREE_IMAGE_LIMIT_REACHED");
+    assert.equal(limitBody.message, "The free plan includes up to 20 images.");
+    const parser = await fetch(`http://127.0.0.1:${address.port}/parser`, { method: "POST", body: "more than ten bytes" });
+    assert.equal(parser.status, 413);
+    assert.equal(((await parser.json()) as { code: string }).code, "REQUEST_TOO_LARGE");
+  } finally {
+    server.close();
+    await once(server, "close");
+  }
+});

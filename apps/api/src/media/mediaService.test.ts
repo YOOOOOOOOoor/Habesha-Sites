@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { QueryResult } from "pg";
-import { createInitialCafeWebsiteContent, GeneratedTemplateDesignConfigSchema, PLAN_ENTITLEMENT_FEATURES, type CafeWebsiteContent, upgradeCafeWebsiteContent, upgradeCafeWebsiteContentV2 } from "@habesha/contracts";
+import { createInitialCafeWebsiteContent, FREE_DRAFT_MEDIA_LIMITS, GeneratedTemplateDesignConfigSchema, PLAN_ENTITLEMENT_FEATURES, type CafeWebsiteContent, upgradeCafeWebsiteContent, upgradeCafeWebsiteContentV2 } from "@habesha/contracts";
 import type { DatabaseClient, ManagedDatabasePool } from "../database/pool.js";
 import { ApiError } from "../errors/apiError.js";
 import type { MediaStorage } from "./mediaStorage.js";
@@ -393,4 +393,51 @@ test("unassigned websites cannot acquire customer review selections",async()=>{
   const fixture=customerReviewEditorFixture({ownerMembership:false});const content=structuredClone(fixture.base);content.customerReviews.selectedReviewIds=["ae54c4e5-344a-4e6c-90d3-53e07c5d2901"];
   await assert.rejects(updateWebsiteEditorContent(fixture.websiteId,{expectedRevision:1,expiresAt:null,content},fixture.ownerId,fixture.getPool,fixture.ownerId,true,true),(error)=>error instanceof ApiError&&error.statusCode===403&&error.code==="WEBSITE_OWNER_REQUIRED");
   assert.equal(fixture.statements.some(sql=>sql.startsWith("INSERT INTO public.website_customer_review_selections")),false);assert.equal(fixture.statements.at(-1),"ROLLBACK");
+});
+
+test("a free draft account uploads within its own image limits, counted across all its websites", async () => {
+  const owner = "7c4f0d3e-2b1a-4c5d-8e9f-0a1b2c3d4e5f";
+  const website = "d5f16f7b-5cae-41ba-9e8e-cdcf0a41128b";
+  const actor = "2f0ddf12-79e1-4b79-b18e-f4bcd937b8df";
+  function fakePool(owned: { count: number; bytes: number }) {
+    const statements: string[] = [];
+    const removed: string[] = [];
+    const client: DatabaseClient = {
+      async query<Row extends Record<string, unknown> = Record<string, unknown>>(statement: string, values?: unknown[]) {
+        statements.push(statement);
+        const reply = (rows: unknown[]) => ({ rows, rowCount: rows.length }) as unknown as QueryResult<Row>;
+        if (statement === "SELECT id FROM public.websites WHERE id = $1 FOR UPDATE") return reply([{ id: website }]);
+        if (statement.startsWith("SELECT COALESCE(sum(size_bytes)")) return reply([{ bytes: 0, count: 0 }]);
+        if (statement === "SELECT id FROM public.users WHERE id = $1 FOR UPDATE") { assert.deepEqual(values, [owner]); return reply([{ id: owner }]); }
+        if (statement.includes("JOIN public.website_memberships owner")) { assert.deepEqual(values, [owner]); return reply([owned]); }
+        if (statement.startsWith("INSERT INTO public.media_assets")) return reply([{ created_at: new Date("2026-01-01T00:00:00.000Z") }]);
+        if (statement.startsWith("INSERT INTO public.activity_events") || ["BEGIN", "COMMIT", "ROLLBACK"].includes(statement)) return reply([]);
+        throw new Error(`Unexpected upload SQL: ${statement}`);
+      }, release() {},
+    };
+    const storage: MediaStorage = { async write() {}, async read() { return Buffer.alloc(0); }, async remove(key) { removed.push(key); } };
+    return { statements, removed, storage, getPool: () => ({ async connect() { return client; }, async end() {} }) as ManagedDatabasePool };
+  }
+  const MiB = 1024 * 1024;
+  const code = (expected: string) => (error: unknown) => error instanceof ApiError && error.statusCode === 413 && error.code === expected;
+
+  const within = fakePool({ count: FREE_DRAFT_MEDIA_LIMITS.maxImages - 1, bytes: 1 * MiB });
+  assert.equal((await uploadWebsiteMedia(website, actor, validPng(), within.storage, within.getPool, "photo.png", { freeDraftOwnerId: owner })).mediaType, "image/png");
+  assert.equal(within.statements.at(-1), "COMMIT");
+
+  const full = fakePool({ count: FREE_DRAFT_MEDIA_LIMITS.maxImages, bytes: 1 * MiB });
+  await assert.rejects(uploadWebsiteMedia(website, actor, validPng(), full.storage, full.getPool, "photo.png", { freeDraftOwnerId: owner }), code("FREE_IMAGE_LIMIT_REACHED"));
+  assert.equal(full.removed.length, 1, "the stored file is discarded when the limit refuses it");
+
+  const noRoom = fakePool({ count: 3, bytes: FREE_DRAFT_MEDIA_LIMITS.maxTotalBytes });
+  await assert.rejects(uploadWebsiteMedia(website, actor, validPng(), noRoom.storage, noRoom.getPool, "photo.png", { freeDraftOwnerId: owner }), code("FREE_STORAGE_LIMIT_REACHED"));
+
+  const big = Buffer.concat([validPng(), Buffer.alloc(FREE_DRAFT_MEDIA_LIMITS.maxFileBytes)]);
+  const unused = fakePool({ count: 0, bytes: 0 });
+  await assert.rejects(uploadWebsiteMedia(website, actor, big, unused.storage, unused.getPool, "big.png", { freeDraftOwnerId: owner }), code("FREE_IMAGE_TOO_LARGE"));
+  assert.deepEqual(unused.statements, [], "an image that is too large is refused before anything is stored");
+
+  const paid = fakePool({ count: 500, bytes: 500 * MiB });
+  await uploadWebsiteMedia(website, actor, validPng(), paid.storage, paid.getPool);
+  assert.ok(!paid.statements.some((statement) => statement.includes("JOIN public.website_memberships owner")), "paid plans and trials keep the per-website limits only");
 });

@@ -65,7 +65,8 @@ export function createErrorHandler(
           "The operation committed, but confirmation failed. Do not retry automatically.",
         )
         : mapPostgresError(error);
-    const tooLarge = candidate.type === "entity.too.large" || candidate.statusCode === 413 || candidate.status === 413;
+    // Only body-parser size errors are "too large" here; the app's own 413s (image size, storage limits) keep their code and message.
+    const tooLarge = !apiError && (candidate.type === "entity.too.large" || candidate.statusCode === 413 || candidate.status === 413);
     const invalidJson = error instanceof SyntaxError && (candidate.statusCode === 400 || candidate.status === 400);
     const status = apiError?.statusCode ?? (tooLarge ? 413 : invalidJson ? 400 : 500);
     const code = apiError?.code ?? (tooLarge ? "REQUEST_TOO_LARGE" : invalidJson ? "INVALID_JSON" : "INTERNAL_ERROR");

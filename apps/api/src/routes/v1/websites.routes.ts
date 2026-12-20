@@ -34,7 +34,7 @@ import { getWebsitePublication, publishWebsite } from "../../websites/publishing
 import { createProduct, createProductCategory, deleteProduct, deleteProductCategory, listAdminProducts, updateProduct } from "../../products/productService.js";
 import { getWebsiteEditorAccess } from "../../entitlements/entitlementService.js";
 import { enforceCustomerLifecycle } from "../../customers/customerLifecycleService.js";
-import { customerCanWriteWebsite, customerHasRestrictedTrialWrites } from "../../customers/customerAccessPolicy.js";
+import { customerCanWriteWebsite, customerHasRestrictedTrialWrites, customerIsUnpaidSelfServiceDraft } from "../../customers/customerAccessPolicy.js";
 import { withTransaction } from "../../database/transaction.js";
 import { createWebsiteTeamRouter } from "./websiteTeam.routes.js";
 import { listWebsiteOrders, updateWebsiteOrderStatus } from "../../orders/orderService.js";
@@ -104,6 +104,8 @@ export function createWebsitesRouter(
       }
       (response.locals as typeof response.locals & { websiteMembershipRole?: "owner" | "editor" | "viewer" }).websiteMembershipRole = membership!.role;
       (response.locals as typeof response.locals & { websitePlanOwnerId?: string }).websitePlanOwnerId = membership!.owner_id;
+      // A free (unpaid, self-registered) draft edits within smaller image limits.
+      (response.locals as typeof response.locals & { websiteFreeDraft?: boolean }).websiteFreeDraft = customerIsUnpaidSelfServiceDraft(lifecycle);
       next();
     } catch (error) { next(error); }
   });
@@ -125,7 +127,8 @@ export function createWebsitesRouter(
       const user = request.authenticatedUser;
       if (!user || (user.platformRole !== "admin" && user.platformRole !== "client")) throw new ApiError(403, "FORBIDDEN", "You are not allowed to perform this action.");
       const access = await getWebsiteEditorAccess(websiteId, user.id, user.platformRole, getPool);
-      response.status(200).json(makeApiSuccessResponse(WebsiteEditorAccessSchema.parse(access)));
+      const freeDraft = (response.locals as typeof response.locals & { websiteFreeDraft?: boolean }).websiteFreeDraft === true;
+      response.status(200).json(makeApiSuccessResponse(WebsiteEditorAccessSchema.parse(freeDraft ? { ...access, freeDraft } : access)));
     } catch (error) { next(error); }
   });
 
@@ -331,7 +334,8 @@ export function createWebsitesRouter(
         if (!actor) throw new Error("Authenticated admin identity was not attached to the request.");
         const rawFilename = request.get("x-original-filename")?.split(/[\\/]/u).at(-1)?.replace(/[\u0000-\u001f\u007f]/gu, "").trim();
         const originalFilename = rawFilename?.slice(0, 255) || undefined;
-        const uploaded = await uploadWebsiteMedia(websiteId, actor.id, request.body, mediaStorage, getPool, originalFilename);
+        const locals = response.locals as typeof response.locals & { websiteFreeDraft?: boolean; websitePlanOwnerId?: string };
+        const uploaded = await uploadWebsiteMedia(websiteId, actor.id, request.body, mediaStorage, getPool, originalFilename, locals.websiteFreeDraft && locals.websitePlanOwnerId ? { freeDraftOwnerId: locals.websitePlanOwnerId } : {});
         response.status(201).json(makeApiSuccessResponse(uploaded, "Image uploaded."));
       } catch (error) { next(error); }
     },

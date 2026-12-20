@@ -122,6 +122,8 @@ export const EffectiveCustomerEntitlementsSchema = z.object({
 export const WebsiteEditorAccessSchema = z.object({
   role: z.enum(["admin", "owner", "editor", "viewer"]),
   entitlements: EffectiveCustomerEntitlementsSchema.nullable(),
+  /** The website belongs to a free (unpaid, self-registered) draft account, which has smaller image limits. */
+  freeDraft: z.boolean().optional(),
 }).strict();
 export type WebsiteEditorAccess = z.infer<typeof WebsiteEditorAccessSchema>;
 

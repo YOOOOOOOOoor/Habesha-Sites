@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import {
+  FREE_DRAFT_MEDIA_LIMITS,
   CafeWebsiteContentV3Schema, CafeWebsiteEditorContentV3Schema, PersonalWebsiteContentV1Schema, SharedWebsiteContentV1Schema, UpdateWebsiteEditorInputSchema,
   createRestaurantAppearanceDefaults, createRestaurantRendererCopyDefaults,
   type CafeWebsiteContentV3, type CustomerDashboard, type PersonalWebsiteContentV1, type Product, type ProductCategory, type SharedWebsiteContentV1,
@@ -429,6 +430,7 @@ export function CustomerCatalogStudio({ initial, initialPublication, websiteId }
     media: {
       uploads: media.map((asset) => ({ url: asset.imageUrl, label: asset.originalFilename ?? "Uploaded image" })),
       resolve,
+      ...(access?.freeDraft ? { maxUploadBytes: FREE_DRAFT_MEDIA_LIMITS.maxFileBytes } : {}),
       upload: canEdit ? async (file) => { const asset = await uploadWebsiteMedia(websiteId, file); setMedia((current) => [asset, ...current.filter((item) => item.id !== asset.id)]); return { url: asset.imageUrl, label: asset.originalFilename ?? file.name }; } : undefined,
     },
     siteAddress: publicUrl,

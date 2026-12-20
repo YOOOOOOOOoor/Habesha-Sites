@@ -18,7 +18,7 @@ import {
 } from "@habesha/contracts";
 import type { CustomerDashboard, Product, ProductCategory, WebsiteEditorAccess, WebsiteEditorData, WebsiteMediaAsset, WebsitePublication } from "@habesha/contracts";
 import { fetchWebsiteEditorAccess, fetchWebsiteEditorData, fetchWebsiteMedia, fetchWebsiteProducts, fetchWebsitePublication, publishWebsite, updateWebsiteEditorContent, uploadWebsiteMedia, deleteWebsiteMedia } from "@/features/websites/websiteApi";
-import { PersonalWebsiteContentV1Schema } from "@habesha/contracts";
+import { FREE_DRAFT_MEDIA_LIMITS, PersonalWebsiteContentV1Schema } from "@habesha/contracts";
 import { PersonalWebsiteContentEditor } from "@/routes/PersonalWebsiteContentEditor";
 import { getPublicWebsiteUrl } from "@/features/websites/publicWebsiteUrl";
 import { addBuilderSection, addFaqQuestion, addPageContentSection, getEditorPreviewPath, moveArrayItem } from "@/features/websites/websiteBuilderModel";
@@ -53,6 +53,7 @@ import { MotionPreferenceField } from "@/features/websites/MotionPreferenceField
 import { GuidedTour } from "@/features/guidance/GuidedTour";
 import { useEditorTour, workspaceTourSteps } from "@/features/guidance/editorTour";
 import { guidance } from "@/content/guidance";
+import { freeDraftLimitMessage, SeePlansLink } from "@/features/customer/freeDraftLimits";
 import { ColorCombinationsPanel } from "@/features/websites/ColorCombinationsPanel";
 import { localDateTimeToIso, splitLocalDateTime, WebsiteExpirationPicker } from "@/components/WebsiteExpirationPicker";
 import { colorAlternatives, matchesOriginalColorCombination, originalColorCombination } from "@/features/websites/templateColorCombinations";
@@ -62,7 +63,7 @@ type SectionType = Section["type"];
 type MenuItem = NonNullable<CafeWebsiteContentV3["menu"]>["categories"][number]["items"][number];
 type MenuCategory = NonNullable<CafeWebsiteContentV3["menu"]>["categories"][number];
 type Device = PreviewDevice;
-type UploadFeedback = { key: string; file: File; status: "uploading" | "uploaded" | "failed"; error?: string };
+type UploadFeedback = { key: string; file: File; status: "uploading" | "uploaded" | "failed"; error?: string; upgrade?: boolean };
 const baseFields = { home: "hero", menu: "menu", about: "about", gallery: "gallery", contact: "contact" } as const;
 const editorToolbarControlClass = "h-10 min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold leading-none transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50";
 const sectionOptionsTitle = (type: SectionType) => ({ home: "Hero", menu: "Menu", about: "About", gallery: "Gallery", contact: "Contact", faq: "FAQ", custom: "Custom content" })[type];
@@ -401,8 +402,9 @@ function CafeWebsiteContentEditorPage() {
       setUploadFeedback((items) => items.map((item) => item.key === key ? { ...item, status: "uploaded", error: undefined } : item));
       setNotice(`${file.name} is ready in this website's image library.`);
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : "Image could not be uploaded.";
-      setUploadFeedback((items) => items.map((item) => item.key === key ? { ...item, status: "failed", error: message } : item));
+      const limit = freeDraftLimitMessage(cause);
+      const message = limit ?? (cause instanceof Error ? cause.message : "Image could not be uploaded.");
+      setUploadFeedback((items) => items.map((item) => item.key === key ? { ...item, status: "failed", error: message, upgrade: Boolean(limit) } : item));
     }
   };
   const uploadFiles = async (files: File[]) => {
@@ -513,7 +515,7 @@ function CafeWebsiteContentEditorPage() {
   const grouped = content.presentation.sections;
   const updateContent = (change: (draft: CafeWebsiteContentV3) => void) => update(change);
   const uploadedPicker = <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-border bg-background px-3 text-sm font-medium hover:bg-muted"><ImagePlus size={16} />{uploading ? "Uploading images…" : "Upload JPEG, PNG or WebP images"}<input className="sr-only" type="file" accept={mediaAccept} multiple disabled={uploading} onChange={upload} /></label>;
-  const uploadFeedbackView = uploadFeedback.length > 0 && <ul className="space-y-2" aria-live="polite">{uploadFeedback.map((item) => <li className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-xs" key={item.key}><span className="min-w-0 truncate">{item.file.name} · {item.status === "uploading" ? "Uploading…" : item.status === "uploaded" ? "Uploaded" : item.error}</span>{item.status === "failed" && <button className="shrink-0 underline" disabled={uploading} onClick={() => void retryUpload(item)} type="button">Retry</button>}</li>)}</ul>;
+  const uploadFeedbackView = uploadFeedback.length > 0 && <ul className="space-y-2" aria-live="polite">{uploadFeedback.map((item) => <li className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-xs" key={item.key}><span className={item.upgrade ? "min-w-0" : "min-w-0 truncate"}>{item.file.name} · {item.status === "uploading" ? "Uploading…" : item.status === "uploaded" ? "Uploaded" : item.error}{item.upgrade && <> <SeePlansLink/></>}</span>{item.status === "failed" && !item.upgrade && <button className="shrink-0 underline" disabled={uploading} onClick={() => void retryUpload(item)} type="button">Retry</button>}</li>)}</ul>;
 
   const generatedActiveColors = selectedGeneratedTemplateId === undefined ? record?.generatedDesignConfig?.palette : selectedGeneratedTemplateId ? generatedTemplates.find((entry) => entry.templateId === selectedGeneratedTemplateId)?.designConfig.palette : undefined;
   const paletteTemplateId = selectedGeneratedTemplateId === undefined
@@ -713,6 +715,7 @@ function CafeWebsiteContentEditorPage() {
           uploads: media.map((asset) => ({ url: asset.imageUrl, label: asset.originalFilename ?? "Uploaded photo" })),
           resolve: resolveMedia,
           previewBasePath: `/api/v1/websites/${encodeURIComponent(websiteId)}/media`,
+          ...(access?.freeDraft ? { maxUploadBytes: FREE_DRAFT_MEDIA_LIMITS.maxFileBytes } : {}),
           upload: canEdit ? async (file) => { const asset = await uploadWebsiteMedia(websiteId, file); setMedia((current) => [asset, ...current.filter((item) => item.id !== asset.id)]); return { url: asset.imageUrl, label: asset.originalFilename ?? file.name }; } : undefined,
         },
         siteAddress: publicUrl,
