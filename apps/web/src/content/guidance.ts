@@ -74,6 +74,7 @@ export const guidance = {
       title: "Choose how your website looks",
       intro: "Each design is the look of your website: its colours, fonts and layout. Open a design to preview it.",
       later: "Your text, menu and photos can all be changed after you create your website, and you can switch to another design of the same type later.",
+      required: "Choose a design before creating your website. Tap Preview to see one full size, then tap the card you like.",
     },
     review: {
       intro: "Check your details, then create your draft. It stays private until you publish, and you can start editing right away.",
@@ -118,25 +119,18 @@ export const guidance = {
   },
 
   /**
-   * The creation wizard's walkthrough: one card at a time, attached to the field it explains.
-   * Examples are matched to the website type the customer picked.
+   * The creation wizard's guide: the editor tour's coach marks, one bubble per field. Each bubble says what
+   * to do in a line or two, with an example matched to the website type the customer picked.
    */
   wizardGuide: {
     label: "Setup guide",
-    stepOf: (step: number, total: number) => `Guide · step ${step} of ${total}`,
-    back: "Back",
+    count: (step: number, total: number) => `${step} of ${total}`,
     next: "Next",
     continue: "Continue",
+    skip: "Skip",
     hide: "Hide guide",
     show: "Show guide",
-    whyLabel: "Why it matters",
-    whereLabel: "Where it shows",
-    exampleLabel: "Example",
-    useExample: "Use this example",
-    exampleUsed: "Example added. Change any words you like.",
-    examplesTitle: "Tap an example to start from it, then make it your own:",
-    useSuggestion: "Use this address",
-    suggestionLabel: "Suggested from your business name",
+    useSuggestion: (slug: string) => `Use /site/${slug}`,
     recommended: {
       "cafe-bakery": "Popular for cafés",
       restaurant: "Popular for restaurants",
@@ -144,35 +138,35 @@ export const guidance = {
       "e-commerce": "Popular for online shops",
     } satisfies Record<TypeKey, string>,
     steps: {
+      welcome: {
+        title: "Welcome to Ethio Sites",
+        body: "Click here to start. It takes about three minutes, and nothing goes online until you publish.",
+      },
       "business-name": {
-        title: "Start with your business name",
-        body: "Write the name customers know you by, exactly as it appears on your sign, menu or business card.",
-        why: "It’s the first thing visitors read, and how people find you on Google.",
-        where: "At the top of your website, in the browser tab and in Google results.",
-        example: {
-          "cafe-bakery": "Buna House Café",
-          restaurant: "Habesha Kitchen",
-          personal: "Selam Tesfaye Photography",
-          "e-commerce": "Adey Handmade Crafts",
-        } satisfies Record<TypeKey, string>,
+        title: "What’s your business called?",
+        body: "Type the name on your sign or menu, then press Enter. Or tap a suggestion and change it.",
+        blocked: "Type your business name first, or tap a suggestion.",
+        suggestions: {
+          "cafe-bakery": ["Buna House Café", "Selam Bakery", "Addis Coffee Corner"],
+          restaurant: ["Habesha Kitchen", "Lalibela Restaurant", "Gojo Grill House"],
+          personal: ["Selam Tesfaye Photography", "Abel Design Studio", "Hana’s Tutoring"],
+          "e-commerce": ["Adey Handmade Crafts", "Merkato Style", "Bunna Beans Shop"],
+        } satisfies Record<TypeKey, readonly string[]>,
       },
       "website-type": {
-        title: "Pick your website type",
-        body: "Choose the card that sounds most like you:",
+        title: "What kind of business is it?",
+        body: "Tap the card that fits best. It sets your designs and prices, and can’t be changed later.",
         questions: {
-          restaurant: "Do you serve full meals, lunch or dinner? Choose Restaurant.",
-          "cafe-bakery": "Mostly coffee, tea, juice, pastries or light food? Choose Café & Bakery.",
-          personal: "Showing your work, your services or yourself? Choose Personal.",
-          "e-commerce": "Mainly selling products online? Choose E-commerce.",
+          restaurant: "Full meals, lunch or dinner: Restaurant",
+          "cafe-bakery": "Coffee, pastries or light food: Café & Bakery",
+          personal: "Your work, services or yourself: Personal",
+          "e-commerce": "Selling products online: E-commerce",
         } satisfies Record<TypeKey, string>,
-        why: "The type decides which designs and prices you get. It’s set once for your whole account and can’t be changed later.",
-        where: "It decides the sections your website starts with, such as a menu for food businesses or a gallery for personal websites.",
       },
       description: {
         title: "Describe your business in a sentence or two",
-        body: "Say what you offer and what makes you special. Short and friendly works best.",
-        why: "It tells visitors in a few seconds whether you’re what they are looking for.",
-        where: "On your homepage under your name, and in the preview when someone shares your link.",
+        body: "Say what you offer and what makes you special. Tap an example to start from, then edit it.",
+        blocked: "Write a short description, or tap an example to start from.",
         examples: {
           "cafe-bakery": [
             "Freshly roasted Ethiopian coffee, warm pastries and a quiet corner to work or catch up with friends.",
@@ -197,41 +191,28 @@ export const guidance = {
         } satisfies Record<TypeKey, readonly string[]>,
       },
       contact: {
-        title: "Add how customers can reach you",
-        body: "Phone, email and address are optional, but each one you add is a way for a customer to contact or visit you.",
-        why: "Most visitors want to call, message or find you. A phone number lets them call in one tap from their phone.",
-        where: "In your website’s contact section and footer.",
-        example: {
-          "cafe-bakery": "+251 91 123 4567 · hello@bunahouse.et · Bole Road, near Edna Mall, Addis Ababa",
-          restaurant: "+251 91 123 4567 · bookings@habeshakitchen.et · Piassa, Churchill Avenue, Addis Ababa",
-          personal: "+251 91 123 4567 · selam@example.com · Kazanchis, Addis Ababa",
-          "e-commerce": "+251 91 123 4567 · orders@adeycrafts.et · Merkato, Addis Ababa",
-        } satisfies Record<TypeKey, string>,
+        title: "How can customers reach you?",
+        body: "Optional, but worth it: a phone number lets visitors call you in one tap. Example: +251 91 123 4567.",
+        blocked: "Check the phone number and email, or clear them to skip.",
       },
       address: {
-        title: "Choose your website address",
-        body: "This becomes your website’s link. Keep it short, close to your business name, and easy to say out loud.",
-        why: "It’s the link you will share on social media, WhatsApp, business cards and menus.",
-        where: "In the browser’s address bar, as /site/ followed by what you type here.",
-        rules: "Use lowercase letters, numbers and single dashes, no spaces. If it’s taken, try adding your area or what you do, for example buna-house-bole. It can’t be changed after your website is created.",
+        title: "Pick your website address",
+        body: "This becomes your link, /site/ followed by what you type. Use lowercase letters, numbers and dashes.",
+        blocked: "Choose an address that is available first.",
       },
       design: {
         title: "Choose a design",
-        body: "Each design is a different look for the same content. Tap Preview to open a design in a new tab and scroll through it, then come back and tap the card you like.",
-        why: "The design sets your colours, fonts and layout. You can switch to another design of the same type later, so don’t worry about getting it perfect.",
-        where: "Your whole website. Previews open in a new tab, so your answers here stay as they are.",
+        body: "Tap Preview to see a design full size in a new tab, then tap the card you like. You can switch later.",
+        blocked: "Tap a design card to choose it.",
       },
       confirm: {
         title: "Confirm your account type",
         body: "Read what stays fixed and what you can still change, then tick the box.",
-        why: "This is the one choice that can’t be undone: every website on this account will use this type’s designs and prices.",
-        where: "It applies to your whole account, not only this website.",
+        blocked: "Tick the box to confirm your account type.",
       },
       create: {
         title: "Create your draft",
-        body: "Press Create my website draft. Your website stays private until you publish it.",
-        why: "You go straight to the editor, where a short tour shows you how to change text and photos.",
-        where: "Your draft opens in the editor. Nothing goes online yet.",
+        body: "Click Create my website draft. You’ll go straight to the editor, and your website stays private until you publish.",
       },
     },
   },

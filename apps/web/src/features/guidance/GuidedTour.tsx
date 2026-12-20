@@ -1,90 +1,273 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { guidance } from "@/content/guidance";
 import type { TourOutcome, TourStep } from "./editorTour";
 
+/** What a step of an interactive tour (the creation wizard's) can add to the editor tour's plain steps. */
+export type InteractiveTourStep = TourStep & {
+  /** Extra controls in the bubble, such as suggestion chips or example sentences. */
+  content?: ReactNode;
+  /** false until the highlighted field is done; Next then explains what is missing instead of moving on. */
+  canAdvance?: boolean;
+  /** Said (with a gentle shake) when the customer tries to move on before the field is done. */
+  blockedMessage?: string;
+  nextLabel?: string;
+  /** No Next button: the highlighted control itself (Begin setup, Create) is the way forward. */
+  hideNext?: boolean;
+  /** A second forward button, such as "Skip" on optional fields. */
+  skip?: { label: string; onClick: () => void };
+  /** Replaces moving to the next step, e.g. to change the wizard's page first. */
+  onNext?: () => void;
+  onBack?: () => void;
+};
+
+type Rect = { top: number; left: number; width: number; height: number };
+type Placement = { top: number; left: number; maxHeight?: number; arrow?: { side: "top" | "bottom"; x: number } };
+
+/** The padding between the highlighted element and the edge of its cut-out. */
+export const SPOT_PADDING = 8;
+const GAP = 14; // between the cut-out and the bubble (room for the arrow)
+const MARGIN = 12; // from the screen edges
+
+/** The visible part of the screen (it shrinks when a phone's keyboard opens). */
+function visibleArea() {
+  const vv = typeof window !== "undefined" ? window.visualViewport : null;
+  return { top: vv?.offsetTop ?? 0, left: vv?.offsetLeft ?? 0, width: vv?.width ?? window.innerWidth, height: vv?.height ?? window.innerHeight };
+}
+
 /**
- * Coach marks over the real editor: a spotlight on one control and a card that explains it.
- * Escape skips, the arrow keys move between steps, Tab stays inside the card, and focus returns to
- * where it was when the tour closes. With no visible target the card sits in the middle of the screen.
+ * Where the bubble goes: below the cut-out if it fits, else above, never off-screen and never over the
+ * highlighted element. A target taller than half the screen (a list of designs) gets the bubble along the
+ * bottom edge (top edge if the focused field is down there); if neither side fits (a phone keyboard is
+ * open), the roomier side scrolls inside.
+ */
+export function placeBubble(spot: Rect | undefined, card: { width: number; height: number }, area: { top: number; left: number; width: number; height: number }, focus?: Rect): Placement {
+  const centeredLeft = area.left + Math.max(MARGIN, (area.width - card.width) / 2);
+  if (!spot) return { top: area.top + Math.max(MARGIN, (area.height - card.height) / 2), left: centeredLeft };
+  const left = Math.min(Math.max(area.left + MARGIN, spot.left + spot.width / 2 - card.width / 2), area.left + area.width - card.width - MARGIN);
+  const arrowX = Math.min(Math.max(22, spot.left + spot.width / 2 - left), card.width - 22);
+  const below = area.top + area.height - (spot.top + spot.height) - GAP - MARGIN;
+  const above = spot.top - area.top - GAP - MARGIN;
+  if (card.height <= below) return { top: spot.top + spot.height + GAP, left, arrow: { side: "top", x: arrowX } };
+  if (card.height <= above) return { top: spot.top - GAP - card.height, left, arrow: { side: "bottom", x: arrowX } };
+  if (spot.height > area.height * 0.5) {
+    // A tall area (a list of cards, a group of fields): dock along the bottom edge, or the top edge when the
+    // field being typed into would be underneath, so the bubble never covers it.
+    if (!focus) { const height = Math.min(card.height, area.height - 2 * MARGIN); return { top: area.top + area.height - height - MARGIN, left, maxHeight: area.height - 2 * MARGIN }; }
+    const roomAbove = focus.top - area.top - 2 * MARGIN;
+    const roomBelow = area.top + area.height - (focus.top + focus.height) - 2 * MARGIN;
+    if (roomBelow >= roomAbove) { const maxHeight = Math.max(96, roomBelow); return { top: area.top + area.height - Math.min(card.height, maxHeight) - MARGIN, left, maxHeight }; }
+    return { top: area.top + MARGIN, left, maxHeight: Math.max(96, roomAbove) };
+  }
+  if (below >= above) return { top: spot.top + spot.height + GAP, left, maxHeight: Math.max(120, below), arrow: { side: "top", x: arrowX } };
+  const maxHeight = Math.max(120, above);
+  return { top: spot.top - GAP - Math.min(card.height, maxHeight), left, maxHeight, arrow: { side: "bottom", x: arrowX } };
+}
+
+/**
+ * Coach marks over the real page: the page is dimmed except for a cut-out around one element, and a
+ * bubble with an arrow explains it. The editor tour and the creation wizard's guide both use it.
+ *
+ * - Plain (editor tour): the page can't be clicked; Next/Back/arrow keys move, Escape skips, Tab stays
+ *   in the bubble, and focus returns to where it was when the tour closes.
+ * - `interactive` (wizard): the cut-out can be used (typed into, clicked), the rest can't. The step's own
+ *   rules decide when Next works; Tab moves between the highlighted field and the bubble; Escape hides it.
+ *
  * `prefix` picks the class family: "ts" inherits a studio's skin, "gt" uses the portal's own look.
  */
-export function GuidedTour({ steps, narrow, onClose, prefix = "gt", className = "", scope = "" }: {
-  steps: TourStep[];
+export function GuidedTour({ steps, narrow, onClose, prefix = "gt", className = "", scope = "", interactive = false, index: controlledIndex, onIndexChange, countLabel, showBar = true, closeLabel, label }: {
+  steps: InteractiveTourStep[];
   narrow: boolean;
   onClose: (outcome: TourOutcome) => void;
   prefix?: "ts" | "gt";
   className?: string;
   /** A selector that every step target is looked up inside, such as ".ts-studio". */
   scope?: string;
+  interactive?: boolean;
+  /** For a tour whose position the page controls (the wizard's follows its pages). */
+  index?: number;
+  onIndexChange?: (index: number) => void;
+  countLabel?: (step: number, total: number) => string;
+  showBar?: boolean;
+  closeLabel?: string;
+  label?: string;
 }) {
-  const [index, setIndex] = useState(0);
-  const [rect, setRect] = useState<DOMRect>();
+  const [ownIndex, setOwnIndex] = useState(0);
+  const index = Math.min(controlledIndex ?? ownIndex, steps.length - 1);
+  const setIndex = useCallback((next: number) => { if (onIndexChange) onIndexChange(next); else setOwnIndex(next); }, [onIndexChange]);
+  const [rect, setRect] = useState<Rect>();
+  /** The field being typed into, inside a tall highlighted area: the bubble keeps clear of it. */
+  const [focusRect, setFocusRect] = useState<Rect>();
+  const [cardSize, setCardSize] = useState({ width: 360, height: 240 });
+  const [blocked, setBlocked] = useState(false);
+  const [nudge, setNudge] = useState(0);
   const cardRef = useRef<HTMLDivElement>(null);
+  const targetRef = useRef<HTMLElement | undefined>(undefined);
   const returnFocus = useRef<Element | null>(null);
   const step = steps[index]!;
   const last = index === steps.length - 1;
   const t = guidance.tour;
   const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const selector = narrow && step.mobileTarget ? step.mobileTarget : step.target;
 
   useEffect(() => { returnFocus.current = document.activeElement; return () => { (returnFocus.current as HTMLElement | null)?.focus?.(); }; }, []);
-  useEffect(() => { step.prepare?.(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [index]);
+  useEffect(() => { step.prepare?.(); setBlocked(false); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [index]);
+  useEffect(() => { if (step.canAdvance !== false) setBlocked(false); }, [step.canAdvance]);
+
+  // Follow the target as the page scrolls, resizes, or a phone keyboard opens and closes.
   useLayoutEffect(() => {
     let frame = 0;
     const measure = () => {
-      const element = findTarget(narrow && step.mobileTarget ? step.mobileTarget : step.target, scope);
-      if (element) element.scrollIntoView({ block: "nearest", inline: "nearest", behavior: reduce ? "auto" : "smooth" });
-      setRect(element?.getBoundingClientRect());
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const element = findTarget(selector, scope);
+        targetRef.current = element;
+        const box = element?.getBoundingClientRect();
+        setRect(box ? { top: box.top, left: box.left, width: box.width, height: box.height } : undefined);
+        const active = document.activeElement as HTMLElement | null;
+        const typing = interactive && element && active && element.contains(active) && active.matches("input:not([type=checkbox]):not([type=radio]),textarea,select") ? active.getBoundingClientRect() : undefined;
+        setFocusRect(typing ? { top: typing.top, left: typing.left, width: typing.width, height: typing.height } : undefined);
+        const card = cardRef.current;
+        if (card) setCardSize((current) => (current.width === card.offsetWidth && current.height === card.scrollHeight ? current : { width: card.offsetWidth, height: card.scrollHeight }));
+      });
     };
-    // Give a step's prepare() (switching section or view) a moment to render before measuring.
-    const timer = window.setTimeout(() => { frame = requestAnimationFrame(measure); }, 90);
+    // Give a step's prepare() (switching section, view or wizard page) a moment to render, then bring the target into view.
+    const timer = window.setTimeout(() => {
+      const element = findTarget(selector, scope);
+      if (element) scrollIntoViewFor(element, cardRef.current?.scrollHeight ?? 240, interactive, reduce);
+      measure();
+    }, 90);
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : undefined;
+    observer?.observe(document.body);
+    if (cardRef.current) observer?.observe(cardRef.current);
     window.addEventListener("resize", measure);
-    return () => { window.clearTimeout(timer); cancelAnimationFrame(frame); window.removeEventListener("resize", measure); };
-  }, [index, narrow, step, scope, reduce]);
-  useEffect(() => { cardRef.current?.focus(); }, [index]);
+    window.addEventListener("scroll", measure, true);
+    window.visualViewport?.addEventListener("resize", measure);
+    window.visualViewport?.addEventListener("scroll", measure);
+    document.addEventListener("focusin", measure);
+    document.addEventListener("focusout", measure);
+    return () => {
+      document.removeEventListener("focusin", measure); document.removeEventListener("focusout", measure);
+      window.clearTimeout(timer); cancelAnimationFrame(frame); observer?.disconnect();
+      window.removeEventListener("resize", measure); window.removeEventListener("scroll", measure, true);
+      window.visualViewport?.removeEventListener("resize", measure); window.visualViewport?.removeEventListener("scroll", measure);
+    };
+  }, [index, selector, scope, reduce, interactive]);
+
+  // Plain tours focus the bubble; interactive ones put the cursor in the field (not on phones, where the keyboard would cover the bubble).
+  useEffect(() => {
+    if (!interactive) { cardRef.current?.focus(); return; }
+    const timer = window.setTimeout(() => {
+      const field = !narrow ? firstFocusable(findTarget(selector, scope)) : undefined;
+      (field ?? cardRef.current)?.focus({ preventScroll: true });
+    }, 140);
+    return () => window.clearTimeout(timer);
+  }, [index, interactive, narrow, selector, scope]);
+
+  const goNext = useCallback(() => {
+    if (step.canAdvance === false) { setBlocked(true); setNudge((value) => value + 1); return; }
+    if (step.onNext) step.onNext();
+    else if (last) onClose("completed");
+    else setIndex(index + 1);
+  }, [index, last, onClose, setIndex, step]);
+  const goBack = useCallback(() => { if (step.onBack) step.onBack(); else if (index > 0) setIndex(index - 1); }, [index, setIndex, step]);
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") { event.preventDefault(); onClose("skipped"); }
-      else if (event.key === "ArrowRight" && !last) setIndex((value) => value + 1);
-      else if (event.key === "ArrowLeft" && index > 0) setIndex((value) => value - 1);
+      if (event.key === "Escape") { event.preventDefault(); onClose("skipped"); return; }
+      if (event.key === "Tab" && interactive) { keepTabInside(event, targetRef.current, cardRef.current); return; }
+      if (interactive) return; // arrow keys belong to the field being typed into
+      if (event.key === "ArrowRight" && !last) setIndex(index + 1);
+      else if (event.key === "ArrowLeft" && index > 0) setIndex(index - 1);
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [index, last, onClose]);
+  }, [index, interactive, last, onClose, setIndex]);
+
   const trapTab = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== "Tab") return;
+    if (interactive || event.key !== "Tab") return;
     const focusable = [...(cardRef.current?.querySelectorAll<HTMLElement>("button") ?? [])];
     const first = focusable[0]; const lastButton = focusable.at(-1);
     if (event.shiftKey && (document.activeElement === first || document.activeElement === cardRef.current)) { event.preventDefault(); lastButton?.focus(); }
     else if (!event.shiftKey && document.activeElement === lastButton) { event.preventDefault(); first?.focus(); }
   };
 
-  const pad = 6;
-  const cardWidth = Math.min(360, window.innerWidth - 24);
-  const cardHeight = 250;
-  let top = Math.max(12, (window.innerHeight - cardHeight) / 2); let left = Math.max(12, (window.innerWidth - cardWidth) / 2);
-  if (rect) {
-    const below = rect.bottom + 14;
-    top = window.innerHeight - below > cardHeight ? below : Math.max(12, rect.top - 14 - cardHeight);
-    left = Math.min(Math.max(12, rect.left), window.innerWidth - cardWidth - 12);
-    if (rect.height > window.innerHeight * 0.6) { top = Math.max(12, Math.min(rect.top + 24, window.innerHeight - cardHeight - 30)); left = Math.min(Math.max(12, rect.left + 24), window.innerWidth - cardWidth - 12); }
-  }
+  const area = typeof window !== "undefined" ? visibleArea() : { top: 0, left: 0, width: 1024, height: 768 };
+  const cardWidth = Math.min(interactive ? 380 : 360, area.width - 2 * MARGIN);
+  const spot = rect ? clampSpot({ top: rect.top - SPOT_PADDING, left: rect.left - SPOT_PADDING, width: rect.width + SPOT_PADDING * 2, height: rect.height + SPOT_PADDING * 2 }) : undefined;
+  const place = placeBubble(spot, { width: cardWidth, height: cardSize.height }, area, focusRect);
   const p = prefix;
-  return createPortal(<div className={`${p}-tour ${className}`} role="dialog" aria-modal="true" aria-label={t.dialogLabel} aria-describedby={`${p}-tour-body`}>
-    {rect ? <div className={`${p}-tour-spot`} style={{ top: rect.top - pad, left: rect.left - pad, width: rect.width + pad * 2, height: rect.height + pad * 2 }} /> : <div className={`${p}-tour-dim`} />}
-    <div className={`${p}-tour-card`} onKeyDown={trapTab} ref={cardRef} tabIndex={-1} style={{ top, left, width: cardWidth }}>
-      <p className={`${p}-tour-count`} aria-live="polite">{t.stepOf(index + 1, steps.length)}</p>
+  const nudgeCard = () => { setNudge((value) => value + 1); cardRef.current?.focus({ preventScroll: true }); };
+  const shade = (style: CSSProperties, key: string) => <div aria-hidden="true" className={`${p}-tour-shade`} key={key} onClick={interactive ? nudgeCard : undefined} style={style} />;
+  const vw = "100vw"; const vh = "100vh";
+
+  return createPortal(<div className={`${p}-tour ${interactive ? `${p}-tour--interactive` : ""} ${className}`} role="dialog" aria-modal={interactive ? "false" : "true"} aria-label={label ?? t.dialogLabel} aria-describedby={`${p}-tour-body`}>
+    {spot ? <>
+      {shade({ top: 0, left: 0, width: vw, height: Math.max(0, spot.top) }, "top")}
+      {shade({ top: spot.top + spot.height, left: 0, width: vw, height: vh }, "bottom")}
+      {shade({ top: spot.top, left: 0, width: Math.max(0, spot.left), height: spot.height }, "left")}
+      {shade({ top: spot.top, left: spot.left + spot.width, width: vw, height: spot.height }, "right")}
+      {!interactive && <div aria-hidden="true" className={`${p}-tour-block`} style={{ top: spot.top, left: spot.left, width: spot.width, height: spot.height }} />}
+      <div aria-hidden="true" className={`${p}-tour-spot`} data-blocked={blocked || undefined} key={`spot-${nudge}`} style={{ top: spot.top, left: spot.left, width: spot.width, height: spot.height }} />
+    </> : shade({ inset: 0 }, "all")}
+    <div className={`${p}-tour-card`} data-nudge={nudge > 0 ? (nudge % 2 ? "a" : "b") : undefined} onKeyDown={trapTab} ref={cardRef} tabIndex={-1} style={{ top: place.top, left: place.left, width: cardWidth, maxHeight: place.maxHeight }}>
+      <p className={`${p}-tour-count`}>{(countLabel ?? t.stepOf)(index + 1, steps.length)}</p>
       <h2 id={`${p}-tour-title`}>{step.title}</h2>
       <p id={`${p}-tour-body`}>{step.body}</p>
-      <div className={`${p}-tour-bar`} aria-hidden="true"><i style={{ width: `${((index + 1) / steps.length) * 100}%` }} /></div>
+      {step.content}
+      {blocked && step.blockedMessage && <p className={`${p}-tour-blocked`} role="alert">{step.blockedMessage}</p>}
+      {showBar && <div className={`${p}-tour-bar`} aria-hidden="true"><i style={{ width: `${((index + 1) / steps.length) * 100}%` }} /></div>}
       <footer>
-        <button type="button" className={`${p}-tour-skip`} onClick={() => onClose("skipped")}>{t.skip}</button>
+        <button type="button" className={`${p}-tour-skip`} onClick={() => onClose("skipped")}>{closeLabel ?? t.skip}</button>
         <span className={`${p}-gap`} />
-        {index > 0 && <button type="button" className={`${p}-btn`} onClick={() => setIndex(index - 1)}>{t.back}</button>}
-        <button type="button" className={`${p}-btn ${p}-btn--primary`} onClick={() => (last ? onClose("completed") : setIndex(index + 1))}>{last ? t.finish : t.next}</button>
+        {(index > 0 || step.onBack) && <button type="button" className={`${p}-btn`} onClick={goBack}>{t.back}</button>}
+        {step.skip && <button type="button" className={`${p}-btn`} onClick={step.skip.onClick}>{step.skip.label}</button>}
+        {!step.hideNext && <button type="button" aria-disabled={step.canAdvance === false || undefined} className={`${p}-btn ${p}-btn--primary`} onClick={goNext}>{step.nextLabel ?? (last ? t.finish : t.next)}</button>}
       </footer>
     </div>
+    {place.arrow && <span aria-hidden="true" className={`${p}-tour-arrow`} data-side={place.arrow.side} style={{ left: place.left + place.arrow.x, top: place.arrow.side === "top" ? place.top : place.top + Math.min(cardSize.height, place.maxHeight ?? Infinity) }} />}
+    {interactive && <p aria-live="polite" className="sr-only">{`${(countLabel ?? t.stepOf)(index + 1, steps.length)}. ${step.title}. ${step.body}`}</p>}
   </div>, document.body);
+}
+
+/** The cut-out stays on screen, so its edges (and the outline drawn on them) are always visible. */
+function clampSpot(spot: Rect): Rect {
+  const area = visibleArea();
+  const top = Math.max(area.top + 2, spot.top);
+  const bottom = Math.min(area.top + area.height - 2, spot.top + spot.height);
+  const left = Math.max(2, spot.left);
+  const right = Math.min(window.innerWidth - 2, spot.left + spot.width);
+  return { top, left, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
+}
+
+/** Scrolls the target into view with room for the bubble beside it; a tall target is brought to the top. */
+function scrollIntoViewFor(element: HTMLElement, cardHeight: number, interactive: boolean, reduce: boolean) {
+  const behavior: ScrollBehavior = reduce ? "auto" : "smooth";
+  if (!interactive) { element.scrollIntoView({ block: "nearest", inline: "nearest", behavior }); return; }
+  const area = visibleArea();
+  const box = element.getBoundingClientRect();
+  const top = box.top - area.top;
+  const roomy = box.height + cardHeight + GAP + 2 * MARGIN + SPOT_PADDING * 2 <= area.height;
+  const want = roomy ? Math.min(Math.max(top, MARGIN + SPOT_PADDING), area.height - box.height - cardHeight - GAP - MARGIN - SPOT_PADDING) : MARGIN + SPOT_PADDING;
+  if (Math.abs(top - want) > 4) window.scrollBy({ top: top - want, behavior });
+}
+
+function firstFocusable(root: HTMLElement | undefined): HTMLElement | undefined {
+  if (!root) return undefined;
+  if (root.matches("input,textarea,button,select,a[href]")) return root;
+  return root.querySelector<HTMLElement>("input:not([type=hidden]):not(:disabled),textarea:not(:disabled),[role=radio][aria-checked=true],button:not(:disabled),select,a[href]") ?? undefined;
+}
+
+/** In an interactive tour, Tab cycles through the highlighted area and the bubble only. */
+function keepTabInside(event: KeyboardEvent, target: HTMLElement | undefined, card: HTMLElement | null) {
+  const selector = 'a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),textarea:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])';
+  const inTarget = target ? [...(target.matches(selector) ? [target] : []), ...target.querySelectorAll<HTMLElement>(selector)] : [];
+  const items = [...inTarget, ...(card ? [...card.querySelectorAll<HTMLElement>(selector)] : [])].filter((element) => element.getClientRects().length > 0);
+  if (items.length === 0) return;
+  const position = items.indexOf(document.activeElement as HTMLElement);
+  event.preventDefault();
+  const next = position === -1 ? (event.shiftKey ? items.at(-1) : items[0]) : items[(position + (event.shiftKey ? -1 : 1) + items.length) % items.length];
+  next?.focus();
 }
 
 /** The first visible element among "a || b || c" alternatives, inside `scope`. */

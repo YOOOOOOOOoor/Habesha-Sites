@@ -992,9 +992,21 @@ a {
 }
 
 /* Guided tour (general editor): spotlight on one control and a card that explains it. */
-.gt-tour { position: fixed; inset: 0; z-index: 1000; }
-.gt-tour-spot { position: fixed; border-radius: .75rem; outline: 2px solid var(--brass); outline-offset: 2px; box-shadow: 0 0 0 200vmax rgb(12 10 8 / 62%); pointer-events: none; transition: top .2s, left .2s, width .2s, height .2s; }
-.gt-tour-dim { position: fixed; inset: 0; background: rgb(12 10 8 / 62%); }
+.gt-tour { position: fixed; inset: 0; z-index: 1000; pointer-events: none; }
+.gt-tour-shade, .gt-tour-block { position: fixed; pointer-events: auto; }
+.gt-tour-shade { background: rgb(12 10 8 / 62%); transition: top .2s, left .2s, width .2s, height .2s; }
+.gt-tour-spot { position: fixed; border-radius: .75rem; box-shadow: inset 0 0 0 2px var(--brass); pointer-events: none; transition: top .2s, left .2s, width .2s, height .2s; }
+.gt-tour-spot[data-blocked] { box-shadow: inset 0 0 0 3px var(--danger, #b42318); }
+.gt-tour-card { pointer-events: auto; }
+.gt-tour-arrow { position: fixed; width: 14px; height: 14px; margin: -7px 0 0 -7px; background: var(--card); border: 1px solid var(--border); transform: rotate(45deg); }
+.gt-tour-arrow[data-side=top] { border-right: 0; border-bottom: 0; }
+.gt-tour-arrow[data-side=bottom] { border-left: 0; border-top: 0; }
+.gt-tour-blocked { padding: .5rem .75rem; border-radius: .5rem; background: var(--danger-soft, #fdecea); color: var(--danger, #b42318); font-size: 14px; font-weight: 600; }
+.gt-tour-card[data-nudge=a] { animation: tour-nudge-a .36s ease; }
+.gt-tour-card[data-nudge=b] { animation: tour-nudge-b .36s ease; }
+@keyframes tour-nudge-a { 0%,100% { translate: 0; } 25% { translate: -6px; } 75% { translate: 6px; } }
+@keyframes tour-nudge-b { 0%,100% { translate: 0; } 25% { translate: -6px; } 75% { translate: 6px; } }
+.gt-tour-btn-disabled, .gt-tour [aria-disabled=true] { opacity: .55; }
 .gt-tour-card { position: fixed; display: grid; gap: .5rem; max-height: calc(100dvh - 24px); overflow: auto; padding: 1.125rem 1.25rem 1rem; border: 1px solid var(--border); border-radius: 1rem; background: var(--card); color: var(--foreground); box-shadow: 0 24px 50px -16px rgb(0 0 0 / 55%); font-size: 15px; line-height: 1.5; outline: none; }
 .gt-tour-card:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .gt-tour-card h2 { margin: 0; font-size: 1.25rem; font-weight: 650; line-height: 1.2; letter-spacing: -.01em; }
@@ -1010,16 +1022,19 @@ a {
 .gt-btn--primary:hover { background: var(--primary); filter: brightness(1.1); }
 .gt-tour-skip { min-height: 44px; padding: 0 .25rem; border: 0; background: none; color: var(--muted-foreground); font-size: 14px; font-weight: 600; text-decoration: underline; cursor: pointer; }
 .gt-tour :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) { .gt-tour-spot { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .gt-tour-spot, .gt-tour-shade { transition: none; } .gt-tour-card[data-nudge] { animation: none; outline: 3px solid var(--danger, #b42318); } }
 
 /* Field help in the creation wizard: a short line under the field and an optional "?" for more. */
 .field-help-toggle { position: relative; display: inline-grid; width: 1.75rem; height: 1.75rem; place-items: center; margin: -.375rem 0; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--muted-foreground); cursor: pointer; }
 .field-help-toggle::before { content: ""; position: absolute; width: 44px; height: 44px; } /* 44px tap area */
 .field-help-toggle[aria-expanded="true"] { border-color: var(--brass); color: var(--brass-strong); }
 
-/* The creation wizard's walkthrough: the highlighted field gets a ring, its card sits right under it. */
-.wizard-guide-spot { border-radius: 1rem; transition: box-shadow .2s ease, background-color .2s ease; }
-.wizard-guide-spot[data-guide-active] { margin: -.625rem; padding: .625rem; background: color-mix(in srgb, var(--primary) 4%, transparent); box-shadow: 0 0 0 2px var(--primary), 0 0 0 7px color-mix(in srgb, var(--primary) 14%, transparent); }
-.wizard-guide-card { margin-top: .875rem; border: 1px solid color-mix(in srgb, var(--primary) 30%, var(--border)); border-radius: .875rem; background: color-mix(in srgb, var(--primary) 6%, var(--card)); padding: .875rem 1rem 1rem; animation: wizard-guide-in .22s ease-out; }
-@keyframes wizard-guide-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .wizard-guide-spot { transition: none; } .wizard-guide-card { animation: none; } }
+
+/* Controls inside a guide bubble: suggestion chips, example sentences and short lists. */
+.gt-chips { display: flex; flex-wrap: wrap; gap: .5rem; }
+.gt-chip { min-height: 40px; padding: 0 .875rem; border: 1px solid color-mix(in srgb, var(--brass) 55%, var(--border)); border-radius: 999px; background: var(--card); color: var(--foreground); font-size: 14px; font-weight: 600; cursor: pointer; }
+.gt-chip:hover { background: var(--muted); }
+.gt-examples { display: grid; gap: .5rem; }
+.gt-example { padding: .625rem .75rem; border: 1px solid var(--border); border-radius: .625rem; background: var(--muted); color: var(--foreground); font-size: 14px; line-height: 1.4; text-align: left; cursor: pointer; }
+.gt-example:hover { border-color: var(--brass); }
+.gt-list { margin: 0; padding-left: 1.1rem; list-style: disc; color: var(--secondary-foreground); font-size: 14px; line-height: 1.45; }

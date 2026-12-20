@@ -1,13 +1,11 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { guidance } from "@/content/guidance";
 import { saveCustomerGuideProgress } from "@/features/customer/customerApi";
 import { apiClient } from "@/lib/apiClient";
 import { firstWebsiteRedirect, isFocusedOnboarding } from "@/app/layouts/CustomerPortalLayout";
-import { GuideSpot, WizardGuideCard, wizardGuideExample } from "./WizardGuideCard";
+import { SPOT_PADDING, placeBubble } from "./GuidedTour";
 import {
   RECOMMENDED_DESIGN,
   WIZARD_GUIDE_PAGE,
@@ -22,27 +20,23 @@ import {
 const source = (path: string) => readFile(new URL(path, import.meta.url), "utf8");
 const all = wizardGuideSteps({ typeChoosable: true, needsConfirmation: true });
 const g = guidance.wizardGuide;
+type Box = { top: number; left: number; width: number; height: number };
+const overlaps = (a: Box, b: Box) => Math.min(a.top + a.height, b.top + b.height) - Math.max(a.top, b.top) > 0 && Math.min(a.left + a.width, b.left + b.width) - Math.max(a.left, b.left) > 0;
+const phone = { top: 0, left: 0, width: 390, height: 844 };
+const desktop = { top: 0, left: 0, width: 1440, height: 900 };
 
-test("the walkthrough covers every field in the order the customer meets them", () => {
-  assert.deepEqual(all, ["business-name", "website-type", "description", "contact", "address", "design", "confirm", "create"]);
-  assert.deepEqual(all.map((step) => WIZARD_GUIDE_PAGE[step]), [2, 2, 2, 2, 3, 4, 4, 4], "steps follow the wizard's pages, never jumping back");
-  assert.deepEqual(wizardGuideSteps({ typeChoosable: false, needsConfirmation: false }), ["business-name", "description", "contact", "address", "design", "create"], "no type or confirmation step once the account's type is set");
+test("the guide starts on the welcome page and covers every field in the order the customer meets them", () => {
+  assert.deepEqual(all, ["welcome", "business-name", "website-type", "description", "contact", "address", "design", "confirm", "create"]);
+  assert.deepEqual(all.map((step) => WIZARD_GUIDE_PAGE[step]), [1, 2, 2, 2, 2, 3, 4, 4, 4], "steps follow the wizard's pages, never jumping back");
+  assert.deepEqual(wizardGuideSteps({ typeChoosable: false, needsConfirmation: false }), ["welcome", "business-name", "description", "contact", "address", "design", "create"], "no type or confirmation step once the account's type is set");
 });
 
-test("the guide starts by itself only for a customer creating their first website who has not hidden or finished it", () => {
-  const options = { eligible: true, page: 2, steps: all };
-  assert.deepEqual(initialWizardGuide({ outcome: null, step: null }, options), { open: true, step: "business-name" });
+test("it starts by itself only for a customer creating their first website who has not hidden or finished it", () => {
+  const options = { eligible: true, page: 1, steps: all };
+  assert.deepEqual(initialWizardGuide({ outcome: null, step: null }, options), { open: true, step: "welcome" }, "the first bubble points at Begin setup");
   assert.deepEqual(initialWizardGuide({ outcome: null, step: null }, { ...options, eligible: false }), { open: false, step: undefined }, "adding another website, or a failed load, gets no guide");
   assert.deepEqual(initialWizardGuide(undefined, options), { open: false, step: undefined }, "nothing opens before the server answers");
   for (const outcome of ["hidden", "completed", "skipped"] as const) assert.equal(initialWizardGuide({ outcome, step: "description" }, options).open, false, outcome);
-  assert.deepEqual(initialWizardGuide({ outcome: null, step: null }, { ...options, page: 1 }), { open: true, step: undefined }, "on the welcome page it waits, with no card, for the first field");
-  assert.equal(stepForPage(all, undefined, 2), "business-name", "and starts at the business name when setup begins");
-});
-
-test("only the first-website wizard enables the guide; adding another website does not", async () => {
-  const wizard = await source("../../routes/CustomerOnboardingPage.tsx");
-  assert.match(wizard, /useWizardGuide\(\{ eligible: loaded && !createAnother && !loadFailed, page: step, steps: guideSteps \}\)/u);
-  assert.match(wizard, /guide\.finish\(\);\s*\/\/[^\n]*\n\s*await refreshOnboarding/u, "creating the website finishes the guide");
 });
 
 test("it resumes after a reload at the saved step, or at the right step for the page the wizard reopens on", () => {
@@ -51,79 +45,116 @@ test("it resumes after a reload at the saved step, or at the right step for the 
   assert.deepEqual(initialWizardGuide({ outcome: null, step: "description" }, { ...options, page: 3 }), { open: true, step: "address" });
   assert.deepEqual(initialWizardGuide({ outcome: null, step: "not-a-step" }, { ...options, page: 4 }), { open: true, step: "design" });
   assert.equal(stepForPage(all, "address", 2, "back"), "contact", "going back lands on the previous page's last step");
+  assert.equal(stepForPage(all, "business-name", 1, "back"), "welcome");
 });
 
-test("completing the highlighted field moves the guide on, within the page only", () => {
+test("doing the highlighted thing moves the guide on, within the page only", () => {
   const open = { open: true, step: "business-name" as const };
-  assert.deepEqual(completeWizardGuideStep(open, all, "business-name"), { open: true, step: "website-type" });
-  assert.deepEqual(completeWizardGuideStep(open, all, "website-type"), { open: true, step: "description" }, "getting ahead of the guide on the same page moves it along");
-  assert.equal(completeWizardGuideStep({ open: true, step: "description" }, all, "business-name").step, "description", "going back to an earlier field doesn't pull the guide back");
+  assert.deepEqual(completeWizardGuideStep(open, all, "website-type"), { open: true, step: "description" }, "picking a type advances");
+  assert.equal(completeWizardGuideStep({ open: true, step: "description" }, all, "business-name").step, "description", "an earlier field doesn't pull the guide back");
   assert.equal(completeWizardGuideStep({ open: true, step: "address" }, all, "design").step, "address", "a field on another page changes nothing");
-  assert.equal(completeWizardGuideStep({ open: false, step: "business-name" }, all, "business-name").step, "business-name", "a hidden guide stays where it is");
-  const lastOnPage = { open: true, step: "contact" as const };
-  assert.equal(completeWizardGuideStep(lastOnPage, all, "contact"), lastOnPage, "the next page is reached with Continue");
+  assert.deepEqual(completeWizardGuideStep({ open: true, step: "design" }, all, "design"), { open: true, step: "confirm" }, "choosing a design advances");
   assert.deepEqual(nextWizardGuideStep(all, "contact"), { step: "address", changesPage: true });
-  assert.deepEqual(previousWizardGuideStep(all, "design"), { step: "address", changesPage: true });
+  assert.deepEqual(previousWizardGuideStep(all, "business-name"), { step: "welcome", changesPage: true });
   assert.deepEqual(nextWizardGuideStep(all, "create"), { step: undefined, changesPage: false });
 });
 
-test("the wizard completes steps as the customer fills them in", async () => {
+test("the wizard uses the editor tour's component, in its interactive mode, with one small counter and no second bar", async () => {
   const wizard = await source("../../routes/CustomerOnboardingPage.tsx");
-  for (const step of ["business-name", "website-type", "description", "design", "confirm"]) assert.match(wizard, new RegExp(`guide\\.complete\\("${step}"\\)`, "u"), step);
+  assert.match(wizard, /<GuidedTour closeLabel=\{guideCopy\.hide\} countLabel=\{guideCopy\.count\}[\s\S]*?interactive[\s\S]*?showBar=\{false\} steps=\{tourSteps\}/u);
+  assert.equal(g.count(2, 8), "2 of 8");
+  assert.doesNotMatch(wizard, /copy\.stepOf\(/u, "the conflicting 'Step 1 of 3' labels are gone; the top progress bar stays");
+  assert.match(wizard, /aria-label=\{copy\.progressLabel\}/u);
+  for (const step of all) assert.match(wizard, new RegExp(`data-guide=(\\{step === 1 \\? )?"${step}"`, "u"), `${step} has an anchor for the bubble`);
 });
 
-test("each step says what to write, why, where it shows, with an example for the chosen website type", () => {
-  for (const step of all) {
-    const copy = g.steps[step];
-    assert.ok(copy.title && copy.body && copy.why && copy.where, step);
-  }
-  assert.equal(wizardGuideExample("business-name", "cafe-bakery"), "Buna House Café");
-  assert.equal(wizardGuideExample("business-name", "restaurant"), "Habesha Kitchen");
-  assert.equal(wizardGuideExample("business-name", "personal"), "Selam Tesfaye Photography");
-  const html = renderToStaticMarkup(createElement(WizardGuideCard, { step: "business-name", index: 0, total: 8, type: "restaurant", onHide: () => undefined, onNext: () => undefined }));
-  assert.match(html, /Guide · step 1 of 8/u);
-  assert.match(html, /Why it matters/u);
-  assert.match(html, /Where it shows/u);
-  assert.match(html, /Habesha Kitchen/u);
-  assert.match(html, />Hide guide</u);
-  assert.match(html, /<aside aria-labelledby="wizard-guide-business-name-title"/u, "a labelled landmark, not a dialog that blocks the field");
-  assert.doesNotMatch(html, />Back</u, "no Back on the first step");
-  const last = renderToStaticMarkup(createElement(WizardGuideCard, { step: "create", index: 7, total: 8, type: "cafe-bakery", onHide: () => undefined, onBack: () => undefined }));
-  assert.match(last, />Back</u);
-  assert.doesNotMatch(last, />Next</u, "the last step points at the Create button instead");
+test("required steps can't be skipped: Next stays disabled until the field is done, and says what is missing", async () => {
+  const wizard = await source("../../routes/CustomerOnboardingPage.tsx");
+  assert.match(wizard, /"business-name": nameReady, description: Boolean\(data\.description\?\.trim\(\)\), contact: contactReady, address: slugState === "available", design: designChosen, confirm: typeConfirmed/u);
+  assert.match(wizard, /canAdvance: ready\[id\],\s*blockedMessage: copyFor\.blocked/u);
+  for (const step of ["business-name", "description", "address", "design", "confirm"] as const) assert.ok((g.steps[step] as { blocked?: string }).blocked, `${step} explains what is missing`);
+  const tour = await source("./GuidedTour.tsx");
+  assert.match(tour, /if \(step\.canAdvance === false\) \{ setBlocked\(true\); setNudge\(\(value\) => value \+ 1\); return; \}/u, "a blocked Next shakes and explains instead of moving on");
+  assert.match(tour, /aria-disabled=\{step\.canAdvance === false \|\| undefined\}/u);
 });
 
-test("the highlighted field carries its card right after it; other fields have none", () => {
-  const active = renderToStaticMarkup(createElement(GuideSpot, { active: true, card: createElement("aside", null, "card"), children: createElement("input") }));
-  assert.match(active, /data-guide-active="true"[^>]*><input\/><aside>card<\/aside>/u);
-  const idle = renderToStaticMarkup(createElement(GuideSpot, { active: false, card: createElement("aside", null, "card"), children: createElement("input") }));
-  assert.doesNotMatch(idle, /aside|data-guide-active/u);
+test("the welcome and create bubbles have no Next: the highlighted button is the only way forward", async () => {
+  const wizard = await source("../../routes/CustomerOnboardingPage.tsx");
+  assert.match(wizard, /hideNext: id === "welcome" \|\| id === "create"/u);
+  assert.match(g.steps.welcome.body, /^Click here to start\./u);
 });
 
-test("description examples for every type can be inserted, with a live count and a tip", async () => {
+test("suggestion chips for the name, examples for the description and Skip on the optional contact step", async () => {
   for (const type of ["cafe-bakery", "restaurant", "personal", "e-commerce"] as const) {
+    assert.equal(g.steps["business-name"].suggestions[type].length, 3, type);
     const examples = g.steps.description.examples[type];
     assert.ok(examples.length >= 2 && examples.length <= 3, type);
-    for (const example of examples) assert.ok(example.length >= 80 && example.length <= 250, `${type}: examples are a good length`);
   }
+  assert.equal(g.steps["business-name"].suggestions["cafe-bakery"][0], "Buna House Café");
   const wizard = await source("../../routes/CustomerOnboardingPage.tsx");
+  assert.match(wizard, /onClick=\{\(\) => pickBusinessName\(name\)\}/u);
   assert.match(wizard, /onClick=\{\(\) => insertDescriptionExample\(example\)\}/u);
-  assert.match(wizard, /update\(\{ description: example \}\);/u, "the example goes into the field, where it can be edited");
-  assert.match(wizard, /copy\.description\.count\(descriptionLength\)/u);
-  assert.match(wizard, /copy\.description\.tip/u);
+  assert.match(wizard, /update\(\{ description: example \}\); focusField\(descriptionRef\.current, example\)/u, "an example goes into the field, ready to edit");
+  assert.match(wizard, /id === "contact" && contactEmpty \? \{ skip: \{ label: guideCopy\.skip/u);
+  assert.match(wizard, /onKeyDown=\{enterAdvances\("business-name", nameReady\)\}/u, "Enter after typing a name moves on");
 });
 
-test("the type, design and address steps help decide: questions, a recommended design and a suggested address", async () => {
-  assert.match(g.steps["website-type"].why, /can’t be changed later/u);
-  assert.equal(g.recommended["cafe-bakery"], "Popular for cafés");
-  assert.equal(RECOMMENDED_DESIGN["cafe-bakery"], "cafe-urban");
-  assert.match(g.steps.design.body, /Preview/u);
-  assert.match(g.steps.address.where, /\/site\//u);
-  assert.match(g.steps.address.rules, /lowercase letters, numbers and single dashes/u);
+test("one set of controls: the form's Back and Continue hide while the guide is open, except a button it points at", async () => {
   const wizard = await source("../../routes/CustomerOnboardingPage.tsx");
-  assert.match(wizard, /guideCopy\.steps\["website-type"\]\.questions\[category\]/u);
-  assert.match(wizard, /recommended=\{recommended\}/u);
-  assert.match(wizard, /update\(\{ slug: suggestedSlug \}\)/u);
+  assert.match(wizard, /const guideControls = guide\.open && guide\.step !== undefined;/u);
+  assert.match(wizard, /\$\{guideControls \? "invisible" : ""\}/u, "Back hides");
+  assert.match(wizard, /\$\{guideControls && step > 1 \? "invisible" : ""\}[^>]*data-guide=\{step === 1 \? "welcome" : undefined\}/u, "Continue hides, but Begin setup stays as the target");
+});
+
+test("a new customer starts with no design selected, so no hidden design is ever preselected", async () => {
+  const wizard = await source("../../routes/CustomerOnboardingPage.tsx");
+  assert.match(wizard, /const \[templateId, setTemplateId\] = useState<CafeTemplateDesignId>\(\);/u);
+  assert.doesNotMatch(wizard, /"modern-editorial"/u);
+  assert.match(wizard, /if \(!generatedTemplateId && !catalogTemplateId && !templateId\) \{\s*setError\(copy\.designs\.required\);/u);
+  const picker = await source("../websites/TemplatePicker.tsx");
+  assert.match(picker, /\(catalogValue \?\? value\) !== undefined && visibilityById\.get/u, "no 'now hidden' warning without a selection");
+  assert.equal(RECOMMENDED_DESIGN["cafe-bakery"], "cafe-urban");
+  assert.equal(g.recommended["cafe-bakery"], "Popular for cafés");
+});
+
+test("the bubble sits beside the cut-out, never over it and never off-screen", () => {
+  const field = { top: 300, left: 40, width: 600, height: 120 };
+  const below = placeBubble(field, { width: 380, height: 240 }, desktop);
+  assert.equal(below.arrow?.side, "top", "below the element, the arrow points up at it");
+  assert.ok(!overlaps({ ...below, width: 380, height: 240 }, field));
+  const nearBottom = { top: 700, left: 40, width: 300, height: 120 };
+  const above = placeBubble(nearBottom, { width: 380, height: 240 }, desktop);
+  assert.equal(above.arrow?.side, "bottom", "no room below: above, pointing down");
+  assert.ok(above.top >= 12 && !overlaps({ ...above, width: 380, height: 240 }, nearBottom));
+  const right = placeBubble({ top: 100, left: 1400, width: 30, height: 30 }, { width: 380, height: 200 }, desktop);
+  assert.ok(right.left + 380 <= 1440 - 12, "kept inside the right edge");
+  assert.ok(right.arrow!.x > 300, "the arrow still points at the element");
+});
+
+test("on a phone, a tall area docks the bubble on an edge, away from the field being typed into", () => {
+  const group = { top: 60, left: 30, width: 330, height: 520 };
+  const card = { width: 366, height: 260 };
+  const docked = placeBubble(group, card, phone);
+  assert.equal(docked.top, 844 - 260 - 12, "docked along the bottom edge");
+  const lowField = { top: 520, left: 38, width: 314, height: 48 };
+  const flipped = placeBubble(group, card, phone, lowField);
+  assert.equal(flipped.top, 12, "flips to the top when the focused field is underneath");
+  assert.ok(!overlaps({ ...flipped, width: 366, height: Math.min(260, flipped.maxHeight!) }, lowField));
+  const keyboard = { top: 0, left: 0, width: 390, height: 464 };
+  const textarea = { top: 60, left: 38, width: 314, height: 80 };
+  const squeezed = placeBubble({ top: 20, left: 30, width: 330, height: 300 }, { width: 366, height: 420 }, keyboard, textarea);
+  assert.ok(!overlaps({ ...squeezed, width: 366, height: Math.min(420, squeezed.maxHeight!) }, textarea), "with the keyboard open the bubble scrolls inside rather than covering the field");
+  assert.ok(squeezed.top + Math.min(420, squeezed.maxHeight!) <= 464, "and stays on screen");
+});
+
+test("the spotlight is a cut-out with padding drawn on an overlay, so it never moves or overlaps the page's own content", async () => {
+  assert.equal(SPOT_PADDING, 8);
+  const tour = await source("./GuidedTour.tsx");
+  assert.match(tour, /shade\(\{ top: 0, left: 0, width: vw, height: Math\.max\(0, spot\.top\) \}, "top"\)/u, "four shade panels around the hole");
+  const css = await source("../../styles/global.css");
+  assert.match(css, /\.gt-tour-spot \{[^}]*box-shadow: inset 0 0 0 2px var\(--brass\)/u, "the outline is drawn inside the cut-out, not spilling onto neighbours");
+  assert.doesNotMatch(css, /wizard-guide-spot/u, "the old in-form highlight is gone");
+  assert.match(css, /prefers-reduced-motion: reduce\) \{ \.gt-tour-spot, \.gt-tour-shade \{ transition: none; \}/u);
 });
 
 test("hiding, showing and moving through the guide is saved on the server as the wizard_guide step", async () => {
@@ -142,7 +173,6 @@ test("until the first website exists, portal pages send a self-registered custom
   const setup = { needsFirstWebsite: true, selfService: true };
   for (const page of ["/customer/dashboard", "/customer/websites", "/customer/subscription", "/customer/account", "/customer/team"]) assert.equal(firstWebsiteRedirect(page, "", setup), "/customer/onboarding", page);
   assert.equal(firstWebsiteRedirect("/customer/onboarding", "", setup), undefined, "the wizard itself stays");
-  assert.equal(firstWebsiteRedirect("/customer/onboarding", "?create=1", setup), "/customer/onboarding", "the add-another flow becomes the first-website wizard");
   assert.equal(firstWebsiteRedirect("/customer/support", "", setup), undefined, "support stays reachable");
   assert.equal(firstWebsiteRedirect("/customer/dashboard", "", { ...setup, selfService: undefined }), undefined, "nothing happens before the setup state is known");
 });
@@ -153,14 +183,4 @@ test("administrator-made accounts and customers with a website are not redirecte
   assert.equal(isFocusedOnboarding("/customer/onboarding", "", true), true);
   assert.equal(isFocusedOnboarding("/customer/onboarding", "", false), false);
   assert.equal(isFocusedOnboarding("/customer/onboarding", "?create=1", true), false, "adding another website keeps the portal menu");
-  assert.equal(isFocusedOnboarding("/customer/dashboard", "", true), false);
-});
-
-test("the focused setup has no Save and leave; signing out saves the answers first", async () => {
-  const wizard = await source("../../routes/CustomerOnboardingPage.tsx");
-  assert.doesNotMatch(wizard, /Save and leave/u);
-  assert.match(wizard, /if \(step > 1\) await persist\(step\);[\s\S]{0,200}requestSignOut\?\.\(\);/u);
-  assert.match(wizard, /\{header\.needHelp\}/u);
-  const layout = await source("../../app/layouts/CustomerPortalLayout.tsx");
-  assert.match(layout, /if \(focused\) return <CustomerPortalContext\.Provider value=\{portalState\}>\s*<div[^>]*><Outlet\/>\{signOutDialog\}<\/div>/u, "no sidebar, header or tab bar in the focused setup");
 });

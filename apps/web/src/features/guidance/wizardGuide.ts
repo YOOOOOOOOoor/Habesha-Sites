@@ -7,12 +7,12 @@ import { fetchCustomerGuideProgress, saveCustomerGuideProgress } from "@/feature
  * comes before the design because the wizard's pages do: the design is picked on the last page, beside
  * the Create button, so a choice that is not saved until creation can never be lost to a reload.
  */
-export const WIZARD_GUIDE_STEPS = ["business-name", "website-type", "description", "contact", "address", "design", "confirm", "create"] as const;
+export const WIZARD_GUIDE_STEPS = ["welcome", "business-name", "website-type", "description", "contact", "address", "design", "confirm", "create"] as const;
 export type WizardGuideStepId = (typeof WIZARD_GUIDE_STEPS)[number];
 
-/** The wizard page (2 = business, 3 = address, 4 = design and review) each step lives on. */
-export const WIZARD_GUIDE_PAGE: Record<WizardGuideStepId, 2 | 3 | 4> = {
-  "business-name": 2, "website-type": 2, description: 2, contact: 2, address: 3, design: 4, confirm: 4, create: 4,
+/** The wizard page (1 = welcome, 2 = business, 3 = address, 4 = design and review) each step lives on. */
+export const WIZARD_GUIDE_PAGE: Record<WizardGuideStepId, 1 | 2 | 3 | 4> = {
+  welcome: 1, "business-name": 2, "website-type": 2, description: 2, contact: 2, address: 3, design: 4, confirm: 4, create: 4,
 };
 
 /** The design suggested for each website type, when it is one the customer can pick. */
@@ -42,7 +42,6 @@ export function initialWizardGuide(progress: Pick<CustomerGuideProgress, "outcom
   if (!options.eligible || !progress) return { open: false, step: undefined };
   const saved = isStep(progress.step, options.steps) ? progress.step : undefined;
   const step = stepForPage(options.steps, saved, options.page);
-  // On the welcome page there is no step yet; the guide stays open and takes the first step when setup begins.
   return { open: progress.outcome === null, step };
 }
 
@@ -135,5 +134,5 @@ export function useWizardGuide(options: { eligible: boolean; page: number; steps
   }), [save, stepsKey]);
   const finish = useCallback(() => { setState((current) => ({ ...current, open: false })); save("completed", undefined); }, [save]);
 
-  return { ...state, loaded, available: eligible && loaded && page >= 2, goTo, complete, hide, show, finish };
+  return { ...state, loaded, available: eligible && loaded, goTo, complete, hide, show, finish };
 }

@@ -327,9 +327,13 @@
 .ts-pick-foot { position: sticky; bottom: 0; display: flex; align-items: center; gap: 8px; padding: 12px 20px; background: var(--ts-panel, #FBF4EA); border-top: 1px solid var(--ts-line, #0002); }
 
 /* ---------- tour (portalled) ---------- */
-.ts-tour { position: fixed; inset: 0; z-index: 1000; font-family: var(--ts-sans, sans-serif); }
-.ts-tour-spot { position: fixed; border-radius: 8px; outline: 2px solid var(--ts-gold, #C9A45C); outline-offset: 2px; box-shadow: 0 0 0 200vmax rgba(20, 14, 10, .62); pointer-events: none; transition: all .2s; }
-.ts-tour-dim { position: fixed; inset: 0; background: rgba(20, 14, 10, .62); }
+.ts-tour { position: fixed; inset: 0; z-index: 1000; font-family: var(--ts-sans, sans-serif); pointer-events: none; }
+.ts-tour-shade, .ts-tour-block { position: fixed; pointer-events: auto; }
+.ts-tour-shade { background: rgba(20, 14, 10, .62); transition: all .2s; }
+.ts-tour-card { pointer-events: auto; }
+.ts-tour-arrow { position: fixed; width: 14px; height: 14px; margin: -7px 0 0 -7px; background: var(--ts-card, #FFFBF4); box-shadow: inset 1px 1px 0 var(--ts-gold, #C9A45C); transform: rotate(45deg); }
+.ts-tour-arrow[data-side=bottom] { transform: rotate(225deg); }
+.ts-tour-spot { position: fixed; border-radius: 8px; box-shadow: inset 0 0 0 2px var(--ts-gold, #C9A45C); pointer-events: none; transition: all .2s; }
 .ts-tour-card { position: fixed; display: grid; gap: 8px; padding: 18px 20px 16px; border-radius: 8px; background: var(--ts-card, #FFFBF4); color: var(--ts-ink, #342B26); box-shadow: inset 0 0 0 1px var(--ts-gold, #C9A45C), 0 24px 50px -16px #000; font-size: 14.5px; line-height: 1.5; outline: none; }
 .ts-tour-card h2 { margin: 0; font: 600 22px/1.15 var(--ts-serif, Georgia, serif); }
 .ts-tour-card p { margin: 0; }
@@ -420,4 +424,4 @@
   .ts-pick-foot .ts-btn { flex: 1; min-height: 46px; }
   .ts-pick-head .ts-icon { width: 44px; height: 44px; }
 }
-@media (prefers-reduced-motion: reduce) { .ts-tour-spot, .ts-vis-track, .ts-vis-track i { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .ts-tour-shade, .ts-tour-spot, .ts-vis-track, .ts-vis-track i { transition: none; } }
