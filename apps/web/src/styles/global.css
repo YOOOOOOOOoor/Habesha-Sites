@@ -994,10 +994,12 @@ a {
 /* Guided tour (general editor): spotlight on one control and a card that explains it. */
 .gt-tour { position: fixed; inset: 0; z-index: 1000; pointer-events: none; }
 .gt-tour-shade, .gt-tour-block { position: fixed; pointer-events: auto; }
-.gt-tour-shade { background: rgb(12 10 8 / 62%); transition: top .2s, left .2s, width .2s, height .2s; }
-.gt-tour-spot { position: fixed; border-radius: .75rem; box-shadow: inset 0 0 0 2px var(--brass); pointer-events: none; transition: top .2s, left .2s, width .2s, height .2s; }
-.gt-tour-spot[data-blocked] { box-shadow: inset 0 0 0 3px var(--danger, #b42318); }
-.gt-tour-card { pointer-events: auto; }
+/* The shades only catch clicks; the dimming is the cut-out's own shadow, so its corners are rounded. */
+.gt-tour-shade { background: transparent; }
+.gt-tour-shade--full { background: rgb(12 10 8 / 62%); }
+.gt-tour-spot { position: fixed; border-radius: 14px; box-shadow: 0 0 0 200vmax rgb(12 10 8 / 62%), inset 0 0 0 2px var(--brass); pointer-events: none; transition: top .2s, left .2s, width .2s, height .2s; }
+.gt-tour-spot[data-blocked] { box-shadow: 0 0 0 200vmax rgb(12 10 8 / 62%), inset 0 0 0 3px var(--danger, #b42318); }
+.gt-tour-card { pointer-events: auto; overscroll-behavior: contain; }
 .gt-tour-arrow { position: fixed; width: 14px; height: 14px; margin: -7px 0 0 -7px; background: var(--card); border: 1px solid var(--border); transform: rotate(45deg); }
 .gt-tour-arrow[data-side=top] { border-right: 0; border-bottom: 0; }
 .gt-tour-arrow[data-side=bottom] { border-left: 0; border-top: 0; }

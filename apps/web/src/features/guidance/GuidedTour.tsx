@@ -154,6 +154,50 @@ export function GuidedTour({ steps, narrow, onClose, prefix = "gt", className = 
     };
   }, [index, selector, scope, reduce, interactive]);
 
+  // The page stays put while a step is shown: wheel, touch and keyboard scrolling are blocked, except inside the
+  // bubble and, for a highlighted area too tall to show beside the bubble, within that area's own extent.
+  useEffect(() => {
+    let userScrolled = 0;
+    const tall = () => {
+      const box = targetRef.current?.getBoundingClientRect();
+      return Boolean(box && box.height + SPOT_PADDING * 2 > visibleArea().height - (cardRef.current?.offsetHeight ?? 0) - GAP - 2 * MARGIN);
+    };
+    const allowed = (node: EventTarget | null) => {
+      if (!(node instanceof Node)) return false;
+      if (cardRef.current?.contains(node)) return true;
+      return Boolean(targetRef.current?.contains(node) && tall());
+    };
+    const onWheel = (event: WheelEvent) => { if (event.ctrlKey) return; if (allowed(event.target)) userScrolled = Date.now(); else event.preventDefault(); };
+    const onTouch = (event: TouchEvent) => { if (event.touches.length > 1) return; if (allowed(event.target)) userScrolled = Date.now(); else event.preventDefault(); };
+    const onKey = (event: KeyboardEvent) => {
+      if (![" ", "PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown"].includes(event.key)) return;
+      const active = document.activeElement;
+      if (active && active !== document.body && (cardRef.current?.contains(active) || targetRef.current?.contains(active))) { userScrolled = Date.now(); return; }
+      if (active instanceof HTMLElement && (active.isContentEditable || active.matches("input,textarea,select"))) return;
+      event.preventDefault();
+    };
+    // Scrolling a tall area stops at its edges, so the highlighted area never leaves the screen.
+    const onScroll = (event: Event) => {
+      const element = targetRef.current;
+      if (!element || Date.now() - userScrolled > 800 || !tall()) return;
+      const area = visibleArea(); const box = element.getBoundingClientRect();
+      const top = area.top + MARGIN + SPOT_PADDING;
+      const bottom = area.top + area.height - (cardRef.current?.offsetHeight ?? 0) - GAP - MARGIN - SPOT_PADDING;
+      const delta = box.top > top ? box.top - top : box.top + box.height < bottom ? box.top + box.height - bottom : 0;
+      if (Math.abs(delta) < 1) return;
+      const scroller = event.target === document || !(event.target instanceof HTMLElement) ? window : event.target;
+      scroller.scrollBy({ top: delta, behavior: "auto" });
+    };
+    document.addEventListener("wheel", onWheel, { passive: false });
+    document.addEventListener("touchmove", onTouch, { passive: false });
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("scroll", onScroll, true);
+    return () => {
+      document.removeEventListener("wheel", onWheel); document.removeEventListener("touchmove", onTouch);
+      document.removeEventListener("keydown", onKey); document.removeEventListener("scroll", onScroll, true);
+    };
+  }, []);
+
   // Plain tours focus the bubble; interactive ones put the cursor in the field (not on phones, where the keyboard would cover the bubble).
   useEffect(() => {
     if (!interactive) { cardRef.current?.focus(); return; }
@@ -198,7 +242,7 @@ export function GuidedTour({ steps, narrow, onClose, prefix = "gt", className = 
   const place = placeBubble(spot, { width: cardWidth, height: cardSize.height }, area, focusRect);
   const p = prefix;
   const nudgeCard = () => { setNudge((value) => value + 1); cardRef.current?.focus({ preventScroll: true }); };
-  const shade = (style: CSSProperties, key: string) => <div aria-hidden="true" className={`${p}-tour-shade`} key={key} onClick={interactive ? nudgeCard : undefined} style={style} />;
+  const shade = (style: CSSProperties, key: string) => <div aria-hidden="true" className={`${p}-tour-shade ${key === "all" ? `${p}-tour-shade--full` : ""}`} key={key} onClick={interactive ? nudgeCard : undefined} style={style} />;
   const vw = "100vw"; const vh = "100vh";
 
   return createPortal(<div className={`${p}-tour ${interactive ? `${p}-tour--interactive` : ""} ${className}`} role="dialog" aria-modal={interactive ? "false" : "true"} aria-label={label ?? t.dialogLabel} aria-describedby={`${p}-tour-body`}>

@@ -186,7 +186,7 @@ export async function getCustomerDashboard(customerId: string, getPool: GetPool)
       created_at: Date | string; updated_at: Date | string; revision: number | string | null;
       published: boolean; published_at: Date | string | null;
     }>(
-      `SELECT site.id, site.slug, membership.role AS membership_role, COALESCE(draft.content->>'businessName',draft.content->'identity'->>'name') AS business_name, version.catalog_template_id,
+      `SELECT site.id, site.slug, membership.role AS membership_role, COALESCE(draft.content->>'businessName',draft.content->'identity'->>'name') AS business_name, COALESCE(draft.catalog_template_id, version.catalog_template_id) AS catalog_template_id,
          EXISTS(SELECT 1 FROM public.website_orders order_row WHERE order_row.website_id=site.id) AS has_orders,
          site.status, CASE WHEN site.status = 'suspended' THEN 'suspended'
            WHEN site.expires_at IS NOT NULL AND site.expires_at <= transaction_timestamp() THEN 'expired'

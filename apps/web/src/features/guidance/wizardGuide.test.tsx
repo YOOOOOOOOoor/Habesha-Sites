@@ -152,9 +152,22 @@ test("the spotlight is a cut-out with padding drawn on an overlay, so it never m
   const tour = await source("./GuidedTour.tsx");
   assert.match(tour, /shade\(\{ top: 0, left: 0, width: vw, height: Math\.max\(0, spot\.top\) \}, "top"\)/u, "four shade panels around the hole");
   const css = await source("../../styles/global.css");
-  assert.match(css, /\.gt-tour-spot \{[^}]*box-shadow: inset 0 0 0 2px var\(--brass\)/u, "the outline is drawn inside the cut-out, not spilling onto neighbours");
+  assert.match(css, /\.gt-tour-spot \{[^}]*border-radius: 14px; box-shadow: 0 0 0 200vmax [^,]+, inset 0 0 0 2px var\(--brass\)/u, "the dimming is the cut-out's own shadow, so its corners are rounded, and the outline is drawn inside it");
+  assert.match(css, /\.gt-tour-shade \{ background: transparent; \}/u, "the four panels only catch clicks");
+  const studio = await source("../../styles/templateStudio.css");
+  assert.match(studio, /\.ts-tour-spot \{[^}]*border-radius: 12px; box-shadow: 0 0 0 200vmax/u, "the editor tour's cut-out is rounded the same way");
   assert.doesNotMatch(css, /wizard-guide-spot/u, "the old in-form highlight is gone");
   assert.match(css, /prefers-reduced-motion: reduce\) \{ \.gt-tour-spot, \.gt-tour-shade \{ transition: none; \}/u);
+});
+
+test("the page can't be scrolled away from a step, except inside the bubble or within a highlighted area taller than the screen", async () => {
+  const tour = await source("./GuidedTour.tsx");
+  assert.match(tour, /document\.addEventListener\("wheel", onWheel, \{ passive: false \}\)/u);
+  assert.match(tour, /document\.addEventListener\("touchmove", onTouch, \{ passive: false \}\)/u);
+  assert.match(tour, /if \(cardRef\.current\?\.contains\(node\)\) return true;\s*return Boolean\(targetRef\.current\?\.contains\(node\) && tall\(\)\);/u);
+  assert.match(tour, /\[" ", "PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown"\]/u, "keyboard scrolling is blocked too, but not typing in a field");
+  assert.match(tour, /if \(event\.touches\.length > 1\) return;/u, "pinch zoom keeps working");
+  assert.match(tour, /Scrolling a tall area stops at its edges/u);
 });
 
 test("hiding, showing and moving through the guide is saved on the server as the wizard_guide step", async () => {

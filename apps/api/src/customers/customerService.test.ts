@@ -169,7 +169,7 @@ test("dashboard returns membership roles and server-sourced owner usage/publicat
     if (sql.includes("customer_plan_entitlements")) return PLAN_ENTITLEMENT_FEATURES.map(({ key, valueType }) => ({ feature_key: key, value: key === "website_limit" ? 1 : valueType === "boolean" ? false : null }));
     if (sql.includes("customer_plan_entitlement_overrides")) return [];
     if (sql.includes("FROM public.website_memberships AS membership")) return [{
-      id: websiteId, slug: "luna-cafe", membership_role: "owner", business_name: "Luna Cafe", status: "active", lifecycle_state: "active",
+      id: websiteId, slug: "luna-cafe", membership_role: "owner", business_name: "Luna Cafe", catalog_template_id: "cafe-urban", status: "active", lifecycle_state: "active",
       expires_at: null, created_at: time, updated_at: time, revision: 1, published: false, published_at: null,
       ...accessFixture({ published: false }),
     }];
@@ -191,6 +191,9 @@ test("dashboard returns membership roles and server-sourced owner usage/publicat
   assert.match(listQuery.sql, /owner_public_lifecycle_accessible/u);
   assert.match(listQuery.sql, /WHERE membership\.user_id = \$1 AND owner_account\.is_active = true/u);
   assert.doesNotMatch(listQuery.sql, /created_by_user_id/u);
+  // An unpublished draft still shows its design on the website card: the draft's template comes first.
+  assert.match(listQuery.sql, /COALESCE\(draft\.catalog_template_id, version\.catalog_template_id\) AS catalog_template_id/u);
+  assert.equal(result.websites[0]?.catalogTemplateId, "cafe-urban");
   assert.deepEqual(listQuery.values, [customerId]);
 });
 
