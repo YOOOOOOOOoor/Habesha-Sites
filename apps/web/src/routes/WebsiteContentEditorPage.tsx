@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { Link, useLocation, useParams } from "react-router";
-import { ArrowDown, ArrowUp, Eye, Globe, House, ImagePlus, Maximize2, Minimize2, Monitor, Plus, RefreshCw, Save, Smartphone, Tablet } from "lucide-react";
+import { ArrowDown, ArrowUp, CircleHelp, Eye, Globe, House, ImagePlus, Maximize2, Minimize2, Monitor, Plus, RefreshCw, Save, Smartphone, Tablet } from "lucide-react";
 import {
   CafeWebsiteContentV2Schema,
   CafeWebsiteContentV3Schema,
@@ -50,6 +50,9 @@ import { RestaurantSharedEditor } from "@/routes/RestaurantSharedEditor";
 import { isCafeFamilyContent, type CafeFamilyContent } from "@/features/websites/websiteContentFamily";
 import { CustomerCatalogStudio, opensInCatalogStudio } from "@/features/catalogStudio/CatalogStudioHosts";
 import { MotionPreferenceField } from "@/features/websites/MotionPreferenceField";
+import { GuidedTour } from "@/features/guidance/GuidedTour";
+import { useEditorTour, workspaceTourSteps } from "@/features/guidance/editorTour";
+import { guidance } from "@/content/guidance";
 import { ColorCombinationsPanel } from "@/features/websites/ColorCombinationsPanel";
 import { localDateTimeToIso, splitLocalDateTime, WebsiteExpirationPicker } from "@/components/WebsiteExpirationPicker";
 import { colorAlternatives, matchesOriginalColorCombination, originalColorCombination } from "@/features/websites/templateColorCombinations";
@@ -336,6 +339,10 @@ function CafeWebsiteContentEditorPage() {
   const previewBasePath = record ? `/site/${record.slug}` : "";
   const navigatePreview = useCallback((path: string) => setPreviewNavigatedPath(path), []);
   const needsLegacyUpgrade = record?.content.templateVersion !== "3";
+  // Template-studio designs run their own tour; this one is for the general editor below.
+  const opensInTemplateStudio = Boolean(content && studioSkinFor(content.presentation.design) && !needsLegacyUpgrade && record?.catalogTemplateId !== "ecommerce-brutalist" && !record?.generatedDesignConfig && selectedGeneratedTemplateId === undefined);
+  const tour = useEditorTour(customerRoute && canEdit && Boolean(record) && !opensInTemplateStudio);
+  const tourSteps = useMemo(() => workspaceTourSteps({ showEditor: () => setMobileMode("edit") }), []);
   const sectionLabels: Record<string, string> = { home: "Hero", "featured-menu-items": "Featured Menu Items", about: "About", gallery: "Gallery", contact: "Contact", menu: "Menu" };
   const toolLabels: Partial<Record<EditorToolPage, string>> = { pages: selectedPage?.title ?? "Pages", appearance: "Design", templates: "Design", seo: "SEO & Social", settings: "Website Details", images: "Image Library" };
   const breadcrumb = toolPage ? toolLabels[toolPage] ?? "Website" : selected === "home-page" ? "Home" : selectedSection?.type === "menu" ? "Menu" : `${selectedPage?.title ?? "Home"} / ${sectionLabels[selected] ?? selectedSection?.title ?? selectedCustom?.title ?? "Section"}`;
@@ -681,7 +688,7 @@ function CafeWebsiteContentEditorPage() {
   };
 
   const studioSkin = studioSkinFor(content.presentation.design);
-  if (studioSkin && !needsLegacyUpgrade && record.catalogTemplateId !== "ecommerce-brutalist" && !record.generatedDesignConfig && selectedGeneratedTemplateId === undefined) {
+  if (studioSkin && opensInTemplateStudio) {
     const resolveMedia = (url: string) => url.startsWith("/media/") ? `/api/v1/websites/${encodeURIComponent(websiteId)}/media/${url.slice(7)}` : url;
     const pending = publication?.approvalRequest?.status === "pending";
     const stateLabel = !publication ? "" : pending ? "Waiting for administrator approval to publish."
@@ -715,7 +722,7 @@ function CafeWebsiteContentEditorPage() {
   }
 
   return <div className="editor-workspace-page min-w-0">
-    <div className="mt-3 flex rounded-lg border border-border bg-card p-1 md:hidden" role="tablist" aria-label="Builder view">{(["edit", "preview"] as const).map((mode) => <button key={mode} aria-selected={mobileMode === mode} className={cx("min-h-10 flex-1 rounded-md text-sm font-medium capitalize", mobileMode === mode && "bg-primary text-primary-foreground")} onClick={() => setMobileMode(mode)} role="tab" type="button">{mode}</button>)}</div>
+    <div className="mt-3 flex rounded-lg border border-border bg-card p-1 md:hidden" data-tour="view-switch" role="tablist" aria-label="Builder view">{(["edit", "preview"] as const).map((mode) => <button key={mode} aria-selected={mobileMode === mode} className={cx("min-h-10 flex-1 rounded-md text-sm font-medium capitalize", mobileMode === mode && "bg-primary text-primary-foreground")} onClick={() => setMobileMode(mode)} role="tab" type="button">{mode}</button>)}</div>
 
     <div className="editor-workspace-container min-w-0">
     <header className="editor-workspace-header sticky top-0 z-30 border-b border-border bg-background/95 px-2 py-2 backdrop-blur sm:px-4 sm:py-3">
@@ -727,14 +734,15 @@ function CafeWebsiteContentEditorPage() {
           {canManageWebsiteSettings && <Link className={cx("inline-flex", editorToolbarControlClass, "border border-border bg-card text-foreground hover:bg-muted")} to={`${customerRoute ? "/customer" : "/admin"}/websites/${websiteId}/settings`}>Website settings</Link>}
           {publication?.publishedVersionId && <a className={cx("inline-flex", editorToolbarControlClass, "border border-border bg-card text-foreground hover:bg-muted")} href={publicUrl} target="_blank" rel="noopener noreferrer" title={publicUrl}>Live website</a>}
           <button className={cx("hidden", editorToolbarControlClass, "border border-border bg-card text-foreground hover:bg-muted md:inline-flex")} aria-expanded={!previewCollapsed} aria-controls="live-preview-panel" onClick={() => setPreviewCollapsed((collapsed) => !collapsed)} type="button">{previewCollapsed ? "Show preview" : "Hide preview"}</button>
-          {canEdit && <button aria-busy={saving} aria-describedby={publishSaveWarning ? "publish-save-guidance" : undefined} className={cx("inline-flex", editorToolbarControlClass, "border border-border bg-card text-foreground hover:bg-muted disabled:cursor-not-allowed", saveButtonHighlighted && "editor-save-button--attention")} disabled={!dirty || saving || publishing || (membershipRole === "editor" && expirationChanged)} onClick={() => void save()} ref={saveButtonRef} type="button"><Save className="size-4 shrink-0" />{saving ? "Saving…" : "Save draft"}</button>}
-          {canPublish && <button aria-busy={publishing} aria-describedby={publishSaveWarning ? "publish-save-guidance" : undefined} className={cx("inline-flex", editorToolbarControlClass, "bg-primary text-primary-foreground hover:bg-primary/90")} disabled={saving || publishing || !publication} onClick={openPublishDialog} title={dirty ? "Save all changes before publishing." : undefined} type="button"><Eye className="size-4 shrink-0" />{publishing ? "Publishing…" : publication?.publishedVersionId ? "Publish saved draft" : "Publish"}</button>}
+          {canEdit && <button aria-busy={saving} aria-describedby={publishSaveWarning ? "publish-save-guidance" : undefined} className={cx("inline-flex", editorToolbarControlClass, "border border-border bg-card text-foreground hover:bg-muted disabled:cursor-not-allowed", saveButtonHighlighted && "editor-save-button--attention")} disabled={!dirty || saving || publishing || (membershipRole === "editor" && expirationChanged)} onClick={() => void save()} data-tour="save" ref={saveButtonRef} type="button"><Save className="size-4 shrink-0" />{saving ? "Saving…" : "Save draft"}</button>}
+          {canPublish && <button aria-busy={publishing} aria-describedby={publishSaveWarning ? "publish-save-guidance" : undefined} className={cx("inline-flex", editorToolbarControlClass, "bg-primary text-primary-foreground hover:bg-primary/90")} data-tour="publish" disabled={saving || publishing || !publication} onClick={openPublishDialog} title={dirty ? "Save all changes before publishing." : undefined} type="button"><Eye className="size-4 shrink-0" />{publishing ? "Publishing…" : publication?.publishedVersionId ? "Publish saved draft" : "Publish"}</button>}
+          <button className={cx("inline-flex", editorToolbarControlClass, "border border-border bg-card text-foreground hover:bg-muted")} data-tour="help" onClick={tour.start} title={guidance.tour.help} type="button"><CircleHelp className="size-4 shrink-0" aria-hidden="true" />{tour.seen ? guidance.tour.restart : guidance.tour.start}</button>
           <ThemeToggle className="shrink-0" />
         </div>
       </div>
     </header>
     <div className={cx("editor-workspace-grid grid min-w-0 gap-4", previewCollapsed && "editor-workspace-grid--preview-collapsed", editorNavigationCollapsed && "editor-workspace-grid--navigation-collapsed")}>
-      <aside className={cx("editor-workspace-navigation min-w-0 bg-card p-2", editorNavigationCollapsed && "editor-workspace-navigation--collapsed", mobileMode !== "edit" && "hidden md:block")}>
+      <aside data-tour="sections" className={cx("editor-workspace-navigation min-w-0 bg-card p-2", editorNavigationCollapsed && "editor-workspace-navigation--collapsed", mobileMode !== "edit" && "hidden md:block")}>
         <EditorNavigation
           content={content}
           selectedSectionId={selected}
@@ -753,7 +761,7 @@ function CafeWebsiteContentEditorPage() {
         />
       </aside>
 
-      <main className={cx("min-w-0", mobileMode !== "edit" && "hidden md:block")}>
+      <main data-tour="editor" className={cx("min-w-0", mobileMode !== "edit" && "hidden md:block")}>
         {lifecycleAccess?.account.status === "manually_deactivated" && <p className="mx-3 mt-3 rounded-lg border border-danger/30 bg-danger-soft p-3 text-sm leading-6 text-danger" role="status"><strong>Business Plus is manually deactivated.</strong> Paid editing and publishing access is inactive. {lifecycleAccess.editing.available ? "An active subscription or eligible trial provides editing access." : "Start an active subscription or eligible trial to regain access."}</p>}
         <div className="editor-workspace-editor-content">{error && <p className="mb-3 rounded-lg bg-danger-soft p-3 text-sm text-danger" role="alert">{error} <button className="ml-2 underline" onClick={() => void load(activeLoad.current?.signal)} type="button">Reload</button></p>}{catalogLoading&&<p className="mb-3 rounded-lg border p-3 text-sm text-muted-foreground" role="status">Loading this website’s product catalog…</p>}{catalogError&&<p className="mb-3 rounded-lg bg-danger-soft p-3 text-sm text-danger" role="alert">Product catalog could not be loaded: {catalogError} <button className="ml-2 underline" onClick={() => void loadCatalog(activeLoad.current?.signal)} type="button">Retry</button></p>}{notice && <p className="mb-3 rounded-lg bg-success-soft p-3 text-sm text-success" role="status">{notice}</p>}{membershipRole === "viewer" && <p className="mb-3 rounded-lg border border-warning/30 bg-warning-soft p-3 text-sm text-warning" role="status">Viewer access is read-only.</p>}{membershipRole === "editor" && <p className="mb-3 rounded-lg border border-warning/30 bg-warning-soft p-3 text-sm text-warning" role="status">Editors can change content but cannot publish or change website settings.</p>}{validationIssues.length > 0 && <div className="mb-3 rounded-lg bg-warning-soft p-4 text-sm text-warning" role="alert"><p className="font-semibold">Review these fields before saving:</p><ul className="mt-2 list-inside list-disc">{validationIssues.map((issue) => <li key={issue}>{issue}</li>)}</ul></div>}{needsLegacyUpgrade && <p className="mb-3 rounded-lg border border-warning/30 bg-warning-soft p-3 text-xs leading-5 text-warning" role="status">This existing website uses the previous editor format. Its content and published version are preserved. Save once to upgrade this draft to the visual builder format.</p>}<fieldset disabled={!canEdit} className="min-w-0 disabled:opacity-80">{renderSectionEditor()}</fieldset></div>
       </main>
@@ -762,7 +770,7 @@ function CafeWebsiteContentEditorPage() {
       <aside id="live-preview-panel" role={previewExpanded ? "dialog" : undefined} aria-modal={previewExpanded || undefined} className={cx("editor-workspace-preview min-w-0", mobileMode !== "preview" && "hidden md:block", previewExpanded && "fixed inset-3 z-[60] overflow-auto rounded-xl bg-background p-2 shadow-overlay")} aria-label="Live website preview">
         <div className={cx("overflow-hidden rounded-xl border border-border bg-card", previewExpanded && "max-h-full")}>
           <div className="space-y-3 border-b border-border p-3 sm:p-4"><div className="flex items-start justify-between gap-2"><div><h2 className="text-sm font-semibold">Live preview</h2><p className="mt-1 text-xs text-muted-foreground">Registered café design · updates as you edit</p></div><div className="flex rounded-lg border p-0.5" role="group" aria-label="Preview content"><button aria-pressed={previewMode === "draft"} className={cx("rounded px-2 py-1.5 text-xs", previewMode === "draft" && "bg-muted font-semibold")} onClick={() => setPreviewMode("draft")} type="button">Draft</button><button aria-pressed={previewMode === "published"} className={cx("rounded px-2 py-1.5 text-xs", previewMode === "published" && "bg-muted font-semibold")} disabled={!publishedPreviewAvailable} onClick={() => setPreviewMode("published")} type="button">Live</button></div></div>
-            <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex gap-1" role="group" aria-label="Preview device">{(["desktop", "tablet", "mobile"] as const).map((kind) => { const Icon = kind === "desktop" ? Monitor : kind === "tablet" ? Tablet : Smartphone; return <button key={kind} aria-label={`${kind} preview in a ${previewFrame.width} by ${previewFrame.height} frame`} aria-pressed={device === kind} className={cx("inline-flex min-h-9 items-center gap-1.5 rounded-md px-2 text-xs capitalize", device === kind ? "bg-primary text-primary-foreground" : "hover:bg-muted")} onClick={() => setDevice(kind)} type="button"><Icon size={14} />{kind}</button>; })}</div><span className="text-xs tabular-nums text-muted-foreground">Frame {previewFrame.width} × {previewFrame.height}px</span></div>
+            <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex gap-1" data-tour="preview-devices" role="group" aria-label="Preview device">{(["desktop", "tablet", "mobile"] as const).map((kind) => { const Icon = kind === "desktop" ? Monitor : kind === "tablet" ? Tablet : Smartphone; return <button key={kind} aria-label={`${kind} preview in a ${previewFrame.width} by ${previewFrame.height} frame`} aria-pressed={device === kind} className={cx("inline-flex min-h-9 items-center gap-1.5 rounded-md px-2 text-xs capitalize", device === kind ? "bg-primary text-primary-foreground" : "hover:bg-muted")} onClick={() => setDevice(kind)} type="button"><Icon size={14} />{kind}</button>; })}</div><span className="text-xs tabular-nums text-muted-foreground">Frame {previewFrame.width} × {previewFrame.height}px</span></div>
             <div className="flex min-w-0 items-center gap-2 rounded-lg border border-border bg-background p-1.5"><button aria-label="Go to preview homepage" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-muted" onClick={() => setPreviewNavigatedPath(previewBasePath)} title="Homepage" type="button"><House size={15} /></button><div className="flex min-w-0 flex-1 items-center gap-2 rounded-md bg-muted/50 px-2.5 py-2 text-xs text-muted-foreground"><Globe size={14} className="shrink-0" /><span className="min-w-0 truncate" aria-label="Preview address" title={previewAddress}>{previewAddress}</span></div><button aria-label="Refresh preview" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-muted" onClick={() => setPreviewRefreshVersion((version) => version + 1)} title="Refresh preview" type="button"><RefreshCw size={15} /></button><button aria-label={previewExpanded ? "Close expanded preview" : "Expand preview"} className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-muted" onClick={() => setPreviewExpanded((expanded) => !expanded)} title={previewExpanded ? "Close expanded preview" : "Expand preview"} type="button">{previewExpanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</button></div>
           </div>
           <div className="bg-muted/50 p-3" style={{ maxHeight: previewExpanded ? "calc(100vh - 12rem)" : undefined, overflow: previewExpanded ? "auto" : undefined }}>
@@ -775,7 +783,7 @@ function CafeWebsiteContentEditorPage() {
     </div>
 
     {publishDialogOpen && <ConfirmationDialog title="Publish this website?" description="You are about to publish the saved draft. Visitors will be able to see the updated website." confirmLabel="Publish website" busy={publishing} error={publishError || undefined} onCancel={() => { if (!publishing) setPublishDialogOpen(false); }} onConfirm={() => void publish()} />}
-
+    {tour.open && <GuidedTour steps={tourSteps} narrow={typeof window !== "undefined" && window.innerWidth < 768} onClose={tour.close} />}
   </div>;
 }
 

@@ -2,21 +2,18 @@ import type { CatalogLibraryImage } from "./CatalogImagePicker";
 
 /**
  * The five catalog-template studios share one shell; a skin supplies the template's voice (section
- * names, headings, tour) and its visual identity (the `ts--<id>` CSS class). Admin (template defaults)
+ * names and headings) and its visual identity (the `ts--<id>` CSS class). Admin (template defaults)
  * and customer (own website) studios use the same skins.
  */
 export type CatalogSkinId = "sable" | "goodco" | "folio" | "brand" | "brutal";
 export type CatalogTemplateId = "restaurant-heritage" | "restaurant-modern" | "personal-portfolio" | "personal-brand" | "ecommerce-brutalist";
 export type CatalogSection = { view: string; label: string; title: string; intro: string; anchor?: string; path?: string };
-export type CatalogTourStep = { target: string; title: string; body: string; view?: string; mobileTarget?: string };
 export type CatalogSkin = {
   id: CatalogSkinId;
   templateId: CatalogTemplateId;
   name: string;
   subtitle: string;
-  tourLabel: string;
   sections: CatalogSection[];
-  tour: CatalogTourStep[];
   library: CatalogLibraryImage[];
 };
 
@@ -49,18 +46,9 @@ const brandLibrary: CatalogLibraryImage[] = [
   ["personal-brand-gallery-photographer", "Making a photograph", "Woman making a photograph outdoors"],
 ].map(([file, label, alt]) => ({ url: `/assets/${file}.webp`, label: label!, alt }));
 
-const tourBase = (first: string) => [
-  { target: ".ts-tabs", title: "One part of the site at a time", body: `Each tab opens one part of the website, starting with ${first}. The panel shows its controls and the preview moves to the same place.` },
-  { target: ".ts-work", mobileTarget: ".ts-viewswitch", title: "Edit on one side, see it on the other", body: "The preview is the real website and updates as you type. Each side scrolls on its own. On a phone, switch between Editor and Preview." },
-];
-const tourEnd = (saveNote: string): CatalogTourStep[] => [
-  { target: ".ts-preview-tools", mobileTarget: ".ts-viewswitch", title: "Check every screen size", body: "Desktop, Tablet and Phone render the site at their real widths, so you see each layout exactly as visitors will." },
-  { target: ".ts-save", title: "Save when you are happy", body: saveNote },
-];
-
 export const catalogSkins: Record<CatalogTemplateId, CatalogSkin> = {
   "restaurant-heritage": {
-    id: "sable", templateId: "restaurant-heritage", name: "Sable & Stone", subtitle: "The maître d’s ledger", tourLabel: "A guided tour",
+    id: "sable", templateId: "restaurant-heritage", name: "Sable & Stone", subtitle: "The maître d’s ledger",
     library: restaurantLibrary,
     sections: [
       { view: "welcome", label: "The welcome", title: "The welcome", intro: "Your name, the opening line and the first photograph guests see.", anchor: "ss-hero-name" },
@@ -72,10 +60,9 @@ export const catalogSkins: Record<CatalogTemplateId, CatalogSkin> = {
       { view: "visit", label: "Hours & visit", title: "Hours, address & reservations", intro: "When you are open, where to find you and how guests reach you.", anchor: "ss-visit-title" },
       { view: "details", label: "Site details", title: "Site details", intro: "Logo, colours, search and sharing, and the footer’s small print." },
     ],
-    tour: [],
   },
   "restaurant-modern": {
-    id: "goodco", templateId: "restaurant-modern", name: "Good Company", subtitle: "Market board", tourLabel: "Show me around",
+    id: "goodco", templateId: "restaurant-modern", name: "Good Company", subtitle: "Market board",
     library: restaurantLibrary,
     sections: [
       { view: "welcome", label: "Front of house", title: "Front of house", intro: "The big hello: headline, buttons, the stamp and the photo that sells the place.", anchor: "rm-hero" },
@@ -87,10 +74,9 @@ export const catalogSkins: Record<CatalogTemplateId, CatalogSkin> = {
       { view: "visit", label: "Come through", title: "Come through", intro: "Hours, address and the ways to reach you.", anchor: "rm-splash" },
       { view: "details", label: "Site details", title: "Site details", intro: "Logo, colours, search and sharing, and the footer." },
     ],
-    tour: [],
   },
   "personal-portfolio": {
-    id: "folio", templateId: "personal-portfolio", name: "The Portfolio", subtitle: "Graphite workbench", tourLabel: "Walkthrough",
+    id: "folio", templateId: "personal-portfolio", name: "The Portfolio", subtitle: "Graphite workbench",
     library: portfolioLibrary,
     sections: [
       { view: "intro", label: "Introduction", title: "Introduction", intro: "Your headline, a short pitch and the facts people look for first.", anchor: "top" },
@@ -101,10 +87,9 @@ export const catalogSkins: Record<CatalogTemplateId, CatalogSkin> = {
       { view: "contact", label: "Contact", title: "Contact & links", intro: "How people reach you, and your professional profiles.", anchor: "contact" },
       { view: "details", label: "Site details", title: "Site details", intro: "Name, logo, search and sharing." },
     ],
-    tour: [],
   },
   "personal-brand": {
-    id: "brand", templateId: "personal-brand", name: "The Personal Brand", subtitle: "Editor’s desk", tourLabel: "Take the tour",
+    id: "brand", templateId: "personal-brand", name: "The Personal Brand", subtitle: "Editor’s desk",
     library: brandLibrary,
     sections: [
       { view: "cover", label: "The cover", title: "The cover", intro: "Headline, a line of introduction and the portrait that opens the issue.", anchor: "top" },
@@ -116,10 +101,9 @@ export const catalogSkins: Record<CatalogTemplateId, CatalogSkin> = {
       { view: "connect", label: "Social & contact", title: "Social & contact", intro: "Where people follow you, and how they get in touch.", anchor: "contact" },
       { view: "details", label: "Site details", title: "Site details", intro: "Name, logo, search and sharing." },
     ],
-    tour: [],
   },
   "ecommerce-brutalist": {
-    id: "brutal", templateId: "ecommerce-brutalist", name: "Brutalist Supply", subtitle: "Stock room", tourLabel: "Tour",
+    id: "brutal", templateId: "ecommerce-brutalist", name: "Brutalist Supply", subtitle: "Stock room",
     library: [],
     sections: [
       { view: "storefront", label: "Storefront", title: "Storefront", intro: "The announcement bar, headline, buttons and hero image.", anchor: "eb-hero" },
@@ -130,50 +114,9 @@ export const catalogSkins: Record<CatalogTemplateId, CatalogSkin> = {
       { view: "contact", label: "Contact & orders", title: "Contact & orders", intro: "How shoppers reach you, and how orders are delivered and paid for.", anchor: "contact" },
       { view: "details", label: "Site details", title: "Site details", intro: "Logo, store colours, search and sharing." },
     ],
-    tour: [],
   },
 };
 
-const saveNote = "Changes stay in this editor until you save. Customers publish a saved draft to put it online; template defaults apply to websites created afterwards.";
-catalogSkins["restaurant-heritage"].tour = [
-  ...tourBase("the welcome"),
-  { target: ".cs-list", view: "menu", title: "Courses and dishes", body: "Each course holds its dishes. Click a dish to write its description and price, add a photograph, or move it to another course." },
-  { target: ".cs-featured", view: "signatures", title: "Signature dishes", body: "Choose up to four dishes for the homepage and set their order. Leave the list empty and the first dishes on the carte are shown." },
-  { target: ".ts-vis", view: "gallery", title: "Show or hide a section", body: "Switch a section off to take it off the homepage and out of the navigation. Its photographs and words are kept." },
-  { target: ".cs-hours", view: "visit", title: "Hours as guests read them", body: "Write each line the way you would print it — “Tuesday – Saturday” and “6 pm – late”." },
-  ...tourEnd(saveNote),
-];
-catalogSkins["restaurant-modern"].tour = [
-  ...tourBase("front of house"),
-  { target: ".cs-list", view: "menu", title: "The board", body: "Sections on the left of the board, plates underneath. Open a plate to give it a big photo, a short line and a price." },
-  { target: ".cs-featured", view: "signatures", title: "Crowd favourites", body: "Three plates headline the homepage. Pick them and set the order." },
-  { target: ".ts-vis", view: "gallery", title: "Hide what you don’t need", body: "Not ready to show the room? Switch it off. Nothing is deleted." },
-  { target: ".cs-hours", view: "visit", title: "Opening hours", body: "One line per stretch of days. Keep it short — it is read on a phone outside your door." },
-  ...tourEnd(saveNote),
-];
-catalogSkins["personal-portfolio"].tour = [
-  ...tourBase("your introduction"),
-  { target: ".cs-list", view: "projects", title: "Projects", body: "Add a project, then open it to write the summary, category, year, role, tools and the case study shown on its own page." },
-  { target: ".cs-featured", view: "featured", title: "Featured projects", body: "Featured projects lead the Selected work section and sit beside your introduction. Use the arrows to set their order." },
-  { target: ".ts-vis", view: "expertise", title: "Show only what helps", body: "Hide the skills or experience blocks when they are not useful yet. Their content is kept." },
-  ...tourEnd(saveNote),
-];
-catalogSkins["personal-brand"].tour = [
-  ...tourBase("the cover"),
-  { target: ".cs-list", view: "featured", title: "Featured work", body: "Each story has a photograph, a title, a line and a link. The ones you feature lead the issue." },
-  { target: ".cs-gallery", view: "media", title: "Media", body: "Upload photographs or choose from the library, write captions, and drag to reorder." },
-  { target: ".cs-social", view: "connect", title: "Social links", body: "Add the networks you use. They appear on the cover, in the contact block and in the footer." },
-  { target: ".ts-vis", view: "offerings", title: "Show or hide a section", body: "Turn a section off to take it out of the issue. Everything you wrote is kept." },
-  ...tourEnd(saveNote),
-];
-catalogSkins["ecommerce-brutalist"].tour = [
-  ...tourBase("the storefront"),
-  { target: ".cs-list", view: "products", title: "Products", body: "Add a product, then open it to set photos, price, sale price, category, stock status and whether it is live." },
-  { target: ".cs-categories", view: "categories", title: "Categories", body: "Categories become tiles on the homepage and filters in the shop." },
-  { target: ".cs-featured", view: "drop", title: "The featured drop", body: "Star the products to push on the homepage and choose how many are shown." },
-  { target: ".ts-vis", view: "about", title: "Show or hide a section", body: "Switch a section off to remove it from the storefront. Its text is kept." },
-  ...tourEnd("Store content saves with this button. In your own store, product changes are saved to the store as you make them; publish to put everything online."),
-];
 
 export function catalogSkinFor(templateId?: string | null): CatalogSkin | undefined {
   return templateId && templateId in catalogSkins ? catalogSkins[templateId as CatalogTemplateId] : undefined;

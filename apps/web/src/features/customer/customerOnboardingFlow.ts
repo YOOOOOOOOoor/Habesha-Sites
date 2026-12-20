@@ -37,6 +37,18 @@ export function customerWebsiteCreationError(cause: unknown): { message: string;
   return { message: "Your website could not be created. Your saved details are still here; please try again.", slugTaken: false };
 }
 
+/** The id of a website returned by website creation, when the response carries one. */
+export function createdWebsiteId(result: unknown): string | undefined {
+  const id = (result as { id?: unknown } | null | undefined)?.id;
+  return typeof id === "string" && id.length > 0 ? id : undefined;
+}
+
+/** Where a customer lands after creating a website: straight into its editor, which starts the first-time tour. */
+export function newWebsiteDestination(result: unknown): string {
+  const id = createdWebsiteId(result);
+  return id ? `/customer/websites/${encodeURIComponent(id)}/editor` : "/customer/dashboard";
+}
+
 export async function submitCustomerWebsiteOnce(options: {
   data: Partial<CustomerOnboardingData>;
   templateId?: CafeTemplateDesignId;
@@ -80,8 +92,8 @@ export async function submitCustomerWebsiteOnce(options: {
   options.setBusy(true);
   options.setError(undefined);
   try {
-    await options.create(input.data);
-    options.navigate("/customer/dashboard", { replace: true });
+    const created = await options.create(input.data);
+    options.navigate(newWebsiteDestination(created), { replace: true });
   } catch (cause) {
     const result = customerWebsiteCreationError(cause);
     options.setError(result.message);

@@ -31,6 +31,19 @@ export const CustomerOnboardingStateSchema = z.object({
   hasWebsite: z.boolean(),
 }).strict();
 
+/** Guided tours whose finished/skipped state is kept per customer on the server (shared across devices). */
+export const CustomerGuideKeySchema = z.enum(["editor_tour"]);
+export const CustomerGuideOutcomeSchema = z.enum(["completed", "skipped"]);
+export const CustomerGuideProgressSchema = z.object({
+  guideKey: CustomerGuideKeySchema,
+  /** null until the customer first finishes or skips the guide. */
+  outcome: CustomerGuideOutcomeSchema.nullable(),
+  updatedAt: z.string().datetime({ offset: true }).nullable(),
+}).strict();
+export const CustomerGuideProgressInputSchema = z.object({ outcome: CustomerGuideOutcomeSchema }).strict();
+export type CustomerGuideKey = z.infer<typeof CustomerGuideKeySchema>;
+export type CustomerGuideProgress = z.infer<typeof CustomerGuideProgressSchema>;
+
 export const CustomerSlugQuerySchema = z.object({ slug: z.string().trim().min(1).max(120).transform(normalizeWebsiteSlug).pipe(WebsiteSlugSchema) }).strict();
 export const CustomerSlugAvailabilitySchema = z.object({ slug: WebsiteSlugSchema, available: z.boolean() }).strict();
 

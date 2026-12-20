@@ -13,7 +13,7 @@ import {
   CustomerWebsiteReviewCollectionSchema,
   type CustomerReviewInput, type CustomerReview,
 } from "@habesha/contracts";
-import { PublicGeneratedTemplateCollectionSchema } from "@habesha/contracts";
+import { CustomerGuideProgressInputSchema, CustomerGuideProgressSchema, PublicGeneratedTemplateCollectionSchema, type CustomerGuideKey } from "@habesha/contracts";
 import { apiClient } from "@/lib/apiClient";
 import { apiSuccessDataOf, prepareCustomerOnboardingProgress } from "@/features/customer/customerApiResponse";
 
@@ -79,3 +79,15 @@ export async function resetCustomerPassword(token: string, password: string) {
   const response = await apiClient.post("/customer/password-reset/confirm", { token, password });
   return apiSuccessDataOf(response.data) as { reset: boolean };
 }
+
+/** Whether the signed-in customer already finished or skipped a guided tour (kept on the server, so it follows them across devices). */
+export async function fetchCustomerGuideProgress(guideKey: CustomerGuideKey, signal?: AbortSignal) {
+  const response = await apiClient.get(`/customer/guides/${guideKey}`, { signal });
+  return CustomerGuideProgressSchema.parse(apiSuccessDataOf(response.data));
+}
+
+export async function saveCustomerGuideProgress(guideKey: CustomerGuideKey, outcome: "completed" | "skipped") {
+  const response = await apiClient.put(`/customer/guides/${guideKey}`, CustomerGuideProgressInputSchema.parse({ outcome }));
+  return CustomerGuideProgressSchema.parse(apiSuccessDataOf(response.data));
+}
+

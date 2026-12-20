@@ -46,3 +46,20 @@ test("only active canonical Test Plan and provenance-verified admin Business Plu
   assert.equal(customerHasRestrictedTrialWrites({ ...base, subscriptionPlanKey: "test_plan", subscriptionState: "expired" }), true,
     "an expired Test Plan does not receive the active-plan exemption");
 });
+
+test("a self-registered customer edits their draft for free but cannot publish until they pay", () => {
+  for (const trialState of ["none", "expired"]) {
+    const draft = { acquisitionType: "self_service", subscriptionState: "awaiting_payment", trialState };
+    for (const path of ["content", "settings", "media", "media/upload", "products", "products/abc", "product-categories"]) {
+      assert.equal(customerCanWriteWebsite(draft, path), true, `${trialState} draft may write ${path}`);
+    }
+    for (const path of ["publish", "team", "team/invitations", "reviews"]) {
+      assert.equal(customerCanWriteWebsite(draft, path), false, `${trialState} draft must not write ${path}`);
+    }
+  }
+  assert.equal(customerCanWriteWebsite({ acquisitionType: "admin_created", subscriptionState: "awaiting_payment", trialState: "none" }, "content"), false, "administrator-created accounts keep their rules");
+  for (const subscriptionState of ["expired", "cancelled", "grace", "manually_deactivated"]) {
+    assert.equal(customerCanWriteWebsite({ acquisitionType: "self_service", subscriptionState, trialState: "none" }, "content"), false, `${subscriptionState} stays read-only`);
+  }
+  assert.equal(customerCanWriteWebsite({ acquisitionType: "self_service", subscriptionState: "awaiting_payment", trialState: "none", accountActive: false }, "content"), false);
+});

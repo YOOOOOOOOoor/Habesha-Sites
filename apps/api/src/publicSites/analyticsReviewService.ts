@@ -320,7 +320,7 @@ export async function moderateReview(actorId:string,websiteId:string,reviewId:st
   const site=await tx.query(`SELECT 1 FROM public.website_memberships membership JOIN public.users owner_account
     ON owner_account.id=membership.user_id AND owner_account.is_active=true
     WHERE membership.website_id=$1 AND membership.user_id=$2 AND membership.role='owner'`,[websiteId,actorId]);if(!site.rows.length)throw new ApiError(404,"WEBSITE_NOT_FOUND","The requested website was not found.");
-  const lifecycle=await enforceCustomerLifecycle(actorId,tx);if(!customerCanWriteWebsite(lifecycle,"content"))throw new ApiError(403,"CUSTOMER_EDITING_UNAVAILABLE","Review moderation is unavailable in the current account state.");
+  const lifecycle=await enforceCustomerLifecycle(actorId,tx);if(!customerCanWriteWebsite(lifecycle,"reviews"))throw new ApiError(403,"CUSTOMER_EDITING_UNAVAILABLE","Review moderation is unavailable in the current account state.");
   // Ordinary trials only receive the temporary content/media/catalog/publish permissions enforced by the website route
   // gate; keep owner-only review moderation outside the trial here as well, independent of router mount order.
   const grant=lifecycle.trialState==="active"?await getAdminBusinessPlusGrantStatus(tx,actorId):null;

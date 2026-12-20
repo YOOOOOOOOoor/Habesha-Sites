@@ -16,6 +16,7 @@ import { CustomerFirstWebsitePrompt, CustomerPortalCard, CustomerPortalCardHead,
 import { buttonClassName } from "@/components/ui/button";
 import { alertClassName } from "@/components/ui/alert";
 import { cardClassName } from "@/components/ui/card";
+import { guidance } from "@/content/guidance";
 
 function dateLabel(value: string) { return new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(value)); }
 const planNames = { legacy_free: "Unpaid draft", free: "Essential", basic: "Professional", premium: "Business Plus", test_plan: "Test Plan" } as const;
@@ -155,6 +156,9 @@ export function CustomerDashboardPage() {
       steps.push({ key: `${site.id}-approval`, icon: Send, title: `${name} is waiting for approval`, text: `Submitted ${dateLabel(publication.approvalRequest.submittedAt)}. An administrator reviews it before it goes live.`, action: <Link className={buttonClassName({ variant: "secondary", size: "sm" })} to={editorHref}>View in editor</Link> });
     } else if (canPublish && site.access.website.status === "unpublished") {
       steps.push({ key: `${site.id}-publish`, icon: Globe2, title: `Publish ${name}`, text: "This website is not published yet. Visitors cannot see it until you publish.", action: <Link className={buttonClassName({ size: "sm" })} to={editorHref}>Open editor</Link> });
+    } else if (site.membershipRole === "owner" && site.access.editing.available && !site.access.publishing.available && site.access.website.status === "unpublished") {
+      // A free draft: editing is open, publishing waits for a plan.
+      steps.push({ key: `${site.id}-ready`, icon: Globe2, title: guidance.dashboard.publishWhenReadyTitle(name), text: guidance.dashboard.publishWhenReadyText, action: <Link className={buttonClassName({ variant: "secondary", size: "sm" })} to="/customer/subscription">{guidance.dashboard.publishWhenReadyAction}</Link> });
     } else if (canPublish && isPublic && publication?.hasUnpublishedChanges) {
       steps.push({ key: `${site.id}-changes`, icon: Send, title: "Publish your changes", text: `${name} has saved edits that visitors can’t see yet.`, action: <Link className={buttonClassName({ size: "sm" })} to={editorHref}>Review &amp; publish</Link> });
     }
@@ -174,6 +178,8 @@ export function CustomerDashboardPage() {
   }
   const blockedOwned = ownedWebsites.filter((site) => !site.access.editing.available && ["paid_grace", "subscription_inactive", "trial_expired"].includes(site.access.editing.reason));
   if (blockedOwned.length) steps.push({ key: "renew", icon: CreditCard, title: "Renew to resume editing", text: `Editing is paused on ${blockedOwned.length === 1 ? blockedOwned[0]!.businessName?.trim() || blockedOwned[0]!.slug : `${blockedOwned.length} websites`} until your subscription is active.`, action: <Link className={buttonClassName({ size: "sm" })} to="/customer/subscription">Plans &amp; Billing</Link> });
+  // A first-time customer with one unpublished draft hears about the website limit quietly, not as a warning.
+  const firstDraftOnly = ownedWebsites.length === 1 && ownedWebsites[0]!.access.website.status === "unpublished";
   const stepsLoading = hasWebsites && Object.keys(publications).length === 0 && !subscription;
 
   return <div className="space-y-5">
@@ -182,7 +188,8 @@ export function CustomerDashboardPage() {
     <CustomerPaymentNotices notices={paymentNotices} customerId={portal.customerId}/>
     {paymentError && <p className="rounded-card border border-border bg-muted px-4 py-3 text-sm text-secondary-foreground" role="status">{paymentError} <Link className="font-semibold text-brass underline" to="/customer/subscription">View Plans &amp; Billing</Link></p>}
 
-    {!canCreate && hasWebsites && <section aria-label="Website limit" className={alertClassName({ tone: "warning", className: "flex flex-wrap items-center justify-between gap-3 px-4 py-3.5" })}>
+    {!canCreate && hasWebsites && firstDraftOnly && <p className="text-sm text-muted-foreground" role="note">{guidance.dashboard.limitSoft(dashboard.plan.websiteLimit ?? ownedWebsites.length)} <Link className="font-semibold text-brass underline" to="/customer/subscription">Compare plans</Link></p>}
+    {!canCreate && hasWebsites && !firstDraftOnly && <section aria-label="Website limit" className={alertClassName({ tone: "warning", className: "flex flex-wrap items-center justify-between gap-3 px-4 py-3.5" })}>
       <div className="flex min-w-0 items-start gap-2.5"><CircleAlert aria-hidden="true" className="mt-0.5 shrink-0" size={16}/><p className="min-w-0 text-sm leading-6 text-foreground"><strong className="font-semibold">You have reached the website limit on your current plan.</strong> To create another website, upgrade your plan. Your existing websites are not affected.</p></div>
       <Link className={buttonClassName({ variant: "secondary", size: "sm" })} to="/customer/subscription">Compare plans</Link>
     </section>}

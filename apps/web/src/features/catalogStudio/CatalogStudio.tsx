@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router";
-import { Eye, EyeOff, ExternalLink, ImagePlus, LoaderCircle, LogOut, Monitor, PencilLine, Save, Smartphone, Sparkles, Tablet } from "lucide-react";
-import { StudioTour } from "@/features/templateStudio/StudioTour";
-import type { StudioTourStep } from "@/features/templateStudio/studioSkins";
+import { CircleHelp, Eye, EyeOff, ExternalLink, ImagePlus, LoaderCircle, LogOut, Monitor, PencilLine, Save, Smartphone, Tablet } from "lucide-react";
+import { GuidedTour } from "@/features/guidance/GuidedTour";
+import { studioTourSteps, useEditorTour } from "@/features/guidance/editorTour";
+import { guidance } from "@/content/guidance";
 import type { PublicRendererComponent, PublicRendererContext } from "@/templates/rendererRegistry";
 import { CatalogPreview, catalogDevices, type CatalogDevice } from "./CatalogPreview";
 import { CatalogImagePicker, type CatalogImageChoice, type CatalogLibraryImage } from "./CatalogImagePicker";
@@ -154,15 +155,16 @@ export function CatalogStudio<T>({ skin, content, update, host, renderView, rend
   const [scale, setScale] = useState(1);
   const [picker, setPicker] = useState<PickerRequest>();
   const [open, setOpen] = useState<string>();
-  const [tourOpen, setTourOpen] = useState(false);
   const panelRef = useRef<HTMLElement>(null);
   const section = skin.sections.find((entry) => entry.view === view) ?? skin.sections[0]!;
   const readOnly = !host.canEdit;
   const edit = useCallback((mutate: (draft: T) => void) => { if (!readOnly) update(mutate); }, [readOnly, update]);
   const go = (next: string) => { setView(next); setOpen(undefined); setFocusVersion((value) => value + 1); panelRef.current?.scrollTo({ top: 0 }); };
   useEffect(() => { if (narrow && mobileView === "preview") setFocusVersion((value) => value + 1); }, [narrow, mobileView]);
-  const tourKey = `ethio-studio-tour-${skin.id}-${host.context}`;
-  const [tourNew, setTourNew] = useState(() => typeof window !== "undefined" && window.localStorage.getItem(tourKey) !== "done");
+  const tour = useEditorTour(host.context === "customer" && !readOnly);
+  const tourSteps = useMemo(() => studioTourSteps({ showEditor: () => { if (narrow) setMobileView("edit"); }, showSection: go, firstView: skin.sections[0]!.view }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [narrow, skin]);
   const api: StudioApi<T> = { content, edit, pick: setPicker, host, skin, go, open, setOpen };
   const saveState = host.saving ? "Saving…" : host.dirty ? "Unsaved changes" : "All changes saved";
   const contextFor = useCallback((path: string, navigate: (path: string) => void) => buildContext(content, path, navigate), [buildContext, content]);
@@ -173,7 +175,7 @@ export function CatalogStudio<T>({ skin, content, update, host, renderView, rend
       <div className="ts-brand"><b>{skin.name}</b><span>{skin.subtitle} · {host.heading}</span></div>
       <div className="ts-actions">
         <span className={`ts-savestate${host.dirty ? " is-dirty" : ""}`} role="status">{saveState}</span>
-        <button type="button" className={`ts-btn ts-btn--tour${tourNew ? " is-new" : ""}`} onClick={() => setTourOpen(true)}><Sparkles size={15} aria-hidden="true" />{skin.tourLabel}</button>
+        <button type="button" className={`ts-btn ts-btn--tour${tour.seen ? "" : " is-new"}`} onClick={tour.start} title={guidance.tour.help}><CircleHelp size={15} aria-hidden="true" />{tour.seen ? guidance.tour.restart : guidance.tour.start}</button>
         <button type="button" className="ts-btn ts-btn--primary ts-save" disabled={readOnly || host.saving || !host.dirty} onClick={host.onSave}>{host.saving ? <LoaderCircle size={15} className="ts-spin" aria-hidden="true" /> : <Save size={15} aria-hidden="true" />}{host.saveLabel}</button>
         {host.publish && <button type="button" className="ts-btn ts-btn--publish" disabled={!host.publish.available || host.publish.publishing} onClick={host.publish.onPublish} title={host.dirty ? "Save your changes before publishing" : undefined}>{host.publish.publishing ? <LoaderCircle size={15} className="ts-spin" aria-hidden="true" /> : <ExternalLink size={15} aria-hidden="true" />}Publish</button>}
       </div>
@@ -208,9 +210,7 @@ export function CatalogStudio<T>({ skin, content, update, host, renderView, rend
     {picker && <CatalogImagePicker title={picker.title} intro={picker.intro} current={picker.current} currentAlt={picker.alt} removable={picker.removable} uploadsOnly={picker.uploadsOnly}
       uploads={host.media.uploads} library={skin.library} resolve={host.media.resolve} onUpload={host.media.upload} skinClass={`ts--${skin.id}`}
       onChoose={(choice) => { picker.apply(choice); setPicker(undefined); }} onRemove={() => { picker.apply(null); setPicker(undefined); }} onClose={() => setPicker(undefined)} />}
-    {tourOpen && <StudioTour steps={skin.tour as unknown as StudioTourStep[]} narrow={narrow} className={`ts--${skin.id}`}
-      prepare={(step) => { if (narrow) setMobileView("edit"); if (step.view) go(step.view); }}
-      onClose={() => { setTourOpen(false); setTourNew(false); window.localStorage.setItem(tourKey, "done"); }} />}
+    {tour.open && <GuidedTour steps={tourSteps} narrow={narrow} prefix="ts" scope=".ts-studio" className={`ts--${skin.id}`} onClose={tour.close} />}
     {host.overlays}
   </div>, document.body);
 }

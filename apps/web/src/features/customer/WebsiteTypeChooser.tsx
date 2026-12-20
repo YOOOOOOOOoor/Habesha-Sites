@@ -3,6 +3,10 @@ import { Check, ChevronDown, Coffee, ShoppingBag, User, UtensilsCrossed, type Lu
 import type { AccountCategoryKey, CustomerWebsiteTypes } from "@habesha/contracts";
 import { cx } from "@/lib/cx";
 import { startingMonthlyPrice, websiteTypeLabel } from "./websiteTypes";
+import { guidance } from "@/content/guidance";
+
+const typeCopy = guidance.wizard.websiteType;
+const reviewCopy = guidance.wizard.review;
 
 const icons: Record<AccountCategoryKey, LucideIcon> = { restaurant: UtensilsCrossed, "cafe-bakery": Coffee, personal: User, "e-commerce": ShoppingBag };
 const blurbs: Record<AccountCategoryKey, string> = {
@@ -23,9 +27,14 @@ export function WebsiteTypeChooser({ allowed, value, onChange, types, designCoun
   designCounts: Partial<Record<AccountCategoryKey, number>>;
 }) {
   const [open, setOpen] = useState<AccountCategoryKey | null>(null);
-  return <fieldset className="space-y-3 sm:col-span-2">
+  const [helpOpen, setHelpOpen] = useState(false);
+  return <fieldset aria-describedby="website-type-help" className="space-y-3 sm:col-span-2">
     <legend className="text-sm font-semibold">Website type</legend>
-    <p className="text-sm text-muted-foreground">Your account has one website type. Every website you create uses designs and prices for that type.</p>
+    <p className="text-sm leading-5 text-muted-foreground" id="website-type-help">{typeCopy.intro} <strong className="font-semibold text-foreground">{typeCopy.permanent}</strong></p>
+    <div>
+      <button aria-controls="website-type-choose-help" aria-expanded={helpOpen} className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary" onClick={() => setHelpOpen((value) => !value)} type="button">{typeCopy.helpTitle}<ChevronDown aria-hidden="true" className={cx("transition-transform", helpOpen && "rotate-180")} size={15}/></button>
+      <p className="rounded-xl bg-muted/60 px-3 py-2.5 text-sm leading-5 text-secondary-foreground" hidden={!helpOpen} id="website-type-choose-help">{typeCopy.help}</p>
+    </div>
     <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Website type">
       {allowed.map((category) => {
         const Icon = icons[category];
@@ -64,8 +73,18 @@ export function LockedWebsiteType({ category }: { category: AccountCategoryKey }
 
 /** The customer's confirmation, before the first website sets the account's type. */
 export function WebsiteTypeConfirmation({ category, checked, onChange }: { category: AccountCategoryKey; checked: boolean; onChange: (checked: boolean) => void }) {
-  return <label className={cx("mt-7 flex cursor-pointer items-start gap-3 rounded-card border p-4 text-sm", checked ? "border-primary bg-primary/5" : "border-warning/40 bg-warning-soft")}>
-    <input checked={checked} className="mt-0.5 size-4 shrink-0 accent-[var(--primary)]" onChange={(event) => onChange(event.target.checked)} type="checkbox"/>
-    <span><span className="block font-semibold text-foreground">Your account will be a {websiteTypeLabel(category)} account</span><span className="mt-0.5 block text-muted-foreground">All your websites will use {websiteTypeLabel(category)} designs and {websiteTypeLabel(category)} prices. I understand this can’t be changed later.</span></span>
-  </label>;
+  const label = websiteTypeLabel(category);
+  return <section aria-labelledby="website-type-lock-title" className={cx("mt-7 rounded-card border p-4 text-sm", checked ? "border-primary bg-primary/5" : "border-warning/40 bg-warning-soft")}>
+    <h2 className="font-semibold text-foreground" id="website-type-lock-title">{reviewCopy.lockTitle(label)}</h2>
+    <p className="mt-1 text-muted-foreground">{reviewCopy.lockIntro(label)}</p>
+    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+      <div><h3 className="font-semibold text-foreground">{reviewCopy.lockedHeading}</h3><ul className="mt-1 list-disc space-y-0.5 pl-5 text-muted-foreground">{reviewCopy.locked(label).map((line) => <li key={line}>{line}</li>)}</ul></div>
+      <div><h3 className="font-semibold text-foreground">{reviewCopy.notLockedHeading}</h3><ul className="mt-1 list-disc space-y-0.5 pl-5 text-muted-foreground">{reviewCopy.notLocked.map((line) => <li key={line}>{line}</li>)}</ul></div>
+    </div>
+    <p className="mt-3 text-muted-foreground">{reviewCopy.unsure}</p>
+    <label className="mt-3 flex min-h-11 cursor-pointer items-start gap-3 border-t border-border/70 pt-3">
+      <input checked={checked} className="mt-0.5 size-5 shrink-0 accent-[var(--primary)]" onChange={(event) => onChange(event.target.checked)} type="checkbox"/>
+      <span className="font-medium text-foreground">{reviewCopy.checkbox(label)}</span>
+    </label>
+  </section>;
 }

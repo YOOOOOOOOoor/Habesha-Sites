@@ -1,4 +1,5 @@
-import { CustomerTemporaryLimitsSchema, CustomerWebsiteTypesSchema } from "@habesha/contracts";
+import { CustomerGuideKeySchema, CustomerGuideProgressInputSchema, CustomerTemporaryLimitsSchema, CustomerWebsiteTypesSchema, type CustomerGuideKey } from "@habesha/contracts";
+import { getCustomerGuideProgress, saveCustomerGuideProgress } from "../../customers/customerGuideService.js";
 import { listCustomerTemporaryLimits } from "../../subscriptions/customerTemporaryLimitsService.js";
 import { listWebsiteTypePrices, readAccountCategory } from "../../subscriptions/accountCategoryService.js";
 import { Router } from "express";
@@ -236,6 +237,21 @@ export function createCustomerRouter(getPool: GetPool, receiptStorage: MediaStor
       const body = response.locals.validated?.body as z.infer<typeof CustomerOnboardingProgressInputSchema>;
       await saveCustomerOnboarding(request.authenticatedUser!.id, body, getPool);
       response.status(200).json(makeApiSuccessResponse(await getCustomerOnboarding(request.authenticatedUser!.id, getPool), "Onboarding progress saved."));
+    } catch (error) { next(error); }
+  });
+
+  router.get("/guides/:guideKey", validateRequest({ params: z.object({ guideKey: CustomerGuideKeySchema }).strict() }), async (request, response, next) => {
+    try {
+      const { guideKey } = response.locals.validated?.params as { guideKey: CustomerGuideKey };
+      response.status(200).json(makeApiSuccessResponse(await getCustomerGuideProgress(request.authenticatedUser!.id, guideKey, getPool)));
+    } catch (error) { next(error); }
+  });
+
+  router.put("/guides/:guideKey", requireSessionCsrf, validateRequest({ params: z.object({ guideKey: CustomerGuideKeySchema }).strict(), body: CustomerGuideProgressInputSchema }), async (request, response, next) => {
+    try {
+      const { guideKey } = response.locals.validated?.params as { guideKey: CustomerGuideKey };
+      const { outcome } = response.locals.validated?.body as z.infer<typeof CustomerGuideProgressInputSchema>;
+      response.status(200).json(makeApiSuccessResponse(await saveCustomerGuideProgress(request.authenticatedUser!.id, guideKey, outcome, getPool), "Tour progress saved."));
     } catch (error) { next(error); }
   });
 

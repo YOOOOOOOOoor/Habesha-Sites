@@ -4,6 +4,7 @@ import {
   applyCustomerSlugAvailabilityResult,
   canSubmitCustomerWebsite,
   submitCustomerWebsiteOnce,
+  newWebsiteDestination,
   type CustomerSlugAvailability,
 } from "@/features/customer/customerOnboardingFlow";
 
@@ -95,4 +96,11 @@ test("loading lock prevents duplicate creation and success navigates once", asyn
   await Promise.all([first, second]);
   assert.deepEqual(flow.navigations, ["/customer/dashboard"]);
   assert.equal(flow.busy.at(-1), false);
+});
+
+test("after creating a website the customer goes straight to its editor", async () => {
+  const flow = harness();
+  await flow.run(async (input) => { flow.creations.push(input); return { id: "site 1", slug: "buna" }; });
+  assert.deepEqual(flow.navigations, ["/customer/websites/site%201/editor"]);
+  assert.equal(newWebsiteDestination({ slug: "no-id" }), "/customer/dashboard", "falls back to the dashboard when the response has no id");
 });

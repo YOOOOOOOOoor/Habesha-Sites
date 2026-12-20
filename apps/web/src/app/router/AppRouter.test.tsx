@@ -403,7 +403,10 @@ test("customer website cards preserve owner, editor, and viewer actions", async 
   const viewer = render(createElement(CustomerWebsiteCard, { website: { ...base, membershipRole: "viewer" } as never }), "/");
   assert.match(viewer, /aria-label="Website actions for Mooli"/u);
   const cardSource = await readFile(new URL("../../features/customer/CustomerWebsiteCard.tsx", import.meta.url), "utf8");
-  assert.match(cardSource, /hasPrimaryAccess && <Link[\s\S]*?Edit website/u);
+  assert.match(cardSource, /hasPrimaryAccess && <Link[\s\S]*?guidance\.actions\.editWebsite/u);
+  // "Edit website" leads the card's management links, before Settings, Team, Analytics and Reviews.
+  assert.match(owner, /aria-label="Manage Mooli"[\s\S]*?href="\/customer\/websites\/website-1\/editor"[^>]*>[\s\S]*?Edit website[\s\S]*?Settings[\s\S]*?Team[\s\S]*?Analytics[\s\S]*?Reviews/u);
+  assert.match(editor, /Edit website/u, "editors can open the editor too");
   assert.match(cardSource, /!hasPrimaryAccess && hasViewerAccess && <Link[\s\S]*?View website/u);
   assert.match(cardSource, /\{canManage && <>[\s\S]*?Settings[\s\S]*?Team[\s\S]*?Analytics[\s\S]*?Reviews/u);
 });

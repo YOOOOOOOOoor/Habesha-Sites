@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, ExternalLink, LogOut, Eye, EyeOff, GripVertical, ImagePlus, LoaderCircle, Monitor, Moon, PencilLine, Plus, Save, Smartphone, Sparkles, Star, Sun, Tablet, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, ExternalLink, LogOut, Eye, EyeOff, GripVertical, CircleHelp, ImagePlus, LoaderCircle, Monitor, Moon, PencilLine, Plus, Save, Smartphone, Star, Sun, Tablet, Trash2, X } from "lucide-react";
 import type { CafeWebsiteContentV3 } from "@habesha/contracts";
 import { StudioPreview, studioDevices, type StudioDevice } from "./StudioPreview";
 import { StudioImagePicker, type StudioImageChoice, type StudioLibraryImage } from "./StudioImagePicker";
-import { StudioTour } from "./StudioTour";
+import { GuidedTour } from "@/features/guidance/GuidedTour";
+import { studioTourSteps, useEditorTour } from "@/features/guidance/editorTour";
+import { guidance } from "@/content/guidance";
 import type { StudioSkin, StudioView } from "./studioSkins";
 import {
   addCategory, addItem, allEntries, copyWeekdayHours, featuredEntries, menuOf, moveFeatured, moveInArray, moveItemToCategory,
@@ -126,7 +128,6 @@ export function TemplateStudio({ skin, content, update, host }: { skin: StudioSk
   const [scale, setScale] = useState(1);
   const [picker, setPicker] = useState<PickerRequest>();
   const [openItem, setOpenItem] = useState<string>();
-  const [tourOpen, setTourOpen] = useState(false);
   const panelRef = useRef<HTMLElement>(null);
   const section = skin.sections.find((entry) => entry.view === view) ?? skin.sections[0]!;
   const readOnly = !host.canEdit;
@@ -137,8 +138,10 @@ export function TemplateStudio({ skin, content, update, host }: { skin: StudioSk
   useEffect(() => { setMode(content.presentation.mode === "dark" ? "dark" : "light"); }, [content.presentation.mode]);
   const previewContent = useMemo(() => (mode === content.presentation.mode ? content : { ...content, presentation: { ...content.presentation, mode } }), [content, mode]);
   const pick = (request: PickerRequest) => setPicker(request);
-  const tourKey = `ethio-studio-tour-${skin.id}-${host.context}`;
-  const [tourNew, setTourNew] = useState(() => typeof window !== "undefined" && window.localStorage.getItem(tourKey) !== "done");
+  const tour = useEditorTour(host.context === "customer" && !readOnly);
+  const tourSteps = useMemo(() => studioTourSteps({ showEditor: () => { if (narrow) setMobileView("edit"); }, showSection: (next) => go(next as StudioView), firstView: skin.sections[0]!.view }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [narrow, skin]);
 
   const views: Record<StudioView, () => ReactNode> = {
     welcome: () => <WelcomeEditor content={content} edit={edit} pick={pick} host={host} skin={skin} />,
@@ -157,7 +160,7 @@ export function TemplateStudio({ skin, content, update, host }: { skin: StudioSk
       <div className="ts-brand"><b>{skin.name}</b><span>{skin.subtitle} · {host.heading}</span></div>
       <div className="ts-actions">
         <span className={`ts-savestate${host.dirty ? " is-dirty" : ""}`} role="status">{saveState}</span>
-        <button type="button" className={`ts-btn ts-btn--tour${tourNew ? " is-new" : ""}`} onClick={() => setTourOpen(true)}><Sparkles size={15} aria-hidden="true" />Quick tour</button>
+        <button type="button" className={`ts-btn ts-btn--tour${tour.seen ? "" : " is-new"}`} onClick={tour.start} title={guidance.tour.help}><CircleHelp size={15} aria-hidden="true" />{tour.seen ? guidance.tour.restart : guidance.tour.start}</button>
         <button type="button" className="ts-btn ts-btn--primary ts-save" disabled={readOnly || host.saving || !host.dirty} onClick={host.onSave}>{host.saving ? <LoaderCircle size={15} className="ts-spin" aria-hidden="true" /> : <Save size={15} aria-hidden="true" />}{host.saveLabel}</button>
         {host.publish && <button type="button" className="ts-btn ts-btn--publish" disabled={!host.publish.available || host.publish.publishing} onClick={host.publish.onPublish} title={host.dirty ? "Save your changes before publishing" : undefined}>{host.publish.publishing ? <LoaderCircle size={15} className="ts-spin" aria-hidden="true" /> : <ExternalLink size={15} aria-hidden="true" />}Publish</button>}
       </div>
@@ -193,9 +196,7 @@ export function TemplateStudio({ skin, content, update, host }: { skin: StudioSk
     {picker && <StudioImagePicker title={picker.title} intro={picker.intro} current={picker.current} currentAlt={picker.alt} round={picker.round} removable={picker.removable}
       uploads={host.media.uploads} resolve={host.media.resolve} onUpload={host.media.upload}
       onChoose={(choice) => { picker.apply(choice); setPicker(undefined); }} onRemove={() => { picker.apply(null); setPicker(undefined); }} onClose={() => setPicker(undefined)} />}
-    {tourOpen && <StudioTour steps={skin.tour} narrow={narrow} className={`ts--${skin.id}`}
-      prepare={(step) => { if (narrow) setMobileView("edit"); if (step.view) go(step.view); }}
-      onClose={() => { setTourOpen(false); setTourNew(false); window.localStorage.setItem(tourKey, "done"); }} />}
+    {tour.open && <GuidedTour steps={tourSteps} narrow={narrow} prefix="ts" scope=".ts-studio" className={`ts--${skin.id}`} onClose={tour.close} />}
     {host.overlays}
   </div>, document.body);
 }

@@ -221,8 +221,11 @@ test("website access projection distinguishes active and expired trial without p
   assert.equal(expired.publishing.available, false, "unpaid draft editing does not enable publication");
   assert.equal(expired.publishing.reason, "trial_expired");
   const unpaidSelfService = buildCustomerWebsiteAccess(accessFixture({ owner_acquisition_type: "self_service", owner_subscription_state: "awaiting_payment", owner_paid_active: false, owner_trial_state: "none", owner_trial_active: false, owner_public_lifecycle_accessible: false }));
-  assert.equal(unpaidSelfService.editing.available, false, "unpaid self-service customers need a paid subscription or a trial to edit");
-  assert.equal(unpaidSelfService.publishing.available, false);
+  // Product rule: a self-registered customer builds their draft for free; paying is what publishes it.
+  assert.deepEqual(unpaidSelfService.editing, { available: true, reason: "available" }, "unpaid self-service customers can edit their draft");
+  assert.equal(unpaidSelfService.publishing.available, false, "publishing still needs a paid subscription or a trial");
+  const adminCreatedUnpaid = buildCustomerWebsiteAccess(accessFixture({ owner_acquisition_type: "admin_created", owner_subscription_state: "awaiting_payment", owner_paid_active: false, owner_trial_state: "none", owner_trial_active: false, owner_public_lifecycle_accessible: false }));
+  assert.equal(adminCreatedUnpaid.editing.available, false, "administrator-created accounts keep their own rules");
   const paidExpired = buildCustomerWebsiteAccess(accessFixture({ owner_acquisition_type: "self_service", owner_subscription_state: "expired", owner_paid_active: false, owner_trial_state: "none", owner_trial_active: false, owner_public_lifecycle_accessible: false }));
   assert.equal(paidExpired.account.status, "paid_expired");
   assert.equal(paidExpired.editing.available, false, "expired paid customers are read-only until they renew");

@@ -990,3 +990,29 @@ a {
   table.portal-card-table td[data-card-title]::before { display: none; }
   table.portal-card-table td > .flex.justify-end, table.portal-card-table td.text-right > * { justify-content: flex-start; }
 }
+
+/* Guided tour (general editor): spotlight on one control and a card that explains it. */
+.gt-tour { position: fixed; inset: 0; z-index: 1000; }
+.gt-tour-spot { position: fixed; border-radius: .75rem; outline: 2px solid var(--brass); outline-offset: 2px; box-shadow: 0 0 0 200vmax rgb(12 10 8 / 62%); pointer-events: none; transition: top .2s, left .2s, width .2s, height .2s; }
+.gt-tour-dim { position: fixed; inset: 0; background: rgb(12 10 8 / 62%); }
+.gt-tour-card { position: fixed; display: grid; gap: .5rem; max-height: calc(100dvh - 24px); overflow: auto; padding: 1.125rem 1.25rem 1rem; border: 1px solid var(--border); border-radius: 1rem; background: var(--card); color: var(--foreground); box-shadow: 0 24px 50px -16px rgb(0 0 0 / 55%); font-size: 15px; line-height: 1.5; outline: none; }
+.gt-tour-card:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.gt-tour-card h2 { margin: 0; font-size: 1.25rem; font-weight: 650; line-height: 1.2; letter-spacing: -.01em; }
+.gt-tour-card p { margin: 0; }
+.gt-tour-count { color: var(--brass-strong); font-size: 11.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+.gt-tour-bar { height: 3px; border-radius: 3px; background: var(--muted); }
+.gt-tour-bar i { display: block; height: 100%; border-radius: inherit; background: var(--brass); }
+.gt-tour-card footer { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .25rem; }
+.gt-gap { flex: 1; }
+.gt-btn { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; padding: 0 1rem; border: 1px solid var(--border); border-radius: .625rem; background: var(--card); color: var(--foreground); font-size: 14px; font-weight: 600; cursor: pointer; }
+.gt-btn:hover { background: var(--muted); }
+.gt-btn--primary { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground); }
+.gt-btn--primary:hover { background: var(--primary); filter: brightness(1.1); }
+.gt-tour-skip { min-height: 44px; padding: 0 .25rem; border: 0; background: none; color: var(--muted-foreground); font-size: 14px; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.gt-tour :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .gt-tour-spot { transition: none; } }
+
+/* Field help in the creation wizard: a short line under the field and an optional "?" for more. */
+.field-help-toggle { position: relative; display: inline-grid; width: 1.75rem; height: 1.75rem; place-items: center; margin: -.375rem 0; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--muted-foreground); cursor: pointer; }
+.field-help-toggle::before { content: ""; position: absolute; width: 44px; height: 44px; } /* 44px tap area */
+.field-help-toggle[aria-expanded="true"] { border-color: var(--brass); color: var(--brass-strong); }

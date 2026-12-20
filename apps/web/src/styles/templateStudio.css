@@ -402,6 +402,7 @@
   .ts-studio .ts-actions .ts-save:hover:not(:disabled) { border-color: var(--ts-dark); background: var(--ts-dark); color: var(--ts-dark-ink); filter: brightness(1.12); }
   .ts-work { padding-bottom: calc(66px + env(safe-area-inset-bottom)); }
   .ts-panel-body { padding-bottom: 24px; }
+  .ts-tour .ts-btn, .ts-tour .ts-tour-skip { min-height: 44px; }
 }
 @media (max-width: 560px) {
   .ts-back { width: 44px; min-height: 44px; justify-content: center; padding: 0; }

@@ -4,8 +4,8 @@ import type { CafeWebsiteContentV3 } from "@habesha/contracts";
 
 export type EditorToolPage = "pages" | "templates" | "appearance" | "seo" | "settings" | "images";
 
-function NavigationAction({ active, icon: Icon, label, onClick, collapsed = false }: { active: boolean; icon: LucideIcon; label: string; onClick: () => void; collapsed?: boolean }) {
-  return <button aria-label={label} aria-current={active ? "page" : undefined} className={`editor-navigation-action group relative flex min-h-10 w-full items-center ${collapsed ? "justify-center px-1" : "gap-2.5 px-3"} rounded-lg py-2 text-left text-sm font-medium leading-5 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring ${active ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`} onClick={onClick} title={collapsed ? label : undefined} type="button"><span className="editor-navigation-action-icon grid size-5 shrink-0 place-items-center"><Icon aria-hidden="true" size={16} /></span><span className={`editor-navigation-label ${collapsed ? "editor-navigation-label--collapsed" : ""}`}>{label}</span></button>;
+function NavigationAction({ active, icon: Icon, label, onClick, collapsed = false, tour }: { active: boolean; icon: LucideIcon; label: string; onClick: () => void; collapsed?: boolean; tour?: string }) {
+  return <button aria-label={label} data-tour={tour} aria-current={active ? "page" : undefined} className={`editor-navigation-action group relative flex min-h-10 w-full items-center ${collapsed ? "justify-center px-1" : "gap-2.5 px-3"} rounded-lg py-2 text-left text-sm font-medium leading-5 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring ${active ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`} onClick={onClick} title={collapsed ? label : undefined} type="button"><span className="editor-navigation-action-icon grid size-5 shrink-0 place-items-center"><Icon aria-hidden="true" size={16} /></span><span className={`editor-navigation-label ${collapsed ? "editor-navigation-label--collapsed" : ""}`}>{label}</span></button>;
 }
 
 export function EditorNavigation({ content, category = "cafe", selectedSectionId, selectedPageId, toolPage, onSelectHome, onSelectHomeSection, onSelectMenu, onSelectTool, onSelectPage, onCreatePage, canCreatePages = true, collapsed = false, showCollapseControl = false, onToggleCollapsed }: {
@@ -62,7 +62,7 @@ export function EditorNavigation({ content, category = "cafe", selectedSectionId
     </section>
     <section aria-label={collapsed ? "Appearance and setup" : undefined} aria-labelledby={!collapsed ? "editor-appearance-heading" : undefined} className={collapsed ? "border-t border-border pt-2" : ""}>
       <h2 id="editor-appearance-heading" className="editor-navigation-heading px-2 pb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">Appearance &amp; Setup</h2>
-      <div className={collapsed ? "space-y-1" : "space-y-1.5"}><NavigationAction active={toolPage === "appearance" || toolPage === "templates"} collapsed={collapsed} icon={Palette} label="Design" onClick={() => onSelectTool("appearance")} /><NavigationAction active={toolPage === "images"} collapsed={collapsed} icon={Image} label="Image Library" onClick={() => onSelectTool("images")} /></div>
+      <div className={collapsed ? "space-y-1" : "space-y-1.5"}><NavigationAction active={toolPage === "appearance" || toolPage === "templates"} collapsed={collapsed} icon={Palette} label="Design" onClick={() => onSelectTool("appearance")} /><NavigationAction active={toolPage === "images"} collapsed={collapsed} icon={Image} label="Image Library" onClick={() => onSelectTool("images")} tour="images" /></div>
     </section>
   </nav>;
 }

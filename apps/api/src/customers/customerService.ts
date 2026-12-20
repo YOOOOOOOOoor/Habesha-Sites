@@ -46,6 +46,7 @@ export function buildCustomerWebsiteAccess(site: DashboardWebsiteAccessRow) {
     : "no_active_coverage";
   const effectiveLifecycle = {
     accountActive: site.owner_account_active === true,
+    acquisitionType: site.owner_acquisition_type,
     subscriptionState: accountStatus === "paid_active" ? "active" : accountStatus === "paid_grace" ? "grace" : accountStatus === "paid_expired" ? "expired" : site.owner_subscription_state ?? "",
     trialState: accountStatus === "trial_active" ? "active" : accountStatus === "trial_expired" ? "expired" : site.owner_trial_state ?? "",
   };

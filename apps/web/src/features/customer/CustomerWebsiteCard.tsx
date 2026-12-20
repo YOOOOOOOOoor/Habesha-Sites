@@ -6,6 +6,7 @@ import { CustomerPortalStatusBadge } from "@/components/CustomerPortalUI";
 import { getPublicWebsiteUrl } from "@/features/websites/publicWebsiteUrl";
 import { buttonClassName } from "@/components/ui/button";
 import { WebsiteThumbnail, websiteTemplateName } from "./WebsiteThumbnail";
+import { guidance } from "@/content/guidance";
 
 type CustomerWebsite = CustomerDashboard["websites"][number];
 function date(value: string) { return new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(value)); }
@@ -136,8 +137,9 @@ export function CustomerWebsiteCard({ website, compact = false, unpublishedChang
           <section className="sm:col-span-2" aria-label="Editing and publishing access"><h3 className="text-xs font-medium text-muted-foreground">Editing and publishing</h3><div className="mt-1 grid gap-2 text-[13px] sm:grid-cols-2"><p><span className="font-medium">Editing: {access.editing.available ? "Available" : "Unavailable"}</span>{!access.editing.available && <span className="mt-0.5 block text-xs leading-5 text-muted-foreground">{access.editing.reason === "subscription_inactive" && access.account.status === "manually_deactivated" ? "Editing is unavailable because Business Plus was manually deactivated. Start an active subscription or eligible trial to regain access." : access.editing.reason === "available" ? "" : editingReasons[access.editing.reason]}</span>}</p><p><span className="font-medium">Publishing: {access.publishing.available ? "Available" : "Unavailable"}</span>{!access.publishing.available && <span className="mt-0.5 block text-xs leading-5 text-muted-foreground">{access.publishing.reason === "subscription_inactive" && access.account.status === "manually_deactivated" ? "Publishing is unavailable because Business Plus was manually deactivated. Start an active subscription or eligible trial to regain access." : access.publishing.reason === "available" ? "" : publishingReasons[access.publishing.reason]}</span>}</p></div></section>
           {dates.some(([, value]) => value) && <dl className="grid gap-2 text-xs sm:col-span-2 sm:grid-cols-2">{dates.flatMap(([label, value]) => value ? [<div key={label}><dt className="text-muted-foreground">{label}</dt><dd className="mt-0.5 font-medium">{date(value)}</dd></div>] : [])}</dl>}
         </div>
-        {(hasOrders || canManage) && <nav aria-label={`Manage ${websiteName}`} className="flex flex-wrap items-center gap-1.5 border-t border-border pt-3">
+        {(hasOrders || canManage || hasPrimaryAccess) && <nav aria-label={`Manage ${websiteName}`} className="flex flex-wrap items-center gap-1.5 border-t border-border pt-3">
           {hasOrders && <Link className={manageLinkClass} to={`/customer/websites/${encodeURIComponent(website.id)}/orders`}><ShoppingBag aria-hidden="true" size={14}/>Orders</Link>}
+          {hasPrimaryAccess && <Link className={manageLinkClass} to={`/customer/websites/${encodeURIComponent(website.id)}/editor`}><Pencil aria-hidden="true" size={14}/>{guidance.actions.editWebsite}</Link>}
           {canManage && <>
             <Link className={manageLinkClass} to={`/customer/websites/${encodeURIComponent(website.id)}/settings`}><Settings aria-hidden="true" size={14}/>Settings</Link>
             <Link className={manageLinkClass} to={`/customer/websites/${encodeURIComponent(website.id)}/team`}><Users aria-hidden="true" size={14}/>Team</Link>
@@ -149,12 +151,12 @@ export function CustomerWebsiteCard({ website, compact = false, unpublishedChang
     </details>}
 
     <div className="flex min-h-14 items-center gap-1.5 border-t border-border px-4 py-2.5 sm:px-5">
-      {hasPrimaryAccess && <Link className={buttonClassName({ variant: "secondary", size: "sm" })} to={`/customer/websites/${encodeURIComponent(website.id)}/editor`}><Pencil aria-hidden="true" size={14}/>Edit website</Link>}
+      {hasPrimaryAccess && <Link className={buttonClassName({ variant: "secondary", size: "sm" })} to={`/customer/websites/${encodeURIComponent(website.id)}/editor`}><Pencil aria-hidden="true" size={14}/>{guidance.actions.editWebsite}</Link>}
       {isPublic && <a aria-label={`View website: ${websiteName} (opens public site in a new tab)`} className={buttonClassName({ variant: "ghost", size: "sm" })} href={publicUrl} rel="noreferrer" target="_blank"><ExternalLink aria-hidden="true" size={14}/>View website</a>}
       {hasActions && <div className="relative ml-auto shrink-0" ref={menuRef}>
         <button aria-controls={menuId} aria-expanded={menuOpen} aria-haspopup="menu" aria-label={`Website actions for ${websiteName}`} className="inline-flex size-9 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" onClick={() => setMenuOpen((open) => !open)} onKeyDown={openMenuFromKeyboard} ref={triggerRef} title="Website actions" type="button"><Ellipsis aria-hidden="true" size={19}/></button>
         {menuOpen && <div aria-label={`Actions for ${websiteName}`} className="absolute bottom-11 right-0 z-30 w-56 rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-overlay" id={menuId} onBlur={(event) => { if (!menuRef.current?.contains(event.relatedTarget as Node | null)) setMenuOpen(false); }} onKeyDown={onMenuKeyDown} role="menu">
-          {hasPrimaryAccess && <Link className={menuLinkClass} onClick={closeMenu} role="menuitem" to={`/customer/websites/${encodeURIComponent(website.id)}/editor`}><Pencil aria-hidden="true" size={16}/>Edit website</Link>}
+          {hasPrimaryAccess && <Link className={menuLinkClass} onClick={closeMenu} role="menuitem" to={`/customer/websites/${encodeURIComponent(website.id)}/editor`}><Pencil aria-hidden="true" size={16}/>{guidance.actions.editWebsite}</Link>}
           {!hasPrimaryAccess && hasViewerAccess && <Link className={menuLinkClass} onClick={closeMenu} role="menuitem" to={`/customer/websites/${encodeURIComponent(website.id)}/editor`}><Eye aria-hidden="true" size={16}/>View website</Link>}
           {access.website.status === "publicly_accessible" && <a aria-label={`View website: ${websiteName} (opens public site in a new tab)`} className={menuLinkClass} href={publicUrl} onClick={closeMenu} rel="noreferrer" role="menuitem" target="_blank"><ExternalLink aria-hidden="true" size={16}/>View website</a>}
           {canManage && <>
