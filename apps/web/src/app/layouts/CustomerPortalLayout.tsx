@@ -46,6 +46,25 @@ function navItemActive(id: string, pathname: string) {
   return id === "account" && (pathname === "/customer/account" || pathname === "/customer/settings");
 }
 
+const ONBOARDING_PATH = "/customer/onboarding";
+
+/**
+ * Until a self-registered customer creates their first website, every portal page sends them back to the
+ * setup wizard, which reopens at the step they left with their answers. Support stays reachable (the wizard
+ * opens it in a new tab). Accounts made by an administrator, and anyone with a website, are never redirected.
+ */
+export function firstWebsiteRedirect(pathname: string, search: string, setup: { needsFirstWebsite: boolean; selfService: boolean | undefined }): string | undefined {
+  if (!setup.needsFirstWebsite || setup.selfService !== true) return undefined;
+  if (pathname === ONBOARDING_PATH) return new URLSearchParams(search).get("create") === "1" ? ONBOARDING_PATH : undefined;
+  if (pathname === "/customer/support" || pathname.startsWith("/customer/support/")) return undefined;
+  return ONBOARDING_PATH;
+}
+
+/** The first-website wizard fills the whole screen, without the portal's sidebar, header or tab bar. */
+export function isFocusedOnboarding(pathname: string, search: string, selfService: boolean | undefined): boolean {
+  return pathname === ONBOARDING_PATH && new URLSearchParams(search).get("create") !== "1" && selfService !== false;
+}
+
 function customerPageTitle(pathname: string) {
   for (const section of sections) for (const item of section.items) if (navItemActive(item.id, pathname)) return item.label;
   if (pathname.startsWith("/customer/onboarding")) return "Website setup";
@@ -109,6 +128,8 @@ export function CustomerPortalLayout() {
   const navigate = useNavigate();
   const [dashboard, setDashboard] = useState<Awaited<ReturnType<typeof fetchCustomerDashboard>>>();
   const [needsFirstWebsite, setNeedsFirstWebsite] = useState(false);
+  /** Whether the customer registered themselves; undefined until their setup state has loaded. */
+  const [selfService, setSelfService] = useState<boolean>();
   const [entitlements, setEntitlements] = useState<Awaited<ReturnType<typeof fetchCustomerEntitlements>>>();
   const [dashboardError, setDashboardError] = useState<string>();
   const [entitlementsError, setEntitlementsError] = useState<string>();
@@ -199,6 +220,7 @@ export function CustomerPortalLayout() {
       const onboarding = await requestOnboarding(customerId, true);
       if (currentCustomerId.current === customerId && customerGeneration.current === requestedCustomerGeneration) {
         setNeedsFirstWebsite(!onboarding.complete && !onboarding.hasWebsite);
+        setSelfService(onboarding.selfService !== false);
       }
     } catch {
       // Keep existing state and let the next ordinary portal load retry; failed responses are not cached.
@@ -222,6 +244,7 @@ export function CustomerPortalLayout() {
     setDashboard(undefined);
     setEntitlements(undefined);
     setNeedsFirstWebsite(false);
+    setSelfService(undefined);
     setDashboardError(undefined);
     setEntitlementsError(undefined);
     setLoading(true);
@@ -232,6 +255,12 @@ export function CustomerPortalLayout() {
     if (!dashboard && !entitlements) setLoading(true);
     const requestCustomerGeneration = customerGeneration.current;
     const onboardingRequest = customerId ? requestOnboarding(customerId) : Promise.reject(new Error("Customer session is unavailable."));
+    // Setup state decides whether this customer belongs in the wizard, so apply it as soon as it arrives.
+    void onboardingRequest.then((onboarding) => {
+      if (!active || customerGeneration.current !== requestCustomerGeneration || currentCustomerId.current !== customerId) return;
+      setNeedsFirstWebsite(!onboarding.complete && !onboarding.hasWebsite);
+      setSelfService(onboarding.selfService !== false);
+    }, () => undefined);
     void Promise.allSettled([fetchCustomerDashboard(), fetchCustomerEntitlements(), onboardingRequest]).then(async ([dashboardResult, entitlementResult, onboardingResult]) => {
       if (!active || customerGeneration.current !== requestCustomerGeneration || currentCustomerId.current !== customerId) return;
       if (dashboardResult.status === "fulfilled") { setDashboard(dashboardResult.value); setDashboardError(undefined); }
@@ -276,8 +305,13 @@ export function CustomerPortalLayout() {
   }, [mobileOpen]);
   useEffect(() => { setMobileOpen(false); }, [location.pathname]);
 
+  const redirectTo = firstWebsiteRedirect(location.pathname, location.search, { needsFirstWebsite, selfService });
+  useEffect(() => {
+    if (redirectTo && redirectTo !== `${location.pathname}${location.search}`) navigate(redirectTo, { replace: true });
+  }, [location.pathname, location.search, navigate, redirectTo]);
+  const focused = isFocusedOnboarding(location.pathname, location.search, selfService);
+
   const supportNew = notifications.some((notification) => notification.type === "support_admin_reply" && !notification.readAt);
-  const portalState = useMemo(() => ({ customerId, dashboard, needsFirstWebsite, entitlements, notifications, unreadCount, unreadSupport: supportNew, loading, dashboardError, entitlementsError, notificationsError, retry: () => setLoadVersion((version) => version + 1), getOnboarding, invalidateOnboarding, refreshOnboarding, refreshNotifications }), [customerId, dashboard, needsFirstWebsite, entitlements, notifications, unreadCount, supportNew, loading, dashboardError, entitlementsError, notificationsError, getOnboarding, invalidateOnboarding, refreshOnboarding, refreshNotifications]);
 
   const signOut = async () => {
     setSignOutBusy(true);
@@ -288,8 +322,14 @@ export function CustomerPortalLayout() {
   };
 
   const openDrawer = (event: { currentTarget: HTMLElement }) => { drawerOpener.current = event.currentTarget; setMobileOpen(true); };
-  const requestSignOut = () => { setSignOutError(undefined); setMobileOpen(false); setSignOutConfirmOpen(true); };
+  const requestSignOut = useCallback(() => { setSignOutError(undefined); setMobileOpen(false); setSignOutConfirmOpen(true); }, []);
+  const portalState = useMemo(() => ({ customerId, dashboard, needsFirstWebsite, entitlements, notifications, unreadCount, unreadSupport: supportNew, loading, dashboardError, entitlementsError, notificationsError, retry: () => setLoadVersion((version) => version + 1), getOnboarding, invalidateOnboarding, refreshOnboarding, refreshNotifications, requestSignOut, firstWebsiteSetup: needsFirstWebsite && selfService === true }), [customerId, dashboard, needsFirstWebsite, entitlements, notifications, unreadCount, supportNew, loading, dashboardError, entitlementsError, notificationsError, getOnboarding, invalidateOnboarding, refreshOnboarding, refreshNotifications, requestSignOut, selfService]);
   const navigation = <CustomerPortalNavigation pathname={location.pathname} unreadCount={unreadCount} onNavigate={() => setMobileOpen(false)} onSignOut={requestSignOut} signOutError={signOutError} />;
+
+  const signOutDialog = signOutConfirmOpen && <CustomerSignOutDialog busy={signOutBusy} error={signOutError} onCancel={() => { if (!signOutBusy) setSignOutConfirmOpen(false); }} onConfirm={() => void signOut()} />;
+  if (focused) return <CustomerPortalContext.Provider value={portalState}>
+    <div className="customer-portal customer-portal--focused min-h-screen w-full min-w-0 overflow-x-clip bg-background text-foreground"><Outlet/>{signOutDialog}</div>
+  </CustomerPortalContext.Provider>;
 
   return <CustomerPortalContext.Provider value={portalState}>
     <div className="customer-portal min-h-screen w-full min-w-0 overflow-x-clip bg-background text-foreground">
@@ -318,7 +358,7 @@ export function CustomerPortalLayout() {
         <div className="relative"><PortalSidebarBrand href="/" caption="Customer workspace"/><button aria-label="Close customer navigation" className="absolute right-3 top-3 inline-flex size-10 items-center justify-center rounded-lg text-secondary-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" onClick={() => setMobileOpen(false)} ref={drawerCloseRef} type="button"><X size={18}/></button></div>
         <div className="portal-sidebar-scroll">{navigation}</div>
       </div></div>}
-      {signOutConfirmOpen && <CustomerSignOutDialog busy={signOutBusy} error={signOutError} onCancel={() => { if (!signOutBusy) setSignOutConfirmOpen(false); }} onConfirm={() => void signOut()} />}
+      {signOutDialog}
     </div>
   </CustomerPortalContext.Provider>;
 }

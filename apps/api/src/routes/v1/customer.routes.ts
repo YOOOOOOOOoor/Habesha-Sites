@@ -250,8 +250,8 @@ export function createCustomerRouter(getPool: GetPool, receiptStorage: MediaStor
   router.put("/guides/:guideKey", requireSessionCsrf, validateRequest({ params: z.object({ guideKey: CustomerGuideKeySchema }).strict(), body: CustomerGuideProgressInputSchema }), async (request, response, next) => {
     try {
       const { guideKey } = response.locals.validated?.params as { guideKey: CustomerGuideKey };
-      const { outcome } = response.locals.validated?.body as z.infer<typeof CustomerGuideProgressInputSchema>;
-      response.status(200).json(makeApiSuccessResponse(await saveCustomerGuideProgress(request.authenticatedUser!.id, guideKey, outcome, getPool), "Tour progress saved."));
+      const state = response.locals.validated?.body as z.infer<typeof CustomerGuideProgressInputSchema>;
+      response.status(200).json(makeApiSuccessResponse(await saveCustomerGuideProgress(request.authenticatedUser!.id, guideKey, state, getPool), "Guide progress saved."));
     } catch (error) { next(error); }
   });
 

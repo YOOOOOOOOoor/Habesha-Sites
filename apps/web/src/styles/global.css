@@ -1016,3 +1016,10 @@ a {
 .field-help-toggle { position: relative; display: inline-grid; width: 1.75rem; height: 1.75rem; place-items: center; margin: -.375rem 0; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--muted-foreground); cursor: pointer; }
 .field-help-toggle::before { content: ""; position: absolute; width: 44px; height: 44px; } /* 44px tap area */
 .field-help-toggle[aria-expanded="true"] { border-color: var(--brass); color: var(--brass-strong); }
+
+/* The creation wizard's walkthrough: the highlighted field gets a ring, its card sits right under it. */
+.wizard-guide-spot { border-radius: 1rem; transition: box-shadow .2s ease, background-color .2s ease; }
+.wizard-guide-spot[data-guide-active] { margin: -.625rem; padding: .625rem; background: color-mix(in srgb, var(--primary) 4%, transparent); box-shadow: 0 0 0 2px var(--primary), 0 0 0 7px color-mix(in srgb, var(--primary) 14%, transparent); }
+.wizard-guide-card { margin-top: .875rem; border: 1px solid color-mix(in srgb, var(--primary) 30%, var(--border)); border-radius: .875rem; background: color-mix(in srgb, var(--primary) 6%, var(--card)); padding: .875rem 1rem 1rem; animation: wizard-guide-in .22s ease-out; }
+@keyframes wizard-guide-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .wizard-guide-spot { transition: none; } .wizard-guide-card { animation: none; } }

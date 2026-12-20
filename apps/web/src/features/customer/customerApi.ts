@@ -13,7 +13,7 @@ import {
   CustomerWebsiteReviewCollectionSchema,
   type CustomerReviewInput, type CustomerReview,
 } from "@habesha/contracts";
-import { CustomerGuideProgressInputSchema, CustomerGuideProgressSchema, PublicGeneratedTemplateCollectionSchema, type CustomerGuideKey } from "@habesha/contracts";
+import { CustomerGuideProgressInputSchema, CustomerGuideProgressSchema, PublicGeneratedTemplateCollectionSchema, type CustomerGuideKey, type CustomerGuideOutcome } from "@habesha/contracts";
 import { apiClient } from "@/lib/apiClient";
 import { apiSuccessDataOf, prepareCustomerOnboardingProgress } from "@/features/customer/customerApiResponse";
 
@@ -86,8 +86,9 @@ export async function fetchCustomerGuideProgress(guideKey: CustomerGuideKey, sig
   return CustomerGuideProgressSchema.parse(apiSuccessDataOf(response.data));
 }
 
-export async function saveCustomerGuideProgress(guideKey: CustomerGuideKey, outcome: "completed" | "skipped") {
-  const response = await apiClient.put(`/customer/guides/${guideKey}`, CustomerGuideProgressInputSchema.parse({ outcome }));
+/** Saves the guide's whole state: an outcome, or (outcome null) the step a resumable guide is on. */
+export async function saveCustomerGuideProgress(guideKey: CustomerGuideKey, outcome: CustomerGuideOutcome | null, step?: string | null) {
+  const response = await apiClient.put(`/customer/guides/${guideKey}`, CustomerGuideProgressInputSchema.parse(step === undefined ? { outcome } : { outcome, step }));
   return CustomerGuideProgressSchema.parse(apiSuccessDataOf(response.data));
 }
 

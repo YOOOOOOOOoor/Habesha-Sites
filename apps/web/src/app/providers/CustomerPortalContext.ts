@@ -19,6 +19,10 @@ export interface CustomerPortalState {
   invalidateOnboarding?(): void;
   refreshOnboarding?(): Promise<void>;
   refreshNotifications(): Promise<void>;
+  /** Opens the portal's sign-out confirmation (the focused first-website setup has no menu to sign out from). */
+  requestSignOut?(): void;
+  /** A self-registered customer who has not created their first website yet: the portal keeps them in setup. */
+  firstWebsiteSetup?: boolean;
 }
 
 export const CustomerPortalContext = createContext<CustomerPortalState | undefined>(undefined);

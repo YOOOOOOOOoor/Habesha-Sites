@@ -29,9 +29,10 @@ export const CustomerOnboardingStateSchema = z.object({
   data: CustomerOnboardingDataSchema.partial(),
   complete: z.boolean(),
   hasWebsite: z.boolean(),
+  /** The customer registered themselves (not created by an administrator); only they get the focused first-website setup. */
+  selfService: z.boolean().optional(),
 }).strict();
 
-/** Guided tours whose finished/skipped state is kept per customer on the server (shared across devices). */
 /**
  * Image limits for a free (unpaid, self-registered) draft, across all of the account's websites.
  * Paid plans and trials keep the per-website limits (100 images, 50 MiB, 5 MiB each).
@@ -40,15 +41,22 @@ export const FREE_DRAFT_MEDIA_LIMITS = { maxImages: 20, maxFileBytes: 3 * 1024 *
 export const FREE_DRAFT_MEDIA_ERROR_CODES = ["FREE_IMAGE_TOO_LARGE", "FREE_IMAGE_LIMIT_REACHED", "FREE_STORAGE_LIMIT_REACHED"] as const;
 export type FreeDraftMediaErrorCode = (typeof FREE_DRAFT_MEDIA_ERROR_CODES)[number];
 
-export const CustomerGuideKeySchema = z.enum(["editor_tour"]);
-export const CustomerGuideOutcomeSchema = z.enum(["completed", "skipped"]);
+/** Guided tours whose state is kept per customer on the server (shared across devices). */
+export const CustomerGuideKeySchema = z.enum(["editor_tour", "wizard_guide"]);
+/** "hidden": the customer closed the walkthrough for now and can bring it back. */
+export const CustomerGuideOutcomeSchema = z.enum(["completed", "skipped", "hidden"]);
+export const CustomerGuideStepSchema = z.string().regex(/^[a-z][a-z-]{0,39}$/u);
 export const CustomerGuideProgressSchema = z.object({
   guideKey: CustomerGuideKeySchema,
-  /** null until the customer first finishes or skips the guide. */
+  /** null until the customer finishes, skips or hides the guide. */
   outcome: CustomerGuideOutcomeSchema.nullable(),
+  /** The step a resumable guide (the creation wizard's) is on. */
+  step: CustomerGuideStepSchema.nullable().optional(),
   updatedAt: z.string().datetime({ offset: true }).nullable(),
 }).strict();
-export const CustomerGuideProgressInputSchema = z.object({ outcome: CustomerGuideOutcomeSchema }).strict();
+/** The whole state is written each time: outcome null with a step means "in progress at this step". */
+export const CustomerGuideProgressInputSchema = z.object({ outcome: CustomerGuideOutcomeSchema.nullable(), step: CustomerGuideStepSchema.nullable().optional() }).strict();
+export type CustomerGuideOutcome = z.infer<typeof CustomerGuideOutcomeSchema>;
 export type CustomerGuideKey = z.infer<typeof CustomerGuideKeySchema>;
 export type CustomerGuideProgress = z.infer<typeof CustomerGuideProgressSchema>;
 

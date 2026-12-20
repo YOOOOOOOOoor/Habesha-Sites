@@ -296,3 +296,13 @@ test("onboarding completion is written transactionally and fails if a pending ac
   const inconsistentClient = await inconsistent.getPool().connect();
   await assert.rejects(markCustomerOnboardingComplete(inconsistentClient, customerId, websiteId), { code: "ONBOARDING_COMPLETION_FAILED" });
 });
+
+test("onboarding state says whether the customer registered themselves, so only they get the focused first-website setup", async () => {
+  const row = { onboarding_step: 1, onboarding_data: {}, onboarding_status: "pending", has_website: false };
+  for (const [acquisition, expected] of [["self_service", true], ["admin_created", false], [null, true]] as const) {
+    const fake = fakePool((sql) => sql.includes("FROM public.users AS customer") ? [{ ...row, acquisition_type: acquisition }] : []);
+    const state = await getCustomerOnboarding(customerId, fake.getPool);
+    assert.equal(state.selfService, expected, String(acquisition));
+    assert.match(fake.calls[0]!.sql, /FROM public\.customer_lifecycles AS lifecycle WHERE lifecycle\.customer_id = customer\.id/u);
+  }
+});

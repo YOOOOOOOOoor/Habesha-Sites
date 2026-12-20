@@ -107,9 +107,11 @@ export async function getCustomerOnboarding(customerId: string, getPool: GetPool
       onboarding_data: unknown;
       onboarding_status: "pending" | "complete";
       has_website: boolean;
+      acquisition_type?: string | null;
     }>(
       `SELECT customer.onboarding_step, customer.onboarding_data, customer.onboarding_status,
-         EXISTS (SELECT 1 FROM public.website_memberships AS membership WHERE membership.user_id = customer.id AND membership.role = 'owner') AS has_website
+         EXISTS (SELECT 1 FROM public.website_memberships AS membership WHERE membership.user_id = customer.id AND membership.role = 'owner') AS has_website,
+         (SELECT lifecycle.acquisition_type FROM public.customer_lifecycles AS lifecycle WHERE lifecycle.customer_id = customer.id) AS acquisition_type
        FROM public.users AS customer
        WHERE customer.id = $1 AND customer.platform_role = 'client' AND customer.is_active = true`,
       [customerId],
@@ -121,6 +123,8 @@ export async function getCustomerOnboarding(customerId: string, getPool: GetPool
       data: CustomerOnboardingDataSchema.partial().parse(row.onboarding_data),
       complete: row.onboarding_status === "complete" || row.has_website,
       hasWebsite: row.has_website,
+      // Accounts made by an administrator keep the ordinary portal; only self-registered ones get the focused setup.
+      selfService: row.acquisition_type !== "admin_created",
     });
   } finally { client.release(); }
 }
