@@ -47,6 +47,7 @@
     "typecheck:contracts": "npm run typecheck --workspace=@habesha/contracts",
     "verify:ssr": "npm run verify:ssr --workspace=@habesha/web",
     "test:integration:api": "npm run test:integration --workspace=@habesha/api",
-    "test:email-deliveries": "npm run test:email-deliveries --workspace=@habesha/api"
+    "test:email-deliveries": "npm run test:email-deliveries --workspace=@habesha/api",
+    "test:vercel": "npm run test:deploy-config --workspace=@habesha/api"
   }
 }

@@ -64,7 +64,7 @@ test("login proxy debug log reports addressing, including for requests the HTTPS
   await withServer(productionLoginApp(false, (line) => lines.push(line)), async (baseUrl) => {
     const response = await fetch(`${baseUrl}/api/v1/auth/login`, {
       method: "POST",
-      headers: { "x-forwarded-for": "198.51.100.24", "x-forwarded-proto": "https", "content-type": "application/json" },
+      headers: { "x-forwarded-for": "198.51.100.24, 203.0.113.7", "x-forwarded-proto": "https", "x-forwarded-host": "app.example.test", origin: "https://app.example.test", "content-type": "application/json" },
       body: JSON.stringify({ email: "admin@example.test", password: "not-logged" }),
     });
     assert.equal((await response.json() as { code?: string }).code, "HTTPS_REQUIRED");
@@ -73,7 +73,11 @@ test("login proxy debug log reports addressing, including for requests the HTTPS
   const entry = JSON.parse(lines[0]) as Record<string, unknown>;
   assert.equal(entry.event, "auth_login_proxy_debug");
   assert.match(String(entry.remoteAddress), /127\.0\.0\.1/u);
-  assert.equal(entry.xForwardedFor, "198.51.100.24");
+  assert.equal(entry.xForwardedFor, "198.51.100.24, 203.0.113.7");
+  assert.equal(entry.xForwardedForEntries, 2);
+  assert.equal(entry.xForwardedHost, "app.example.test");
+  assert.equal(entry.origin, "https://app.example.test");
+  assert.match(String(entry.host), /^127\.0\.0\.1:\d+$/u);
   assert.equal(entry.xForwardedProto, "https");
   assert.equal(entry.secure, false);
   assert.doesNotMatch(lines[0], /not-logged|admin@example/u);

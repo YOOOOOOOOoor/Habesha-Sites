@@ -1,0 +1,62 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "npm ci",
+  "buildCommand": "npm run build:contracts && npm run build:client",
+  "outputDirectory": "apps/web/dist/client",
+  "redirects": [
+    { "source": "/templates", "destination": "/#templates", "statusCode": 301 },
+    { "source": "/templates/", "destination": "/#templates", "statusCode": 301 },
+    { "source": "/customer/login", "destination": "/login", "statusCode": 301 },
+    { "source": "/customer/login/", "destination": "/login", "statusCode": 301 },
+    { "source": "/customer/register", "destination": "/register", "statusCode": 301 },
+    { "source": "/customer/register/", "destination": "/register", "statusCode": 301 }
+  ],
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "https://habesha-sites-staging.onrender.com/api/:path*" },
+    { "source": "/site/:path*", "destination": "https://habesha-sites-staging.onrender.com/site/:path*" },
+    { "source": "/media/:path*", "destination": "https://habesha-sites-staging.onrender.com/media/:path*" },
+    { "source": "/admin/:path*", "destination": "https://habesha-sites-staging.onrender.com/admin/:path*" },
+    { "source": "/robots.txt", "destination": "https://habesha-sites-staging.onrender.com/robots.txt" },
+    { "source": "/sitemap.xml", "destination": "https://habesha-sites-staging.onrender.com/sitemap.xml" },
+    { "source": "/assets/:path*", "destination": "https://habesha-sites-staging.onrender.com/assets/:path*" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ],
+  "headers": [
+    {
+      "source": "/:path((?!api/|site/|site$|media/|admin/|admin$|robots\\.txt$|sitemap\\.xml$).*)",
+      "headers": [
+        { "key": "Content-Security-Policy", "value": "default-src 'self';base-uri 'self';font-src 'self' https://fonts.gstatic.com data:;form-action 'self';frame-ancestors 'self';img-src 'self' data: blob: https://tiles.openfreemap.org https://res.cloudinary.com;object-src 'none';script-src 'self';script-src-attr 'none';style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;upgrade-insecure-requests;connect-src 'self' https://tiles.openfreemap.org;worker-src 'self' blob:" },
+        { "key": "Cross-Origin-Opener-Policy", "value": "same-origin" },
+        { "key": "Cross-Origin-Resource-Policy", "value": "same-origin" },
+        { "key": "Origin-Agent-Cluster", "value": "?1" },
+        { "key": "Referrer-Policy", "value": "no-referrer" },
+        { "key": "Strict-Transport-Security", "value": "max-age=31536000; includeSubDomains" },
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "X-DNS-Prefetch-Control", "value": "off" },
+        { "key": "X-Download-Options", "value": "noopen" },
+        { "key": "X-Frame-Options", "value": "SAMEORIGIN" },
+        { "key": "X-Permitted-Cross-Domain-Policies", "value": "none" },
+        { "key": "X-XSS-Protection", "value": "0" }
+      ]
+    },
+    {
+      "source": "/:path(assets/.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+      ]
+    },
+    {
+      "source": "/:path((?!api/|site/|site$|media/|admin/|admin$|robots\\.txt$|sitemap\\.xml$|assets/).*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache" }
+      ]
+    },
+    {
+      "source": "/:path(api/.*|site|site/.*|media/.*|admin|admin/.*)",
+      "headers": [
+        { "key": "x-vercel-enable-rewrite-caching", "value": "0" }
+      ]
+    }
+  ]
+}

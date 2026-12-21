@@ -3,6 +3,7 @@ import { z } from "zod";
 import { AnalyticsEventInputSchema, AnalyticsQuerySchema, AnalyticsReportSchema, PublicRatingSummariesSchema, PublicReviewInputSchema, ReviewModerationInputSchema, SupportAssignmentSchema, SupportConversationCreateSchema, SupportListQuerySchema, SupportMessageInputSchema, SupportStatusUpdateSchema, makeApiSuccessResponse, parseMenuItemRouteKey } from "@habesha/contracts";
 import type { ManagedDatabasePool } from "../../database/pool.js";
 import { requireAuthenticatedAdmin, requireAuthenticatedUser, requireSessionCsrf } from "../../auth/authMiddleware.js";
+import { env } from "../../config/env.js";
 import { ApiError } from "../../errors/apiError.js";
 import { validateRequest } from "../../middleware/validateRequest.js";
 import { assignSupport, createSupportConversation, enforceEngagementRateLimit, getSupportUnreadCount, listSupport, listSupportAssignees, readSupport, replySupport, setSupportStatus } from "../../customers/engagementService.js";
@@ -10,6 +11,8 @@ import { getAnalytics, listOwnerReviews, listPublicRatingSummaries, listPublicRe
 import { randomUUID } from "node:crypto";
 
 type GetPool=()=>Pick<ManagedDatabasePool,"connect">;
+/** A referrer from the platform itself: the host the request reached or the public origin's host (behind Vercel, Host is the API's own host name). */
+function isOwnHost(referrerHost:string,requestHost:string|undefined):boolean{return referrerHost===requestHost||referrerHost===new URL(env.CORS_ORIGIN).host;}
 const slugParams=z.object({slug:z.string().max(63).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u)}).strict();
 const websiteParams=z.object({websiteId:z.uuid()}).strict();
 
@@ -51,7 +54,7 @@ export function createAnalyticsRouter(getPool:GetPool){
     :segments[0]==="menu"?"/menu/item"
       :segments[0]==="products"&&segments[1]&&safeSlug.test(segments[1])?`/products/${segments[1]}`
         :segments.length>0&&segments.at(-1)&&safeSlug.test(segments.at(-1)!)?`/page/${segments.at(-1)}`:"/page";
-  let externalReferrer=b.referrer;try{if(externalReferrer&&new URL(externalReferrer).host===req.get("host"))externalReferrer=undefined;}catch{externalReferrer=undefined;}
+  let externalReferrer=b.referrer;try{if(externalReferrer&&isOwnHost(new URL(externalReferrer).host,req.get("host")))externalReferrer=undefined;}catch{externalReferrer=undefined;}
   const menuRoute = b.path.startsWith("/menu/") ? parseMenuItemRouteKey(b.path.slice("/menu/".length)) : undefined;
   const item = menuRoute && b.menuCategoryId === menuRoute[0] && b.menuItemId === menuRoute[1] && b.menuItemName
     ? { categoryId: menuRoute[0], itemId: menuRoute[1], name: b.menuItemName }
