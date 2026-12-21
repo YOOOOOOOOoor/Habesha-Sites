@@ -100,6 +100,20 @@ export const guidance = {
     },
     create: "Create my website draft",
     creating: "Creating your draft…",
+    /** Short messages under a field that needs fixing (the toast says how many). */
+    fieldErrors: {
+      websiteType: "Choose the type that fits your business.",
+      businessName: "Enter your business name.",
+      description: "Write a sentence or two about your business.",
+      phone: "Check the phone number. Example: +251 91 123 4567.",
+      email: "Check the email address. Example: hello@bunahouse.et.",
+      slug: "Choose an available website address.",
+    },
+    errors: {
+      saveFailed: "Your progress could not be saved.",
+      loadFailed: "We couldn’t load your saved setup. Please refresh to try again.",
+      personalTemplate: "Choose a Personal template before creating your website.",
+    },
     /** The focused setup's header: no portal menu, only help and sign-out. */
     header: {
       needHelp: "Need help?",
@@ -131,6 +145,8 @@ export const guidance = {
     hide: "Hide guide",
     show: "Show guide",
     useSuggestion: (slug: string) => `Use /site/${slug}`,
+    /** Shown (as a toast) when suggestions are asked for before a website type is chosen. */
+    needType: "Choose your website type first so we can suggest names and descriptions.",
     recommended: {
       "cafe-bakery": "Popular for cafés",
       restaurant: "Popular for restaurants",
@@ -144,7 +160,7 @@ export const guidance = {
       },
       "business-name": {
         title: "What’s your business called?",
-        body: "Type the name on your sign or menu, then press Enter. Or tap a suggestion and change it.",
+        body: "Type the name on your sign, then press Enter. Or tap one and change it:",
         blocked: "Type your business name first, or tap a suggestion.",
         suggestions: {
           "cafe-bakery": ["Buna House Café", "Selam Bakery", "Addis Coffee Corner"],
@@ -154,8 +170,9 @@ export const guidance = {
         } satisfies Record<TypeKey, readonly string[]>,
       },
       "website-type": {
-        title: "What kind of business is it?",
-        body: "Tap the card that fits best. It sets your designs and prices, and can’t be changed later.",
+        title: "Start with your website type",
+        body: "Tap the card that fits best. It sets your designs, prices and our suggestions, and can’t be changed later.",
+        blocked: "Tap the type that fits your business first.",
         questions: {
           restaurant: "Full meals, lunch or dinner: Restaurant",
           "cafe-bakery": "Coffee, pastries or light food: Café & Bakery",
@@ -165,30 +182,31 @@ export const guidance = {
       },
       description: {
         title: "Describe your business in a sentence or two",
-        body: "Say what you offer and what makes you special. Tap an example to start from, then edit it.",
+        body: "Say what you offer and what makes you special. Tap an idea to start, then make it yours:",
         blocked: "Write a short description, or tap an example to start from.",
+        /** Short chips in the bubble; tapping one puts the full sentence in the field. */
         examples: {
           "cafe-bakery": [
-            "Freshly roasted Ethiopian coffee, warm pastries and a quiet corner to work or catch up with friends.",
-            "Our family bakery bakes bread, cakes and dabo every morning, with traditional coffee ceremonies on weekends.",
-            "Specialty coffee from Sidamo and Yirgacheffe, brewed to order, with homemade cakes and light lunches.",
+            { label: "Coffee & pastries", text: "Freshly roasted Ethiopian coffee, warm pastries and a quiet corner to work or catch up with friends." },
+            { label: "Family bakery", text: "Our family bakery bakes bread, cakes and dabo every morning, with traditional coffee ceremonies on weekends." },
+            { label: "Specialty coffee", text: "Specialty coffee from Sidamo and Yirgacheffe, brewed to order, with homemade cakes and light lunches." },
           ],
           restaurant: [
-            "Traditional Ethiopian dishes made from family recipes, served on fresh injera in a warm, welcoming dining room.",
-            "From doro wat to tibs and fasting platters, we cook every dish fresh for lunch, dinner and celebrations.",
-            "A relaxed restaurant for families and friends, with Ethiopian favourites, grills and a full coffee ceremony.",
+            { label: "Family recipes", text: "Traditional Ethiopian dishes made from family recipes, served on fresh injera in a warm, welcoming dining room." },
+            { label: "Doro wat & tibs", text: "From doro wat to tibs and fasting platters, we cook every dish fresh for lunch, dinner and celebrations." },
+            { label: "Grill & coffee", text: "A relaxed restaurant for families and friends, with Ethiopian favourites, grills and a full coffee ceremony." },
           ],
           personal: [
-            "Wedding, portrait and event photographer in Addis Ababa, capturing natural moments you will want to keep.",
-            "Graphic designer helping small businesses with logos, menus and social media designs that get noticed.",
-            "Certified English tutor offering one-to-one and small group lessons for students and professionals.",
+            { label: "Photographer", text: "Wedding, portrait and event photographer in Addis Ababa, capturing natural moments you will want to keep." },
+            { label: "Designer", text: "Graphic designer helping small businesses with logos, menus and social media designs that get noticed." },
+            { label: "Tutor", text: "Certified English tutor in Addis Ababa offering one-to-one and small group lessons for students and professionals." },
           ],
           "e-commerce": [
-            "Handmade baskets, scarves and jewellery from Ethiopian artisans, delivered across Addis Ababa.",
-            "Quality Ethiopian coffee beans, roasted weekly and delivered to your door or office.",
-            "Everyday clothing in traditional fabrics, made in small batches by local tailors.",
+            { label: "Handmade crafts", text: "Handmade baskets, scarves and jewellery from Ethiopian artisans, delivered across Addis Ababa." },
+            { label: "Coffee beans", text: "Quality Ethiopian coffee beans from Sidamo and Guji, roasted weekly and delivered to your door or office." },
+            { label: "Habesha clothing", text: "Everyday clothing and habesha kemis in traditional fabrics, made in small batches by local tailors." },
           ],
-        } satisfies Record<TypeKey, readonly string[]>,
+        } satisfies Record<TypeKey, readonly { label: string; text: string }[]>,
       },
       contact: {
         title: "How can customers reach you?",

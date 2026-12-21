@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router";
 import { ArrowLeft, Copy, Crown, Eye, MailPlus, Pencil, RefreshCw, Users } from "lucide-react";
 import type { TeamInvitation, TeamMember } from "@habesha/contracts";
 import { ApiError } from "@/lib/apiClient";
+import { notify } from "@/lib/notify";
 import { createWebsiteInvitation, fetchWebsiteInvitationLink, fetchWebsiteInvitations, fetchWebsiteTeam, removeWebsiteMember, replaceWebsiteInvitation, revokeWebsiteInvitation, updateWebsiteMemberRole } from "@/features/customer/teamApi";
 import { copyTeamInvitationLink, invitationCountdown } from "@/features/customer/teamInvitationPresentation";
 import { CustomerPortalAvatar, CustomerPortalButton, CustomerPortalCard, CustomerPortalCardHead, CustomerPortalPageHeader, CustomerPortalState, CustomerPortalStatusBadge } from "@/components/CustomerPortalUI";
@@ -15,6 +16,10 @@ type Capacity = { limit: number | null; members: number; pendingInvitations: num
 type RequestFailure = { message: string; requestId?: string };
 function invitationStatus(status: TeamInvitation["status"], expiresAt: string) { return status === "pending" && Date.parse(expiresAt) <= Date.now() ? "expired" : status; }
 function requestFailure(cause: unknown, fallback: string): RequestFailure { return { message: cause instanceof Error ? cause.message : fallback, ...(cause instanceof ApiError && cause.requestId ? { requestId: cause.requestId } : {}) }; }
+/** A red toast for a failed team action, keeping the request ID support may ask for. */
+function notifyTeamFailure(cause: unknown, fallback: string, retry?: () => void) {
+  notify.failure(cause, fallback, { retry, ...(cause instanceof ApiError && cause.requestId ? { description: `Request ID: ${cause.requestId}` } : {}) });
+}
 function date(value: string) { return new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(value)); }
 function dateTime(value: string) { return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" }).format(new Date(value)); }
 function InvitationCountdown({ expiresAt, onExpired }: { expiresAt: string; onExpired: () => void }) {
@@ -52,7 +57,6 @@ export function WebsiteTeamPage() {
   const [memberLoading, setMemberLoading] = useState(true);
   const [invitationLoading, setInvitationLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<RequestFailure>();
   const [memberError, setMemberError] = useState<RequestFailure>();
   const [invitationError, setInvitationError] = useState<RequestFailure>();
   const [notice, setNotice] = useState<string>();
@@ -64,7 +68,7 @@ export function WebsiteTeamPage() {
     const version = ++loadVersion.current;
     setLoadedWebsiteId(websiteId);
     if (!background) { setMembers([]); setInvitations([]); setCapacity(undefined); setMemberLoading(true); setInvitationLoading(true); }
-    setError(undefined); setMemberError(undefined); setInvitationError(undefined);
+    setMemberError(undefined); setInvitationError(undefined);
     const teamRequest = fetchWebsiteTeam(websiteId).then((team) => {
       if (version !== loadVersion.current) return;
       setMembers(team.members); setCapacity(team.capacity); setMemberError(undefined);
@@ -99,19 +103,22 @@ export function WebsiteTeamPage() {
   }, [load, ownerAccess]);
 
   const run = async (action: () => Promise<unknown>, success: string) => {
-    setBusy(true); setError(undefined); setNotice(undefined);
+    setBusy(true); setNotice(undefined);
     try { await action(); setNotice(success); await load(); }
-    catch (cause) { setError(requestFailure(cause, "The team change could not be completed.")); }
+    catch (cause) { notifyTeamFailure(cause, "The team change could not be completed.", () => void run(action, success)); }
     finally { setBusy(false); }
   };
   const invite = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault(); setBusy(true); setError(undefined); setNotice(undefined);
+    event.preventDefault(); await sendInvitation();
+  };
+  const sendInvitation = async () => {
+    setBusy(true); setNotice(undefined);
     try {
       const result = await createWebsiteInvitation(websiteId, { email, role });
       setEmail("");
       setNotice(result.delivery === "email_sent" ? "Invitation emailed. Use Show link in the Invitations table if you need to share it manually." : "Invitation created. Use Show link in the Invitations table to share it.");
       await load();
-    } catch (cause) { setError(requestFailure(cause, "The invitation could not be created.")); }
+    } catch (cause) { notifyTeamFailure(cause, "The invitation could not be created.", () => void sendInvitation()); }
     finally { setBusy(false); }
   };
   const changeRole = (member: TeamMember, next: "editor" | "viewer") => void run(() => updateWebsiteMemberRole(websiteId, member.userId, next), `${member.displayName} is now a ${next}.`);
@@ -120,7 +127,7 @@ export function WebsiteTeamPage() {
     if (invitationLinks[invitation.id]) { setInvitationLinks((current) => { const next = { ...current }; delete next[invitation.id]; return next; }); return; }
     setLinkBusyId(invitation.id); setLinkErrors((current) => { const next = { ...current }; delete next[invitation.id]; return next; });
     try { const link = await fetchWebsiteInvitationLink(websiteId, invitation.id); setInvitationLinks((current) => ({ ...current, [invitation.id]: { invitationUrl: link.invitationUrl, expiresAt: link.expiresAt } })); }
-    catch (cause) { setLinkErrors((current) => ({ ...current, [invitation.id]: cause instanceof Error ? cause.message : "Invitation link could not be retrieved." })); }
+    catch (cause) { notifyTeamFailure(cause, "Invitation link could not be retrieved.", () => void toggleInvitationLink(invitation)); }
     finally { setLinkBusyId(undefined); }
   };
   const copyLink = async (id: string, url: string) => {
@@ -146,7 +153,6 @@ export function WebsiteTeamPage() {
 
   return <div className="space-y-5">
     <CustomerPortalPageHeader title="Team management" description={siteName ? <><span className="font-medium text-foreground">{siteName}</span> · Invite collaborators and manage their access to this website.</> : "Invite collaborators and manage their access to this website."} actions={<><Link className={buttonClassName({ variant: "secondary" })} to="/customer/team"><ArrowLeft aria-hidden="true" size={15}/>All teams</Link><button aria-label="Refresh team" className={buttonClassName({ variant: "secondary", className: "w-9 px-0 pointer-coarse:w-11" })} disabled={busy} onClick={() => void load()} type="button"><RefreshCw aria-hidden="true" size={15}/></button></>}/>
-    {error && <div role="alert" className={alertClassName({ tone: "danger" })}>{error.message}{error.requestId && <span className="mt-1 block text-xs">Request ID: {error.requestId}</span>}</div>}
     {notice && <p className={alertClassName({ tone: "success" })} role="status">{notice}</p>}
     {portal.loading && !portal.dashboard ? <CustomerPortalState kind="loading" title="Checking website access"/> : !ownerAccess ? <CustomerPortalState kind="error" title="Team management is owner-only">Only the website Owner can manage members and invitations.<div><Link className={buttonClassName({ variant: "secondary", className: "mt-4" })} to="/customer/team"><ArrowLeft size={15}/>Back to Team</Link></div></CustomerPortalState> : !currentWebsiteLoaded ? <CustomerPortalState kind="loading" title="Loading website team" /> : <>
       <CustomerPortalCard padding="none">

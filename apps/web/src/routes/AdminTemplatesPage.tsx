@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { notify } from "@/lib/notify";
 import { Eye, EyeOff, Pencil } from "lucide-react";
 import { Link, useParams } from "react-router";
 import { PageHeader } from "@/components/ui/panel";
@@ -194,7 +195,6 @@ export function AdminTemplatesPage() {
     ["business-services", "Business & Services", 0],
   ] as const);
   const changeVisibility = (templateId: string, visible: boolean) => {
-    setVisibilityError(undefined);
     setVisibilityBusyId(templateId);
     void updateTemplateVisibility(templateId, visible).then((updated) => {
       setTemplateVisibility((current) => [...current.filter((entry) => entry.templateId !== templateId), updated]);
@@ -202,7 +202,7 @@ export function AdminTemplatesPage() {
         setGeneratedTemplates((current) => current.map((entry) => entry.templateId === templateId ? { ...entry, isVisible: visible } : entry));
         setGeneratedOffset(0);
       }
-    }).catch((error: unknown) => setVisibilityError(error instanceof Error ? error.message : "Template visibility could not be updated.")).finally(() => setVisibilityBusyId(undefined));
+    }).catch((error: unknown) => { notify.failure(error, "Template visibility could not be updated.", { retry: () => changeVisibility(templateId, visible) }); }).finally(() => setVisibilityBusyId(undefined));
   };
 
   return <div className="admin-template-library mx-auto max-w-[1380px] space-y-7">
@@ -282,12 +282,11 @@ export function AdminHiddenTemplatesPage() {
   const hiddenCount = hiddenCafe.length + hiddenRestaurants.length + hiddenPersonal.length + hiddenEcommerce.length + hiddenGenerated.length;
 
   const showTemplate = (templateId: string) => {
-    setError(undefined);
     setBusyId(templateId);
     void updateTemplateVisibility(templateId, true).then((updated) => {
       setVisibility((current) => [...current.filter((entry) => entry.templateId !== templateId), updated]);
       if (templateId.startsWith("generated-")) setTemplates((current) => current.map((template) => template.templateId === templateId ? { ...template, isVisible: true } : template));
-    }).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "Template visibility could not be updated."))
+    }).catch((cause: unknown) => { notify.failure(cause, "Template visibility could not be updated.", { retry: () => showTemplate(templateId) }); })
       .finally(() => setBusyId(undefined));
   };
 

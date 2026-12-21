@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { notify, reportFormErrors } from "@/lib/notify";
 import { Check, CircleMinus, Clock3, History, Layers3, Save, ShieldCheck } from "lucide-react";
 import { BaseSelect } from "@/components/ui/select";
 import {
@@ -149,12 +150,11 @@ export function AdminPlanFeaturesPage() {
   useEffect(() => { void load(); }, [load]);
 
   const searchCustomers = async () => {
-    setError("");
     try {
       const result=await fetchAdminCustomers({q:customerSearch.trim()||undefined,limit:50,offset:0});
       setCustomerOptions(result.customers.map(({id,displayName,email})=>({id,displayName,email})));
       if(!result.customers.some(({id})=>id===overrideCustomerId))setOverrideCustomerId("");
-    } catch(cause) { setError(cause instanceof Error ? cause.message : "Customers could not be searched."); }
+    } catch(cause) { notify.failure(cause, "Customers could not be searched.", { retry: () => void searchCustomers() }); }
   };
 
   const savePlanChanges = async () => {
@@ -165,7 +165,9 @@ export function AdminPlanFeaturesPage() {
     const changes = plan.features.filter((item) => draft[item.key] !== item.value).map((item) => ({ key: item.key, value: draft[item.key]! }));
     if (!changes.length) return;
     if (changes.some(({ key, value }) => !isRegisteredEntitlementValue(key, value))) {
-      setError("Review the highlighted limits. Values must be whole numbers at zero or above, or Unlimited.");
+      const message = "Review the highlighted limits. Values must be whole numbers at zero or above, or Unlimited.";
+      setError(message);
+      reportFormErrors([{ element: document.querySelector<HTMLElement>("input[aria-invalid='true']"), invalid: true }], message);
       return;
     }
     setSavingKey("plan-batch"); setError(""); setNotice("");
@@ -175,22 +177,24 @@ export function AdminPlanFeaturesPage() {
       setPlanReason("");
       setNotice(`${changes.length} ${changes.length === 1 ? "setting" : "settings"} saved for ${plan.displayName}.`);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Plan settings could not be saved.");
+      notify.failure(cause, "Plan settings could not be saved.", { retry: () => void savePlanChanges() });
     } finally { setSavingKey(""); }
   };
 
   const scheduleConfiguration=async()=>{
     if(!data||!configurationDate||!configurationReason.trim())return;
     const plan=data.plans.find(item=>item.planKey===planEditorKey);const draft=drafts[planEditorKey];if(!plan||!draft)return;
-    const websiteLimit=draft.website_limit;if(typeof websiteLimit!=="number"&&websiteLimit!==null){setError("Website limit is invalid.");return;}
+    const websiteLimit=draft.website_limit;if(typeof websiteLimit!=="number"&&websiteLimit!==null){setError("Website limit is invalid.");notify.error("Website limit is invalid.");return;}
     setSavingKey("configuration-schedule");setError("");setNotice("");
     try{await schedulePlanConfiguration(planEditorKey,{displayName:plan.displayName,websiteLimit,features:draft,effectiveAt:new Date(configurationDate).toISOString(),reason:configurationReason.trim()});await loadConfigurations();setConfigurationReason("");setNotice("Plan configuration scheduled.");}
-    catch(cause){setError(cause instanceof Error?cause.message:"Configuration could not be scheduled.");}finally{setSavingKey("");}
+    catch(cause){notify.failure(cause,"Configuration could not be scheduled.",{retry:()=>void scheduleConfiguration()});}finally{setSavingKey("");}
   };
-  const cancelScheduledConfiguration=async(id:string)=>{if(!configurationCancelReason.trim()){setError("Enter a reason before cancelling a scheduled configuration.");return;}setSavingKey(id);setError("");try{await cancelPlanConfiguration(id,configurationCancelReason.trim());await loadConfigurations();setConfigurationCancelReason("");setNotice("Scheduled configuration cancelled.");}catch(cause){setError(cause instanceof Error?cause.message:"Configuration could not be cancelled.");}finally{setSavingKey("");}};
+  const cancelScheduledConfiguration=async(id:string)=>{if(!configurationCancelReason.trim()){setError("Enter a reason before cancelling a scheduled configuration.");notify.error("Enter a reason before cancelling a scheduled configuration.");return;}setSavingKey(id);setError("");try{await cancelPlanConfiguration(id,configurationCancelReason.trim());await loadConfigurations();setConfigurationCancelReason("");setNotice("Scheduled configuration cancelled.");}catch(cause){notify.failure(cause,"Configuration could not be cancelled.",{retry:()=>void cancelScheduledConfiguration(id)});}finally{setSavingKey("");}};
 
   const submitOverride = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault(); setError(""); setNotice(""); setSavingKey("override-create");
+    event.preventDefault(); setError(""); setNotice("");
+    if(overrideScope==="customer"&&!overrideCustomerId){const message="Select a customer before creating this override.";setError(message);notify.error(message);return;}
+    setSavingKey("override-create");
     try {
       const common={featureKey:overrideFeature,value:overrideValue,startsAt:new Date(overrideStart).toISOString(),expiresAt:new Date(overrideExpiry).toISOString(),reason:overrideReason.trim()};
       if(overrideScope==="customer") {
@@ -203,7 +207,7 @@ export function AdminPlanFeaturesPage() {
       }
       await Promise.all([loadOverrides(), loadAudit()]);
       setOverrideReason("");
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "The temporary override could not be created."); }
+    } catch (cause) { notify.failure(cause, "The temporary override could not be created."); }
     finally { setSavingKey(""); }
   };
   const beginEdit = (item: ManagedOverride) => { setEditing(item); setEditValue(item.value); setEditStart(localDateTime(item.startsAt)); setEditExpiry(localDateTime(item.expiresAt)); setEditReason(item.reason ?? ""); };
@@ -216,21 +220,21 @@ export function AdminPlanFeaturesPage() {
       else await updateEntitlementOverride(editing.id,changes);
       await Promise.all([loadOverrides(), loadAudit()]); setEditing(undefined); setNotice("Temporary override updated.");
     }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "The override could not be updated."); }
+    catch (cause) { notify.failure(cause, "The override could not be updated."); }
     finally { setSavingKey(""); }
   };
   const cancelOverride = async (item: ManagedOverride) => {
     const scope="customerUserId" in item ? `customer ${item.customerDisplayName ?? item.customerEmail ?? item.customerUserId}` : planLabel(item.planKey,data?.plans);
     const reason=window.prompt(`Enter a reason for cancelling the ${item.featureKey.replaceAll("_"," ")} override for ${scope}.`);
     if(reason===null)return;
-    if(!reason.trim()){setError("A cancellation reason is required.");return;}
+    if(!reason.trim()){setError("A cancellation reason is required.");notify.error("A cancellation reason is required.");return;}
     setSavingKey(item.id); setError(""); setNotice("");
     try {
       if("customerUserId" in item)await cancelCustomerEntitlementOverride(item.id,reason.trim());
       else await cancelEntitlementOverride(item.id,reason.trim());
       await Promise.all([loadOverrides(), loadAudit()]); setNotice("Override cancelled.");
     }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "The override could not be cancelled."); }
+    catch (cause) { notify.failure(cause, "The override could not be cancelled."); }
     finally { setSavingKey(""); }
   };
 

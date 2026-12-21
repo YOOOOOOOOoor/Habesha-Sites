@@ -27,7 +27,7 @@ export function customerSlugMessage(slug: string | undefined, state: CustomerSlu
 
 export function shouldAutosaveCustomerProgress(step: number, data: Partial<CustomerOnboardingData>, slugState: CustomerSlugState): boolean {
   if (step <= 1) return false;
-  if (step === 2) return Boolean(data.businessName || data.description || data.phone || data.email || data.address);
+  if (step === 2) return Boolean(data.businessType || data.businessName || data.description || data.phone || data.email || data.address);
   if (step === 3) return slugState === "available";
   return true;
 }

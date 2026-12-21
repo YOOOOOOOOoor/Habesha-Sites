@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { CheckCircle2, Users } from "lucide-react";
 import { ApiError, apiClient } from "@/lib/apiClient";
+import { notify } from "@/lib/notify";
 import { acceptTeamInvitation } from "@/features/customer/teamApi";
 import { useCustomerAuth } from "@/app/providers/CustomerAuthContext";
 import { PortalBrandMark } from "@/components/PortalHeaderFrame";
@@ -18,8 +19,8 @@ export function CustomerInvitationPage(){
   const [loading,setLoading]=useState(auth.status==="loading"),[busy,setBusy]=useState(false),[error,setError]=useState<string>(),[accepted,setAccepted]=useState<{websiteName:string;role:string}>();
   useEffect(()=>{if(typeof window!=="undefined"&&window.location.hash){window.history.replaceState(window.history.state,"",`${window.location.pathname}${window.location.search}`);}},[]);
   useEffect(()=>{let live=true;void auth.refresh().finally(()=>live&&setLoading(false));return()=>{live=false};},[auth.refresh]);
-  const accept=async()=>{if(!token)return;setBusy(true);setError(undefined);try{const result=await acceptTeamInvitation(token);setAccepted({websiteName:result.websiteName,role:result.role});}catch(cause){setError(cause instanceof ApiError&&cause.code==="TEAM_INVITATION_INVALID"?"This invitation is invalid, expired, revoked, or intended for a different email address.":cause instanceof ApiError?cause.message:"The invitation could not be accepted. Try again.");}finally{setBusy(false);}};
-  const switchAccount=async()=>{setBusy(true);setError(undefined);try{await apiClient.post("/customer/logout");auth.clearSession();navigate("/login",{replace:true,state:{invitationToken:token}});}catch{setError("Sign out could not be completed. Try again.");}finally{setBusy(false);}};
+  const accept=async()=>{if(!token)return;setBusy(true);setError(undefined);try{const result=await acceptTeamInvitation(token);setAccepted({websiteName:result.websiteName,role:result.role});}catch(cause){if(cause instanceof ApiError&&cause.code==="TEAM_INVITATION_INVALID")setError("This invitation is invalid, expired, revoked, or intended for a different email address.");else notify.failure(cause,"The invitation could not be accepted. Try again.",{retry:()=>void accept()});}finally{setBusy(false);}};
+  const switchAccount=async()=>{setBusy(true);try{await apiClient.post("/customer/logout");auth.clearSession();navigate("/login",{replace:true,state:{invitationToken:token}});}catch(cause){notify.failure(cause,"Sign out could not be completed. Try again.",{retry:()=>void switchAccount()});}finally{setBusy(false);}};
   const authState={invitationToken:token};
   return <main className="platform-auth min-h-screen bg-background px-5 py-12 text-foreground sm:py-20"><div className="mx-auto max-w-xl">
     <Link aria-label="Ethio Sites home" className="inline-flex items-center gap-3 text-[15px] font-semibold" to="/"><PortalBrandMark/>Ethio Sites</Link>

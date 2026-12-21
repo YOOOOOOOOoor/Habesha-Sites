@@ -290,7 +290,7 @@ test("admin website creation reviews an unassigned draft and reports duplicate s
   const websiteList = await readFile(new URL("../../routes/WebsitesPage.tsx", import.meta.url), "utf8");
   assert.match(createPage, /Review website details/u);
   assert.match(createPage, /no customer account or Owner assigned/u);
-  assert.match(createPage, /toast\.error\("That address is already in use\. Choose another\."\)/u);
+  assert.match(createPage, /notify\.error\("That address is already in use\. Choose another\."\)/u);
   assert.match(createPage, /setStep\(\(current\) => current === 3 \? 2 : 1\)/u);
   assert.match(websiteList, /Unassigned/u);
   assert.match(websiteList, /pending_approval/u);

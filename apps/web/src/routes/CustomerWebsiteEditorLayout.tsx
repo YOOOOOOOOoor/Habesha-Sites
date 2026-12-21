@@ -6,12 +6,12 @@ import { apiClient } from "@/lib/apiClient";
 import { fetchCustomerUnreadCount } from "@/features/customer/notificationApi";
 import { CustomerPortalNavigation } from "@/app/layouts/CustomerPortalLayout";
 import { PortalBrandMark } from "@/components/PortalHeaderFrame";
+import { notify } from "@/lib/notify";
 
 export function CustomerWebsiteEditorLayout() {
   const auth = useCustomerAuth();
   const location = useLocation();
   const navigate = useNavigate();
-  const [error, setError] = useState("");
   const [unreadCount, setUnreadCount] = useState(0);
   const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
 
@@ -28,9 +28,8 @@ export function CustomerWebsiteEditorLayout() {
   useEffect(() => { setMobileNavigationOpen(false); }, [location.pathname]);
 
   const signOut = async () => {
-    setError("");
     try { await apiClient.post("/customer/logout"); auth.clearSession(); navigate("/login", { replace: true }); }
-    catch { setError("Sign-out could not be confirmed. Please retry."); }
+    catch (cause) { notify.failure(cause, "Sign-out could not be confirmed. Please retry.", { retry: () => void signOut() }); }
   };
   const navigation = (collapsed: boolean, onNavigate?: () => void) => <CustomerPortalNavigation
     collapsed={collapsed}
@@ -50,7 +49,6 @@ export function CustomerWebsiteEditorLayout() {
         <Link aria-label="Ethio Sites home" className="inline-flex min-w-0 items-center gap-2 rounded-lg text-xs font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" to="/"><PortalBrandMark brand compact /><span className="truncate">Ethio Sites</span></Link>
         <div className="flex shrink-0 items-center gap-2"><button aria-expanded={mobileNavigationOpen} aria-haspopup="dialog" aria-controls="customer-editor-navigation-drawer" className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-border px-3 text-xs font-semibold hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" onClick={() => setMobileNavigationOpen(true)} type="button"><Menu aria-hidden="true" size={16} />Menu</button></div>
       </header>
-      {error && <p className="shrink-0 bg-danger-soft px-4 py-2 text-sm text-danger" role="alert">{error}</p>}
       <main className="min-h-0 min-w-0 flex-1 overflow-hidden"><Outlet /></main>
     </div>
     {mobileNavigationOpen && <div className="fixed inset-0 z-[70] lg:hidden"><button aria-label="Close customer navigation" className="absolute inset-0 bg-black/45" onClick={() => setMobileNavigationOpen(false)} type="button"/><div aria-label="Customer navigation menu" aria-modal="true" className="absolute inset-y-0 left-0 flex w-[min(20rem,88vw)] min-w-0 flex-col overflow-x-hidden overflow-y-auto border-r border-border bg-card shadow-overlay" id="customer-editor-navigation-drawer" role="dialog">

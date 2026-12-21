@@ -7,6 +7,7 @@ import { builtInTemplateCatalog } from "@/templates/catalog";
 import { resolvePublicRenderer, type PublicRendererContext } from "@/templates/rendererRegistry";
 import { RestaurantPreviewFrame } from "@/templates/restaurant/RestaurantPreviewFrame";
 import { previewDevicePresets, type PreviewDevice } from "@/templates/cafe/previewScale";
+import { notify } from "@/lib/notify";
 
 const inputClass = "mt-1 w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm";
 const personalId = (id: string): id is PersonalBuiltInTemplateId => PersonalBuiltInTemplateIdSchema.safeParse(id).success;
@@ -52,7 +53,7 @@ export function PersonalTemplateDefaultsEditor({ templateId }: { templateId: Per
   const [saved, setSaved] = useState<PersonalWebsiteContentV1>();
   const [revision, setRevision] = useState(1);
   const [device, setDevice] = useState<PreviewDevice>("desktop");
-  const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -64,7 +65,7 @@ export function PersonalTemplateDefaultsEditor({ templateId }: { templateId: Per
       if (!active) return;
       const parsed = PersonalWebsiteContentV1Schema.parse(item.content);
       setContent(parsed); setSaved(parsed); setRevision(item.revision);
-    }).catch((cause: unknown) => { if (active) setError(cause instanceof Error ? cause.message : "Personal template defaults could not be loaded."); });
+    }).catch((cause: unknown) => { if (active) setLoadError(cause instanceof Error ? cause.message : "Personal template defaults could not be loaded."); });
     return () => { active = false; };
   }, [templateId]);
 
@@ -74,11 +75,11 @@ export function PersonalTemplateDefaultsEditor({ templateId }: { templateId: Per
   };
   const uploadImage = async (file: File | undefined, assign: (draft: PersonalWebsiteContentV1, image: SharedMediaReference) => void) => {
     if (!file) return;
-    setUploading(true); setError("");
+    setUploading(true);
     try {
       const media = await uploadTemplateDefaultImage(templateId, file);
       update((draft) => assign(draft, { url: media.imageUrl, alt: file.name.replace(/\.[^.]+$/u, "") }));
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Image upload failed."); }
+    } catch (cause) { notify.failure(cause, "Image upload failed.", { retry: () => void uploadImage(file, assign) }); }
     finally { setUploading(false); }
   };
   const imageControl = (label: string, image: SharedMediaReference | undefined, assign: (draft: PersonalWebsiteContentV1, value: SharedMediaReference | undefined) => void) => <div className="space-y-3 rounded-lg border border-dashed border-border p-3">
@@ -95,17 +96,17 @@ export function PersonalTemplateDefaultsEditor({ templateId }: { templateId: Per
   const save = async () => {
     if (!content || !dirty) return;
     const parsed = PersonalWebsiteContentV1Schema.safeParse(content);
-    if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? "Review the template defaults and try again."); return; }
-    setBusy(true); setError(""); setNotice("");
+    if (!parsed.success) { notify.error(parsed.error.issues[0]?.message ?? "Review the template defaults and try again.", { id: "form-errors" }); return; }
+    setBusy(true); setNotice("");
     try {
       const result = await saveTemplateDefault(templateId, { expectedRevision: revision, content: parsed.data });
       const next = PersonalWebsiteContentV1Schema.parse(result.content);
       setContent(next); setSaved(next); setRevision(result.revision); setNotice("Template defaults saved. New websites will use this version.");
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Template defaults could not be saved."); }
+    } catch (cause) { notify.failure(cause, "Template defaults could not be saved.", { retry: () => void save() }); }
     finally { setBusy(false); }
   };
 
-  if (!content) return <main className="mx-auto max-w-3xl p-8" aria-busy="true"><Link to="/admin/templates">← Template Library</Link><p className="mt-6" role={error ? "alert" : "status"}>{error || "Loading Personal defaults…"}</p></main>;
+  if (!content) return <main className="mx-auto max-w-3xl p-8" aria-busy="true"><Link to="/admin/templates">← Template Library</Link><p className="mt-6" role={loadError ? "alert" : "status"}>{loadError || "Loading Personal defaults…"}</p></main>;
   const context: PublicRendererContext = { template, content, designConfiguration: template.defaultDesign, mode: "preview", media: { basePath: `/api/v1/admin/template-defaults/${encodeURIComponent(templateId)}/media`, resolve: (source) => { const value = typeof source === "string" ? source : source.url; const asset = value.match(/^\/media\/([0-9a-f-]{36})$/u); return asset ? `/api/v1/admin/template-defaults/${encodeURIComponent(templateId)}/media/${asset[1]}` : value; } }, navigation: { path: `/site/template-${templateId}`, navigate() {} }, actions: {} };
   const portfolioProjects = content.modules.portfolio?.projects ?? [];
   const experience = content.modules.experience?.items ?? [];
@@ -117,7 +118,7 @@ export function PersonalTemplateDefaultsEditor({ templateId }: { templateId: Per
 
   return <div className="mx-auto max-w-[1500px] space-y-5 p-4 text-foreground sm:p-6">
     <header className="flex flex-wrap items-center justify-between gap-4 rounded-card border bg-card p-4"><div className="flex items-center gap-3"><Link aria-label="Back to Template Library" className="rounded-lg border p-2" to="/admin/templates"><ArrowLeft size={17} /></Link><div><p className="text-xs font-semibold uppercase tracking-wide text-primary">Personal template defaults</p><h1 className="text-xl font-semibold">{template.displayName}</h1></div></div><div className="flex items-center gap-3">{dirty && <span className="text-xs text-warning">Unsaved changes</span>}<button className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-50" disabled={!dirty || busy || uploading} onClick={() => void save()} type="button"><Save size={16} />{busy ? "Saving…" : "Save defaults"}</button></div></header>
-    {error && <p className="rounded-lg border border-danger/30 bg-danger-soft p-3 text-sm text-danger" role="alert">{error}</p>}{notice && <p className="rounded-lg border border-success/30 bg-success-soft p-3 text-sm text-success" role="status">{notice}</p>}
+    {notice && <p className="rounded-lg border border-success/30 bg-success-soft p-3 text-sm text-success" role="status">{notice}</p>}
     <div className="grid gap-5 xl:grid-cols-[minmax(350px,.9fr)_minmax(500px,1.1fr)]">
       <section className="min-w-0 space-y-3 rounded-card border bg-card p-3 sm:p-5" aria-label={`${template.displayName} default content`}>
         <Section title="Introduction" description={portfolio ? "Identity and the opening message." : "Identity and portrait-led opening."} open>

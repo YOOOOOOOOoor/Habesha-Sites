@@ -3,6 +3,7 @@ import { useNavigate } from "react-router";
 import { Bell, CheckCheck, CreditCard, Globe, MessageCircle, Users, type LucideIcon } from "lucide-react";
 import type { CustomerNotification } from "@habesha/contracts";
 import { ApiError } from "@/lib/apiClient";
+import { notify } from "@/lib/notify";
 import { fetchCustomerNotifications, markAllCustomerNotificationsRead, markCustomerNotificationRead } from "@/features/customer/notificationApi";
 import { useCustomerPortal } from "@/app/providers/CustomerPortalContext";
 import { CustomerPortalButton, CustomerPortalPageHeader, CustomerPortalState, CustomerPortalStatusBadge } from "@/components/CustomerPortalUI";
@@ -42,16 +43,16 @@ export function CustomerNotificationsPage() {
   useEffect(() => { void load(); return () => { loadVersion.current += 1; }; }, [load]);
 
   const markAll = async () => {
-    setBusy(true); setError(undefined);
+    setBusy(true);
     try { await markAllCustomerNotificationsRead(); await load(); await portal.refreshNotifications(); }
-    catch (cause) { setError(failure(cause, "Notifications could not be updated.")); }
+    catch (cause) { notify.failure(cause, "Notifications could not be updated.", { retry: () => void markAll() }); }
     finally { setBusy(false); }
   };
   const open = async (item: CustomerNotification) => {
     if (!item.readAt) {
       setBusy(true);
       try { await markCustomerNotificationRead(item.id); await portal.refreshNotifications(); }
-      catch (cause) { setError(failure(cause, "This notification could not be marked as read.")); setBusy(false); return; }
+      catch (cause) { notify.failure(cause, "This notification could not be marked as read.", { retry: () => void open(item) }); setBusy(false); return; }
       finally { setBusy(false); }
     }
     if (item.targetPath) navigate(item.targetPath); else void load();

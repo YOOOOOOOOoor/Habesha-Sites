@@ -86,8 +86,11 @@ export function useStorySteps(sectionRef: RefObject<HTMLElement | null>, count: 
       goTo(next);
     };
 
-    let settleTimer = 0;
-    const onScroll = () => {
+    // Scroll work runs at most once per frame (the layout reads happen in requestAnimationFrame, not per event).
+    let settleTimer = 0, scrollFrame = 0;
+    const onScroll = () => { if (!scrollFrame) scrollFrame = window.requestAnimationFrame(onScrollFrame); };
+    const onScrollFrame = () => {
+      scrollFrame = 0;
       if (performance.now() > movingUntil && pinned()) show(nearest());
       window.clearTimeout(settleTimer);
       settleTimer = window.setTimeout(() => {
@@ -115,6 +118,7 @@ export function useStorySteps(sectionRef: RefObject<HTMLElement | null>, count: 
       window.removeEventListener("resize", onScroll);
       window.clearTimeout(gestureTimer);
       window.clearTimeout(settleTimer);
+      if (scrollFrame) window.cancelAnimationFrame(scrollFrame);
       goToRef.current = () => undefined;
     };
   }, [sectionRef, count]);

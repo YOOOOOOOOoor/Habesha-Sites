@@ -4,10 +4,10 @@ import {
   ArrowLeft, ChevronRight, CircleAlert, CreditCard, Eye, EyeOff, Globe, HelpCircle, Home, ImageIcon, LayoutGrid, ListOrdered, Loader2, Mail,
   Monitor, MoreHorizontal, PanelBottom, RotateCcw, Save, Send, ShieldCheck, Smartphone, Sparkles, Tablet, Tag, X,
 } from "lucide-react";
-import { toast } from "sonner";
 import { homepageMediaSources, resolveHomepageContent, sameJsonValue, type AdminHomepageDraftState, type AdminHomepageMedia, type CatalogTemplate, type HomepageImage } from "@habesha/contracts";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/apiClient";
+import { notify } from "@/lib/notify";
 import { fetchPublicHomepageFeaturedTemplates } from "@/features/marketing/homepageApi";
 import { fetchPublicHomepageTemplates } from "@/features/marketing/home/featuredTemplates";
 import { deleteHomepageMedia, discardHomepageDraft, fetchHomepageDraft, fetchHomepageMedia, publishHomepageDraft, saveHomepageDraft, uploadHomepageMedia } from "./homepageEditorApi";
@@ -115,13 +115,18 @@ export function HomepageEditor() {
   /* ---------- Saving, publishing, discarding ---------- */
   const workingRef = useRef(working);
   workingRef.current = working;
-  const handleWriteError = (cause: unknown, fallback: string) => {
+  // A revision conflict stays as a banner with its Reload action; every other failure is a red toast.
+  const handleWriteError = (cause: unknown, fallback: string, retry: () => void) => {
     if (cause instanceof ApiError && cause.status === 409 && cause.code === "HOMEPAGE_DRAFT_CONFLICT") setBanner({ tone: "conflict", text: cause.message });
-    else { setBanner({ tone: "error", text: errorText(cause, fallback) }); toast.error(errorText(cause, fallback)); }
+    else notify.failure(cause, fallback, { retry });
   };
   const save = async (quiet = false): Promise<AdminHomepageDraftState | undefined> => {
     if (!server || !working) return;
-    if (!valid) { setBanner({ tone: "error", text: "Fix the highlighted fields before saving." }); return; }
+    if (!valid) {
+      notify.error("Fix the highlighted fields before saving.", { id: "form-errors" });
+      document.querySelector<HTMLElement>("[aria-invalid=\"true\"]")?.focus();
+      return;
+    }
     const sent = working;
     setBusy("save"); setBanner(undefined);
     try {
@@ -129,9 +134,9 @@ export function HomepageEditor() {
       setServer(state);
       // Keep anything typed while the request was out.
       if (workingRef.current === sent) setWorking(toWorking(state.draft));
-      if (!quiet) toast.success(state.hasDraft ? "Draft saved. The public homepage has not changed." : "Saved. The draft matches the published homepage.");
+      if (!quiet) notify.success(state.hasDraft ? "Draft saved. The public homepage has not changed." : "Saved. The draft matches the published homepage.");
       return state;
-    } catch (cause) { handleWriteError(cause, "The draft could not be saved."); return undefined; }
+    } catch (cause) { handleWriteError(cause, "The draft could not be saved.", () => void save(quiet)); return undefined; }
     finally { setBusy(undefined); }
   };
   const publish = async () => {
@@ -139,40 +144,40 @@ export function HomepageEditor() {
     if (!server || !working) return;
     let state: AdminHomepageDraftState | undefined = server;
     if (dirty) { state = await save(true); if (!state) return; }
-    if (!state.hasDraft) { toast.info("There are no unpublished changes."); return; }
+    if (!state.hasDraft) { notify.info("There are no unpublished changes."); return; }
     setBusy("publish"); setBanner(undefined);
     try {
       const published = await publishHomepageDraft(state.revision);
       setServer(published);
       if (!workingRef.current || samePage(workingRef.current, state.draft)) setWorking(toWorking(published.draft));
-      toast.success("Home page published. Visitors now see these changes.");
+      notify.success("Home page published. Visitors now see these changes.");
       void loadMedia();
-    } catch (cause) { handleWriteError(cause, "The home page could not be published."); }
+    } catch (cause) { handleWriteError(cause, "The home page could not be published.", () => void publish()); }
     finally { setBusy(undefined); }
   };
   const discard = async () => {
     setConfirm(undefined);
     if (!server) return;
-    if (!server.hasDraft) { setWorking(toWorking(server.draft)); toast.success("Unsaved changes discarded."); return; }
+    if (!server.hasDraft) { setWorking(toWorking(server.draft)); notify.success("Unsaved changes discarded."); return; }
     setBusy("discard"); setBanner(undefined);
     try {
       const state = await discardHomepageDraft(server.revision);
       setServer(state); setWorking(toWorking(state.draft));
-      toast.success("Draft discarded. The editor shows the published homepage again.");
+      notify.success("Draft discarded. The editor shows the published homepage again.");
       void loadMedia();
-    } catch (cause) { handleWriteError(cause, "The draft could not be discarded."); }
+    } catch (cause) { handleWriteError(cause, "The draft could not be discarded.", () => void discard()); }
     finally { setBusy(undefined); }
   };
   const upload = async (file: File) => {
     const item = await uploadHomepageMedia(file);
     setMedia((current) => [item, ...current.filter((existing) => existing.id !== item.id)]);
-    toast.success(`${item.fileName} uploaded.`);
+    notify.success(`${item.fileName} uploaded.`);
     return item;
   };
   const deleteImage = async (item: AdminHomepageMedia) => {
     setConfirm(undefined);
-    try { await deleteHomepageMedia(item.id); setMedia((current) => current.filter((existing) => existing.id !== item.id)); toast.success(`${item.fileName} deleted.`); }
-    catch (cause) { toast.error(errorText(cause, "The image could not be deleted.")); void loadMedia(); }
+    try { await deleteHomepageMedia(item.id); setMedia((current) => current.filter((existing) => existing.id !== item.id)); notify.success(`${item.fileName} deleted.`); }
+    catch (cause) { notify.failure(cause, "The image could not be deleted.", { retry: () => void deleteImage(item) }); void loadMedia(); }
   };
 
   // Ctrl/Cmd+S saves the draft; leaving with unsaved changes asks first.
@@ -369,7 +374,7 @@ export function HomepageEditor() {
       </div>
     </Modal>}
     {confirm === "discard" && <Modal description={server.hasDraft ? "This removes the saved draft and any unsaved edits. The published homepage is not changed." : "This removes the edits you have not saved. The published homepage is not changed."} footer={<><Button onClick={() => setConfirm(undefined)} variant="secondary">Keep editing</Button><Button onClick={() => void discard()} variant="destructive"><RotateCcw size={15} />{server.hasDraft ? "Discard draft" : "Discard changes"}</Button></>} onClose={() => setConfirm(undefined)} title={server.hasDraft ? "Discard the draft?" : "Discard unsaved changes?"}><div /></Modal>}
-    {typeof confirm === "object" && "reset" in confirm && <Modal description={`${sectionMeta(confirm.reset).label} goes back to the homepage's original design and text. Only the editor changes: save the draft and publish to apply it, or discard to undo.`} footer={<><Button onClick={() => setConfirm(undefined)} variant="secondary">Cancel</Button><Button onClick={() => { setWorking((current) => current && resetSection(current, confirm.reset)); setConfirm(undefined); toast.success(`${sectionMeta(confirm.reset).label} reset in the editor.`); }}><RotateCcw size={15} />Reset section</Button></>} onClose={() => setConfirm(undefined)} title={`Reset ${sectionMeta(confirm.reset).label}?`}><div /></Modal>}
+    {typeof confirm === "object" && "reset" in confirm && <Modal description={`${sectionMeta(confirm.reset).label} goes back to the homepage's original design and text. Only the editor changes: save the draft and publish to apply it, or discard to undo.`} footer={<><Button onClick={() => setConfirm(undefined)} variant="secondary">Cancel</Button><Button onClick={() => { setWorking((current) => current && resetSection(current, confirm.reset)); setConfirm(undefined); notify.success(`${sectionMeta(confirm.reset).label} reset in the editor.`); }}><RotateCcw size={15} />Reset section</Button></>} onClose={() => setConfirm(undefined)} title={`Reset ${sectionMeta(confirm.reset).label}?`}><div /></Modal>}
     {typeof confirm === "object" && "deleteImage" in confirm && <Modal description="The image is removed from the library. This cannot be undone." footer={<><Button onClick={() => setConfirm(undefined)} variant="secondary">Cancel</Button><Button onClick={() => void deleteImage(confirm.deleteImage)} variant="destructive">Delete image</Button></>} onClose={() => setConfirm(undefined)} title={`Delete ${confirm.deleteImage.fileName}?`}><div /></Modal>}
   </EditorContext.Provider>;
 }

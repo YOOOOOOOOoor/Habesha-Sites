@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useParams } from "react-router";
 import { Pencil, Settings2 } from "lucide-react";
 import { guidance } from "@/content/guidance";
 import { UpdateWebsiteSettingsInputSchema, type WebsiteDetail, type WebsitePublication } from "@habesha/contracts";
 import { ApiError } from "@/lib/apiClient";
+import { notify, reportFormErrors } from "@/lib/notify";
 import { fetchWebsite, fetchWebsiteEditorAccess, fetchWebsiteEditorData, fetchWebsitePublication, updateWebsiteSettings, updateWebsiteStatus } from "@/features/websites/websiteApi";
 import { getPublicWebsiteUrl } from "@/features/websites/publicWebsiteUrl";
 import { AdminWebsiteOwnerInvitationPanel } from "@/routes/AdminWebsiteOwnerInvitationPanel";
@@ -36,6 +37,16 @@ export function WebsiteSettingsPage() {
   const [notice, setNotice] = useState<string | undefined>(() => (location.state as { created?: boolean } | null)?.created ? "Website created with complete sample café content. Review and personalize it, then publish when it is ready for visitors." : undefined);
   const [copyFeedback, setCopyFeedback] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const formRef = useRef<HTMLFormElement>(null);
+  /** Marks each field's own message, then a red toast and focus on the first one that needs fixing. */
+  const showFieldErrors = (errors: Record<string, string>, toast = true) => {
+    setFieldErrors(errors);
+    const fields = Array.from(formRef.current?.querySelectorAll<HTMLElement>("[data-field]") ?? []);
+    const invalid = fields.map((field) => ({ element: field.querySelector<HTMLElement>("input, textarea, select, button"), invalid: Boolean(errors[field.dataset.field ?? ""]) }));
+    if (!invalid.some((field) => field.invalid)) invalid.push({ element: null, invalid: true });
+    if (toast) reportFormErrors(invalid);
+    else invalid.find((field) => field.invalid)?.element?.focus();
+  };
   const [businessName, setBusinessName] = useState("");
   const [description, setDescription] = useState("");
   const [seoTitle, setSeoTitle] = useState("");
@@ -88,12 +99,12 @@ export function WebsiteSettingsPage() {
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!websiteId || !website || saving) return;
-    setNotice(undefined); setError(undefined); setFieldErrors({});
+    setNotice(undefined); setFieldErrors({});
     const originalExpiration = splitLocalDateTime(website.expiresAt);
     const expirationChanged = expiresOn !== originalExpiration.date || expiresAtTime !== originalExpiration.time;
     const expiration = customerRoute || !expirationChanged ? website.expiresAt : localDateTimeToIso(expiresOn, expiresAtTime);
     if (expirationChanged && expiresOn && (!expiration || Date.parse(expiration) <= Date.now())) {
-      setFieldErrors({ expiresAt: "Choose a valid expiration time in the future." });
+      showFieldErrors({ expiresAt: "Choose a valid expiration time in the future." });
       return;
     }
     const parsed = UpdateWebsiteSettingsInputSchema.safeParse({
@@ -101,7 +112,7 @@ export function WebsiteSettingsPage() {
       canonicalUrl, openGraphImageUrl, expiresAt: expiration,
     });
     if (!parsed.success) {
-      setFieldErrors(Object.fromEntries(parsed.error.issues.map((issue) => [String(issue.path[0]), issue.message])));
+      showFieldErrors(Object.fromEntries(parsed.error.issues.map((issue) => [String(issue.path[0]), issue.message])));
       return;
     }
     setSaving(true);
@@ -109,21 +120,21 @@ export function WebsiteSettingsPage() {
       applyWebsite(await updateWebsiteSettings(websiteId, parsed.data));
       setNotice("Settings saved.");
     } catch (cause) {
-      if (cause instanceof ApiError && cause.code === "WEBSITE_REVISION_CONFLICT") setError("These settings changed elsewhere. Reload the latest version before saving again.");
-      else if (cause instanceof ApiError && cause.details?.length) setFieldErrors(Object.fromEntries(cause.details.map((detail) => [detail.path[0] ?? "form", detail.message])));
-      else setError(cause instanceof Error ? cause.message : "Settings could not be saved.");
+      if (cause instanceof ApiError && cause.code === "WEBSITE_REVISION_CONFLICT") notify.error("These settings changed elsewhere. Reload the latest version before saving again.");
+      else if (cause instanceof ApiError && cause.details?.length) { notify.failure(cause, "Settings could not be saved."); showFieldErrors(Object.fromEntries(cause.details.map((detail) => [detail.path[0] ?? "form", detail.message])), false); }
+      else notify.failure(cause, "Settings could not be saved.", { retry: () => formRef.current?.requestSubmit() });
     } finally { setSaving(false); }
   };
 
   const applyWebsiteStatus = async (suspend: boolean, reason: string) => {
     if (!websiteId || !website || statusSaving) return false;
-    setStatusSaving(true); setError(undefined); setNotice(undefined);
+    setStatusSaving(true); setNotice(undefined);
     try {
       const updatedStatus = await updateWebsiteStatus(websiteId, suspend ? "suspended" : "active", reason);
       applyWebsite({ ...website, status: updatedStatus.status, lifecycleState: updatedStatus.lifecycleState, expiresAt: updatedStatus.expiresAt, updatedAt: updatedStatus.updatedAt });
       setNotice(suspend ? "Website suspended. Its data and settings were preserved." : "Website reactivated.");
       return true;
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Website status could not be changed."); return false; }
+    } catch (cause) { notify.failure(cause, "Website status could not be changed."); return false; }
     finally { setStatusSaving(false); }
   };
 
@@ -195,15 +206,15 @@ export function WebsiteSettingsPage() {
       <div className="flex flex-wrap gap-2">{editorAvailable ? (!customerRoute || membershipRole !== "viewer" ? <Link className={buttonClassName()} to={customerRoute ? `/customer/websites/${website.id}/editor` : `/admin/websites/${website.id}/editor`}>{guidance.actions.editWebsite}</Link> : <span className="inline-flex min-h-9 items-center text-sm text-muted-foreground">Viewer access is read-only.</span>) : <span className="inline-flex min-h-9 items-center text-sm text-muted-foreground">The editor is unavailable for this website content.</span>}{!customerRoute && <button className={buttonClassName({ variant: "secondary" })} disabled={statusSaving} onClick={() => void changeStatus()} type="button">{statusSaving ? "Updating…" : website.status === "suspended" ? "Reactivate website" : "Suspend website"}</button>}</div>
     </section>
 
-    {!editorAvailable && <section className="rounded-card border border-border bg-card p-5 shadow-raised sm:p-6"><div className="mb-5"><h2 className="text-[15px] font-semibold text-foreground">Business profile</h2><p className="mt-1 text-sm text-muted-foreground">These fields are stored in the editable website draft. The public address is fixed after creation so existing links are not changed silently.</p></div><form className="space-y-5" noValidate onSubmit={(event) => void save(event)}>
-      <Field label="Business name" error={fieldErrors.businessName}><input className="min-h-10 w-full rounded-control border border-border-strong bg-card px-3 py-2 text-sm font-normal shadow-raised" maxLength={200} onChange={(event) => setBusinessName(event.target.value)} value={businessName} /></Field>
-      <Field label="Description" error={fieldErrors.description}><textarea className="min-h-32 w-full rounded-control border border-border-strong bg-card px-3 py-2 text-sm font-normal shadow-raised" maxLength={5000} onChange={(event) => setDescription(event.target.value)} value={description} /></Field>
+    {!editorAvailable && <section className="rounded-card border border-border bg-card p-5 shadow-raised sm:p-6"><div className="mb-5"><h2 className="text-[15px] font-semibold text-foreground">Business profile</h2><p className="mt-1 text-sm text-muted-foreground">These fields are stored in the editable website draft. The public address is fixed after creation so existing links are not changed silently.</p></div><form className="space-y-5" noValidate onSubmit={(event) => void save(event)} ref={formRef}>
+      <Field label="Business name" name="businessName" error={fieldErrors.businessName}><input className="min-h-10 w-full rounded-control border border-border-strong bg-card px-3 py-2 text-sm font-normal shadow-raised" maxLength={200} onChange={(event) => setBusinessName(event.target.value)} value={businessName} /></Field>
+      <Field label="Description" name="description" error={fieldErrors.description}><textarea className="min-h-32 w-full rounded-control border border-border-strong bg-card px-3 py-2 text-sm font-normal shadow-raised" maxLength={5000} onChange={(event) => setDescription(event.target.value)} value={description} /></Field>
       <div className="border-t border-border pt-5"><h3 className="font-medium">Search and sharing</h3><p className="mt-1 text-sm text-muted-foreground">Optional URLs must use HTTP or HTTPS.</p></div>
-      <Field label="SEO title" error={fieldErrors.seoTitle}><input className="min-h-10 w-full rounded-control border border-border-strong bg-card px-3 py-2 text-sm font-normal shadow-raised" maxLength={300} onChange={(event) => setSeoTitle(event.target.value)} value={seoTitle} /></Field>
-      <Field label="SEO description" error={fieldErrors.seoDescription}><textarea className="min-h-24 w-full rounded-control border border-border-strong bg-card px-3 py-2 text-sm font-normal shadow-raised" maxLength={1000} onChange={(event) => setSeoDescription(event.target.value)} value={seoDescription} /></Field>
-      <Field label="Canonical URL" error={fieldErrors.canonicalUrl}><input className="min-h-10 w-full rounded-control border border-border-strong bg-card px-3 py-2 text-sm font-normal shadow-raised" onChange={(event) => setCanonicalUrl(event.target.value)} placeholder="https://example.com/site/luna-cafe" type="url" value={canonicalUrl} /></Field>
-      <Field label="Social sharing image URL" error={fieldErrors.openGraphImageUrl}><input className="min-h-10 w-full rounded-control border border-border-strong bg-card px-3 py-2 text-sm font-normal shadow-raised" onChange={(event) => setOpenGraphImageUrl(event.target.value)} placeholder="https://example.com/image.jpg" type="url" value={openGraphImageUrl} /></Field>
-      {!customerRoute && <><div className="border-t border-border pt-5"><h3 className="font-medium">Expiration</h3><p className="mt-1 text-sm text-muted-foreground">When this date and time are reached, the public website becomes unavailable. Expiration is separate from suspension; clearing the date removes scheduled expiry without deleting content.</p></div><Field label="Expires on" error={fieldErrors.expiresAt}><WebsiteExpirationPicker date={expiresOn} time={expiresAtTime} onDateChange={setExpiresOn} onTimeChange={setExpiresAtTime}/></Field></>}
+      <Field label="SEO title" name="seoTitle" error={fieldErrors.seoTitle}><input className="min-h-10 w-full rounded-control border border-border-strong bg-card px-3 py-2 text-sm font-normal shadow-raised" maxLength={300} onChange={(event) => setSeoTitle(event.target.value)} value={seoTitle} /></Field>
+      <Field label="SEO description" name="seoDescription" error={fieldErrors.seoDescription}><textarea className="min-h-24 w-full rounded-control border border-border-strong bg-card px-3 py-2 text-sm font-normal shadow-raised" maxLength={1000} onChange={(event) => setSeoDescription(event.target.value)} value={seoDescription} /></Field>
+      <Field label="Canonical URL" name="canonicalUrl" error={fieldErrors.canonicalUrl}><input className="min-h-10 w-full rounded-control border border-border-strong bg-card px-3 py-2 text-sm font-normal shadow-raised" onChange={(event) => setCanonicalUrl(event.target.value)} placeholder="https://example.com/site/luna-cafe" type="url" value={canonicalUrl} /></Field>
+      <Field label="Social sharing image URL" name="openGraphImageUrl" error={fieldErrors.openGraphImageUrl}><input className="min-h-10 w-full rounded-control border border-border-strong bg-card px-3 py-2 text-sm font-normal shadow-raised" onChange={(event) => setOpenGraphImageUrl(event.target.value)} placeholder="https://example.com/image.jpg" type="url" value={openGraphImageUrl} /></Field>
+      {!customerRoute && <><div className="border-t border-border pt-5"><h3 className="font-medium">Expiration</h3><p className="mt-1 text-sm text-muted-foreground">When this date and time are reached, the public website becomes unavailable. Expiration is separate from suspension; clearing the date removes scheduled expiry without deleting content.</p></div><Field label="Expires on" name="expiresAt" error={fieldErrors.expiresAt}><WebsiteExpirationPicker date={expiresOn} time={expiresAtTime} onDateChange={setExpiresOn} onTimeChange={setExpiresAtTime}/></Field></>}
       {fieldErrors.form && <p className="text-sm text-destructive" role="alert">{fieldErrors.form}</p>}
       <div className="flex justify-end border-t border-border pt-5"><button className={buttonClassName()} disabled={saving} type="submit">{saving ? "Saving…" : "Save settings"}</button></div>
     </form></section>}
@@ -240,4 +251,4 @@ export function WebsiteSettingsPage() {
 }
 
 function OverviewValue({ label, value }: { label: string; value: string }) { return <div className="min-w-0"><dt className="text-xs font-medium text-muted-foreground">{label}</dt><dd className="mt-0.5 break-words text-sm font-medium text-foreground">{value}</dd></div>; }
-function Field({ label, error, children }: { label: string; error?: string; children: React.ReactNode }) { return <label className="block space-y-1.5 text-[13px] font-medium text-foreground">{label}{children}{error && <span className="block text-xs font-medium text-destructive" role="alert">{error}</span>}</label>; }
+function Field({ label, name, error, children }: { label: string; name: string; error?: string; children: React.ReactNode }) { return <label className="block space-y-1.5 text-[13px] font-medium text-foreground" data-field={name}>{label}{children}{error && <span className="block text-xs font-medium text-destructive" role="alert">{error}</span>}</label>; }

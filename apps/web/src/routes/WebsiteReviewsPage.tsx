@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { Eye, EyeOff, RefreshCw } from "lucide-react";
 import { apiClient } from "@/lib/apiClient";
+import { notify } from "@/lib/notify";
 import { useCustomerPortal } from "@/app/providers/CustomerPortalContext";
 import { CustomerPortalAvatar, CustomerPortalButton, CustomerPortalCard, CustomerPortalPageHeader, CustomerPortalRating, CustomerPortalSegmented, CustomerPortalState, CustomerPortalStatusBadge } from "@/components/CustomerPortalUI";
 import { CustomerSelect } from "@/components/CustomerSelect";
@@ -73,9 +74,9 @@ export function WebsiteReviewsPage() {
   }, [portal.loading, ownerAccess, reviewsEnabled]);
 
   async function moderate(id: string, next: "approved" | "hidden") {
-    setBusy(id); setError("");
+    setBusy(id);
     try { await apiClient.patch(`/websites/${encodeURIComponent(websiteId)}/reviews/${encodeURIComponent(id)}`, { status: next }); setRefreshVersion((version) => version + 1); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "Review could not be updated."); }
+    catch (cause) { notify.failure(cause, "Review could not be updated.", { retry: () => void moderate(id, next) }); }
     finally { setBusy(undefined); }
   }
 
@@ -87,7 +88,7 @@ export function WebsiteReviewsPage() {
   return <div className="space-y-5">
     <CustomerPortalPageHeader title={website?.businessName?.trim() || website?.slug || "Customer reviews"} description="Review visitor feedback and control whether each review is visible on this website." actions={<><Link className={buttonClassName({ variant: "secondary" })} to="/customer/reviews">All reviews</Link><Link className={buttonClassName({ variant: "secondary" })} to={`/customer/websites/${encodeURIComponent(websiteId)}/editor`}>Website editor</Link></>}/>
     {portal.entitlementsError ? <CustomerPortalState kind="error" title="Review access could not be confirmed">Your effective plan access could not be checked. Retry before opening review controls.<div><CustomerPortalButton className="mt-3" onClick={portal.retry} type="button" variant="outline">Check access again</CustomerPortalButton></div></CustomerPortalState> : !reviewsEnabled ? <CustomerPortalState kind="empty" title="Customer reviews are not included in your current plan">Existing reviews are retained. Upgrade to view and manage reviews for this website.<div><Link className={buttonClassName({ className: "mt-3" })} to="/customer/subscription">View plans</Link></div></CustomerPortalState> : <>
-      {error && <CustomerPortalState kind="error" title="Review update or loading failed">{error}<div><CustomerPortalButton className="mt-3" onClick={() => setRefreshVersion((version) => version + 1)} type="button" variant="outline">Refresh reviews</CustomerPortalButton></div></CustomerPortalState>}
+      {error && <CustomerPortalState kind="error" title="Reviews could not be loaded">{error}<div><CustomerPortalButton className="mt-3" onClick={() => setRefreshVersion((version) => version + 1)} type="button" variant="outline">Refresh reviews</CustomerPortalButton></div></CustomerPortalState>}
       <CustomerPortalCard padding="none">
         <section aria-label="Review filters" className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3 sm:px-5">
           <CustomerPortalSegmented label="Visibility" onChange={setStatus} options={reviewStatuses} value={status as (typeof reviewStatuses)[number]["value"]}/>

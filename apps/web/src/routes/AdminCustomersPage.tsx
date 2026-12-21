@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { notify, reportFormErrors } from "@/lib/notify";
 import { Link } from "react-router";
 import { ArrowRight, ChevronRight, RotateCcw, UserPlus, Users, X } from "lucide-react";
 import { AdminCustomerCreateInputSchema } from "@habesha/contracts";
@@ -36,6 +37,7 @@ export function AdminCustomersPage() {
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [createError, setCreateError] = useState("");
+  const [createField, setCreateField] = useState<"displayName" | "email" | "">("");
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<Awaited<ReturnType<typeof createAdminCustomer>>>();
 
@@ -61,20 +63,26 @@ export function AdminCustomersPage() {
   const rangeEnd = Math.min(offset + pageSize, data?.total ?? 0);
 
   const submitCreate = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault(); setCreateError("");
+    event.preventDefault(); setCreateError(""); setCreateField("");
     const parsed = AdminCustomerCreateInputSchema.safeParse({ displayName, email });
-    if (!parsed.success) { setCreateError(parsed.error.issues[0]?.message ?? "Enter a valid name and email address."); return; }
+    if (!parsed.success) {
+      const message = parsed.error.issues[0]?.message ?? "Enter a valid name and email address.";
+      const field = parsed.error.issues[0]?.path[0] === "displayName" ? "displayName" : "email";
+      setCreateError(message); setCreateField(field);
+      reportFormErrors([{ element: document.getElementById(`admin-customer-${field}`), invalid: true }], message);
+      return;
+    }
     setCreating(true);
     try {
       const result = await createAdminCustomer(parsed.data);
       setCreated(result); setCreateOpen(false); setDisplayName(""); setEmail("");
       setFilters(emptyFilters); setDebouncedQuery(""); setOffset(0); setReload(value => value + 1);
-    } catch (cause) { setCreateError(responseError(cause)); }
+    } catch (cause) { notify.failure(cause, "The request could not be completed. Please try again."); }
     finally { setCreating(false); }
   };
 
   return <div className="space-y-6">
-    <PageHeader title="Customers" description="Search and manage customer accounts, review their account and subscription status, or invite a new customer." actions={<button onClick={() => { setCreateError(""); setCreated(undefined); setCreateOpen(true); }} className={buttonClassName({})} type="button"><UserPlus aria-hidden="true" size={16}/>Add Customer</button>}/>
+    <PageHeader title="Customers" description="Search and manage customer accounts, review their account and subscription status, or invite a new customer." actions={<button onClick={() => { setCreateError(""); setCreateField(""); setCreated(undefined); setCreateOpen(true); }} className={buttonClassName({})} type="button"><UserPlus aria-hidden="true" size={16}/>Add Customer</button>}/>
 
     {created && <section aria-label="Customer created" className="flex flex-wrap items-start justify-between gap-4 rounded-card border border-success/30 bg-success-soft p-4 text-success"><div className="min-w-0"><p className="font-semibold">Customer account created</p><p className="mt-1 text-sm">{created.customer.displayName} ({created.customer.email}) is set up as an unpaid account with no trial.</p>{created.activation.delivery === "email" ? <p className="mt-1 text-sm">An activation email was sent. The customer can set their password from that invitation.</p> : <><p className="mt-1 text-sm">Share this activation link privately. It expires in 72 hours.</p>{created.activation.invitationUrl && <a className="mt-2 block break-all text-sm font-semibold underline underline-offset-2" href={created.activation.invitationUrl}>{created.activation.invitationUrl}</a>}</>}</div><button aria-label="Dismiss customer created message" onClick={() => setCreated(undefined)} type="button" className="rounded-control p-1.5 hover:bg-success/15 focus-visible:outline-2 focus-visible:outline-ring"><X size={18}/></button></section>}
 
@@ -122,7 +130,7 @@ export function AdminCustomersPage() {
       <AdminPagination summary={<>Showing {rangeStart}–{rangeEnd} of {data?.total ?? 0} customers<span aria-live="polite" className="max-sm:hidden"> · Page {data?.total ? Math.floor(offset / pageSize) + 1 : 0} of {data?.total ? Math.ceil(data.total / pageSize) : 0}</span></>} onPrevious={() => setOffset(current => Math.max(0, current - pageSize))} onNext={() => setOffset(current => current + pageSize)} previousDisabled={!offset || loading} nextDisabled={!data || offset + pageSize >= data.total || loading}/>
     </section>
 
-    {createOpen && <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/45 sm:items-center sm:p-4" onMouseDown={event => { if (event.target === event.currentTarget) setCreateOpen(false); }}><section aria-labelledby="add-customer-title" aria-modal="true" className="max-h-[calc(100dvh-1rem)] w-full max-w-lg overflow-y-auto rounded-t-sheet border border-border bg-card p-5 shadow-overlay sm:rounded-sheet sm:p-6" role="dialog"><div className="flex items-start justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-[0.06em] text-brass">Customer management</p><h2 className="mt-1 text-lg font-bold tracking-[-0.01em]" id="add-customer-title">Add Customer</h2><p className="mt-2 text-sm leading-6 text-muted-foreground">Create an unpaid account and send an activation invitation. No password, paid subscription, website, or trial will be created automatically.</p></div><button aria-label="Close Add Customer" className="rounded-control p-2 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" onClick={() => setCreateOpen(false)} type="button"><X size={18}/></button></div><form className="mt-5 space-y-4" onSubmit={event => void submitCreate(event)}><label className="grid gap-1.5 text-sm font-medium">Customer name<input autoComplete="name" className={cx(controlClassName, "min-h-10 font-normal pointer-coarse:min-h-11")} maxLength={120} onChange={event => setDisplayName(event.target.value)} required value={displayName}/></label><label className="grid gap-1.5 text-sm font-medium">Email address<input autoComplete="email" className={cx(controlClassName, "min-h-10 font-normal pointer-coarse:min-h-11")} onChange={event => setEmail(event.target.value)} required type="email" value={email}/></label>{createError && <p className="rounded-control border border-danger/25 bg-danger-soft p-3 text-sm text-danger" role="alert">{createError}</p>}<div className="flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:justify-end"><button className={buttonClassName({ variant: "secondary" })} disabled={creating} onClick={() => setCreateOpen(false)} type="button">Cancel</button><button className={buttonClassName({})} disabled={creating} type="submit"><Users aria-hidden="true" size={16}/>{creating ? "Creating…" : "Create account"}</button></div></form></section></div>}
+    {createOpen && <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/45 sm:items-center sm:p-4" onMouseDown={event => { if (event.target === event.currentTarget) setCreateOpen(false); }}><section aria-labelledby="add-customer-title" aria-modal="true" className="max-h-[calc(100dvh-1rem)] w-full max-w-lg overflow-y-auto rounded-t-sheet border border-border bg-card p-5 shadow-overlay sm:rounded-sheet sm:p-6" role="dialog"><div className="flex items-start justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-[0.06em] text-brass">Customer management</p><h2 className="mt-1 text-lg font-bold tracking-[-0.01em]" id="add-customer-title">Add Customer</h2><p className="mt-2 text-sm leading-6 text-muted-foreground">Create an unpaid account and send an activation invitation. No password, paid subscription, website, or trial will be created automatically.</p></div><button aria-label="Close Add Customer" className="rounded-control p-2 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" onClick={() => setCreateOpen(false)} type="button"><X size={18}/></button></div><form className="mt-5 space-y-4" onSubmit={event => void submitCreate(event)}><label className="grid gap-1.5 text-sm font-medium">Customer name<input aria-invalid={createField === "displayName" || undefined} autoComplete="name" className={cx(controlClassName, "min-h-10 font-normal pointer-coarse:min-h-11")} id="admin-customer-displayName" maxLength={120} onChange={event => setDisplayName(event.target.value)} required value={displayName}/></label><label className="grid gap-1.5 text-sm font-medium">Email address<input aria-invalid={createField === "email" || undefined} autoComplete="email" className={cx(controlClassName, "min-h-10 font-normal pointer-coarse:min-h-11")} id="admin-customer-email" onChange={event => setEmail(event.target.value)} required type="email" value={email}/></label>{createError && <p className="rounded-control border border-danger/25 bg-danger-soft p-3 text-sm text-danger" role="alert">{createError}</p>}<div className="flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row sm:justify-end"><button className={buttonClassName({ variant: "secondary" })} disabled={creating} onClick={() => setCreateOpen(false)} type="button">Cancel</button><button className={buttonClassName({})} disabled={creating} type="submit"><Users aria-hidden="true" size={16}/>{creating ? "Creating…" : "Create account"}</button></div></form></section></div>}
   </div>;
 }
 

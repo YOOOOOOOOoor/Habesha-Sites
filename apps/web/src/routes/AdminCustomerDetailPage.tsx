@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { notify } from "@/lib/notify";
 import { Link, useParams, useSearchParams } from "react-router";
 import { ArrowLeft, ArrowUpRight, Ban, CalendarDays, Check, Clock3, Copy, Crown, ExternalLink, FlaskConical, Globe2, LoaderCircle, Mail, MoreHorizontal, Pencil, Plus, RotateCcw, Send, Settings, UserRound, type LucideIcon } from "lucide-react";
 import { Menu } from "@base-ui/react/menu";
@@ -112,7 +113,7 @@ export function AdminCustomerDetailPage() {
   const [notFound, setNotFound] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [clockNow, setClockNow] = useState(() => Date.now());
-  const [error, setError] = useState(""); const [notice, setNotice] = useState(""); const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(""); const [busy, setBusy] = useState(false);
   const [priceId, setPriceId] = useState(""); const [paidAt, setPaidAt] = useState(""); const [reference, setReference] = useState(""); const [note, setNote] = useState(""); const [activationLink, setActivationLink] = useState(""); const [activationExpiresAt, setActivationExpiresAt] = useState<string | null>(null); const [activationLinkStatus, setActivationLinkStatus] = useState<"active" | "expired" | "revoked" | "unavailable" | "used">("unavailable"); const [activationLinkError, setActivationLinkError] = useState(""); const [cashRecorded, setCashRecorded] = useState(false);
   const [activitySearch, setActivitySearch] = useState(""); const [activityCategory, setActivityCategory] = useState("all"); const [activityFrom, setActivityFrom] = useState(""); const [activityTo, setActivityTo] = useState(""); const [activityPage, setActivityPage] = useState(0);
   const cashOperationRef = useRef<{ fingerprint: string; idempotencyKey: string } | null>(null);
@@ -139,9 +140,9 @@ export function AdminCustomerDetailPage() {
   const subscriptionStatus = customer.subscriptionState ? readable(customer.subscriptionState, subscriptionLabel) : "No subscription status";
   const runAction = async (action: () => Promise<unknown>, confirmation: string, success: string, afterSuccess?: () => void | Promise<void>) => {
     if (!window.confirm(confirmation)) return;
-    setBusy(true); setError(""); setNotice("");
-    try { await action(); await reload(); setActivityRefresh(value => value + 1); await afterSuccess?.(); setNotice(success); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "The action could not be completed."); }
+    setBusy(true);
+    try { await action(); await reload(); setActivityRefresh(value => value + 1); await afterSuccess?.(); notify.success(success); }
+    catch (cause) { notify.failure(cause, "The action could not be completed.", { retry: () => void runAction(action, confirmation, success, afterSuccess) }); }
     finally { setBusy(false); }
   };
   const refreshSubscriptionSummary = async () => setSubscriptionSummary(await fetchAdminCustomerSubscriptionSummary(customer.id));
@@ -151,12 +152,12 @@ export function AdminCustomerDetailPage() {
   const canScheduleDowngrade = subscriptionSummary?.subscription?.status === "active" && Boolean(subscriptionSummary.subscription.expiresAt) && subscriptionSummary.subscription.planKey !== "free";
   const resend = async () => {
     if (!window.confirm("Issue a replacement 72-hour activation link? Any earlier link will stop working.")) return;
-    setBusy(true); setError(""); setNotice("");
-    try { const result = await reissueAdminCustomerActivation(customer.id); const current = await fetchAdminCustomerActivationLink(customer.id); setActivationLink(current.invitationUrl ?? result.invitationUrl ?? ""); setActivationExpiresAt(current.expiresAt); setActivationLinkStatus(current.status); setNotice(result.delivery === "email" ? "Activation email sent. The current link is available below until it expires." : "Email delivery was unavailable. Share this link privately."); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "Activation link could not be issued."); }
+    setBusy(true);
+    try { const result = await reissueAdminCustomerActivation(customer.id); const current = await fetchAdminCustomerActivationLink(customer.id); setActivationLink(current.invitationUrl ?? result.invitationUrl ?? ""); setActivationExpiresAt(current.expiresAt); setActivationLinkStatus(current.status); notify.success(result.delivery === "email" ? "Activation email sent. The current link is available below until it expires." : "Email delivery was unavailable. Share this link privately."); }
+    catch (cause) { notify.failure(cause, "Activation link could not be issued.", { retry: () => void resend() }); }
     finally { setBusy(false); }
   };
-  const copyActivationLink = async () => { try { await navigator.clipboard.writeText(activationLink); setNotice("Activation link copied."); } catch { setError("Could not copy the activation link. Select and copy it manually."); } };
+  const copyActivationLink = async () => { try { await navigator.clipboard.writeText(activationLink); notify.success("Activation link copied."); } catch { notify.error("Could not copy the activation link. Select and copy it manually."); } };
   const recordCash = async () => {
     if (!selectedPrice) return;
     const payload = { customerId: customer.id, planKey: selectedPrice.planKey, priceId: selectedPrice.id, amount: selectedPrice.amount, currency: selectedPrice.currency, paidAt: paidAt ? new Date(`${paidAt}T12:00:00`).toISOString() : undefined, reference: reference.trim() || undefined, note: note.trim() || undefined };
@@ -179,14 +180,14 @@ export function AdminCustomerDetailPage() {
     const reason = action === "deactivate" ? window.prompt("Required audit reason for deactivation:")?.trim() ?? "" : businessPlusReason.trim();
     const expiry = action === "activate" && businessPlusExpiryDate && businessPlusExpiryTime
       ? new Date(`${businessPlusExpiryDate}T${businessPlusExpiryTime}`).toISOString() : undefined;
-    if (!reason || (action === "activate" && !expiry)) { setError("Select an expiry date and time and enter an audit reason."); return; }
-    if (expiry && new Date(expiry).getTime() <= Date.now()) { setError("The Business Plus expiry must be in the future."); return; }
+    if (!reason || (action === "activate" && !expiry)) { notify.error("Select an expiry date and time and enter an audit reason."); return; }
+    if (expiry && new Date(expiry).getTime() <= Date.now()) { notify.error("The Business Plus expiry must be in the future."); return; }
     if (!window.confirm(action === "activate"
       ? `Grant Business Plus through ${new Date(expiry!).toLocaleString()}? The expiry will be permanent and cannot be changed.`
       : "Deactivate this manually granted Business Plus assignment? Its recorded expiry and subscription history will be preserved.")) return;
-    setBusy(true); setError(""); setNotice("");
-    try { await setAdminBusinessPlusSubscription(customer.id, action, reason, expiry); setBusinessPlusReason(""); await reload(); await refreshSubscriptionSummary(); setNotice(`Business Plus ${action === "activate" ? "granted" : "deactivated"}.`); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "Business Plus access could not be updated."); }
+    setBusy(true);
+    try { await setAdminBusinessPlusSubscription(customer.id, action, reason, expiry); setBusinessPlusReason(""); await reload(); await refreshSubscriptionSummary(); notify.success(`Business Plus ${action === "activate" ? "granted" : "deactivated"}.`); }
+    catch (cause) { notify.failure(cause, "Business Plus access could not be updated."); }
     finally { setBusy(false); }
   };
   const businessPlusControls = (compact = false) => <BusinessPlusAccountControls
@@ -210,35 +211,35 @@ export function AdminCustomerDetailPage() {
     if (!window.confirm(`${action === "suspend" ? "Suspend" : "Reactivate"} ${website.businessName || website.slug}?`)) return;
     const reason = window.prompt(`Reason for ${action}:`)?.trim();
     if (!reason) return;
-    setPendingWebsiteId(website.id); setError(""); setNotice("");
+    setPendingWebsiteId(website.id);
     try {
       await updateWebsiteStatus(website.id, next, reason);
       await reload();
       setActivityRefresh(value => value + 1);
-      setNotice(`Website ${action === "suspend" ? "suspended" : "reactivated"}.`);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Website status could not be changed."); }
+      notify.success(`Website ${action === "suspend" ? "suspended" : "reactivated"}.`);
+    } catch (cause) { notify.failure(cause, "Website status could not be changed."); }
     finally { setPendingWebsiteId(undefined); }
   };
   const changeAccountStatus = async (action: "suspend" | "restore") => {
     const isSuspending = action === "suspend";
     const reason = window.prompt(`Required audit reason to ${isSuspending ? "suspend" : "restore"} ${customer.displayName}:`)?.trim();
-    if (!reason) { setError("A reason is required to record this account action."); return; }
+    if (!reason) { notify.error("A reason is required to record this account action."); return; }
     const confirmation = isSuspending
       ? `Suspend ${customer.displayName}'s account? Customer dashboard access will be blocked and owned public websites will follow the existing account access rules. Subscription time continues; website and payment records, subscription expiry, and billing preferences will not be changed.`
       : `Restore ${customer.displayName}'s account? Dashboard access will return. Website access will follow current subscription and trial eligibility; websites separately suspended by an administrator will remain suspended. Subscription dates and billing preferences will not change.`;
     if (!window.confirm(confirmation)) return;
-    setBusy(true); setError(""); setNotice("");
+    setBusy(true);
     try {
       const result = await transitionAdminCustomerAccount(customer.id, action, reason);
       setDetail(current => current ? { ...current, customer: { ...current.customer, isActive: result.isActive } } : current);
       setActivityRefresh(value => value + 1);
-      setNotice(`Customer account ${isSuspending ? "suspended" : "restored"}.`);
+      notify.success(`Customer account ${isSuspending ? "suspended" : "restored"}.`);
       try {
         const updatedCustomer = await fetchAdminCustomer(customer.id);
         setDetail(updatedCustomer);
-      } catch { setError(`Account ${isSuspending ? "suspension" : "restoration"} succeeded, but the latest customer history could not be refreshed.`); }
+      } catch { notify.warning(`Account ${isSuspending ? "suspension" : "restoration"} succeeded, but the latest customer history could not be refreshed.`); }
     }
-    catch (cause) { setError(cause instanceof Error ? cause.message : `The customer account could not be ${isSuspending ? "suspended" : "restored"}.`); }
+    catch (cause) { notify.failure(cause, `The customer account could not be ${isSuspending ? "suspended" : "restored"}.`); }
     finally { setBusy(false); }
   };
   const ownerMembershipCount = ownedWebsites.length;

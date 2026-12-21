@@ -1,8 +1,8 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { CreateWebsiteInputSchema, WebsiteSlugSchema, type CafeTemplateDesignId } from "@habesha/contracts";
 import { ApiError } from "@/lib/apiClient";
-import { toast } from "sonner";
+import { notify, reportFormErrors } from "@/lib/notify";
 import { createWebsite, WebsiteCreationResponseError } from "@/features/websites/websiteApi";
 import { getPublicWebsiteUrl } from "@/features/websites/publicWebsiteUrl";
 import { TemplatePicker } from "@/features/websites/TemplatePicker";
@@ -24,6 +24,16 @@ export function CreateWebsitePage() {
   const [expiresOn, setExpiresOn] = useState("");
   const [expiresAtTime, setExpiresAtTime] = useState("23:59");
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const formRef = useRef<HTMLFormElement>(null);
+  /** Marks each field's own message, then a red toast and focus on the first one that needs fixing. */
+  const showFieldErrors = (next: Record<string, string>, toast = true) => {
+    setErrors(next);
+    const fields = Array.from(formRef.current?.querySelectorAll<HTMLElement>("[data-field]") ?? []);
+    const invalid = fields.map((field) => ({ element: field.querySelector<HTMLElement>("input, textarea, select, button"), invalid: Boolean(next[field.dataset.field ?? ""]) }));
+    if (!invalid.some((field) => field.invalid)) invalid.push({ element: null, invalid: true });
+    if (toast) reportFormErrors(invalid);
+    else invalid.find((field) => field.invalid)?.element?.focus();
+  };
   const [notice, setNotice] = useState<string>();
   const [saving, setSaving] = useState(false);
   const [step, setStep] = useState<1 | 2 | 3>(1);
@@ -54,10 +64,10 @@ export function CreateWebsitePage() {
     setErrors({});
     setNotice(undefined);
     const expiresAt = localDateTimeToIso(expiresOn, expiresAtTime);
-    if (expiresOn && (!expiresAt || Date.parse(expiresAt) <= Date.now())) { setErrors({ expiresAt: "Choose a valid expiration time in the future." }); return; }
+    if (expiresOn && (!expiresAt || Date.parse(expiresAt) <= Date.now())) { showFieldErrors({ expiresAt: "Choose a valid expiration time in the future." }); return; }
     const parsed = CreateWebsiteInputSchema.safeParse({ slug: slug.trim().toLowerCase(), businessName, description, expiresAt, ...templateSelection() });
     if (!parsed.success) {
-      setErrors(Object.fromEntries(parsed.error.issues.map((issue) => [String(issue.path[0]), issue.message])));
+      showFieldErrors(Object.fromEntries(parsed.error.issues.map((issue) => [String(issue.path[0]), issue.message])));
       return;
     }
     setSaving(true);
@@ -66,10 +76,11 @@ export function CreateWebsitePage() {
       navigate(`/admin/websites/${website.id}/settings`, { replace: true, state: { created: true } });
     } catch (cause) {
       if (cause instanceof WebsiteCreationResponseError) setNotice(cause.message);
-      else if (cause instanceof ApiError && cause.code === "WEBSITE_SLUG_TAKEN") toast.error("That address is already in use. Choose another.");
+      else if (cause instanceof ApiError && cause.code === "WEBSITE_SLUG_TAKEN") notify.error("That address is already in use. Choose another.");
       else if (cause instanceof ApiError && cause.details?.length) {
-        setErrors(Object.fromEntries(cause.details.map((detail) => [detail.path[0] ?? "form", detail.message])));
-      } else setNotice(cause instanceof Error ? cause.message : "The website could not be created. Try again.");
+        notify.failure(cause, "The website could not be created. Try again.");
+        showFieldErrors(Object.fromEntries(cause.details.map((detail) => [detail.path[0] ?? "form", detail.message])), false);
+      } else notify.failure(cause, "The website could not be created. Try again.", { retry: () => formRef.current?.requestSubmit() });
     } finally {
       setSaving(false);
     }
@@ -79,15 +90,15 @@ export function CreateWebsitePage() {
     <div className="space-y-6">
       <div><Link className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground" to="/admin/websites"><ArrowLeft aria-hidden="true" size={15}/>Back to websites</Link><PageHeader className="mt-4" title="Create a website" description="Set up a structured profile. You can refine its information and SEO settings later."/></div>
       <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_20rem]">
-      <form className="min-w-0 space-y-6 rounded-card border border-border bg-card p-5 shadow-raised sm:p-7" noValidate onSubmit={(event) => { event.preventDefault(); if (step === 3) void submit(event); else { const expiry = localDateTimeToIso(expiresOn, expiresAtTime); if (expiresOn && (!expiry || Date.parse(expiry) <= Date.now())) { setErrors({ expiresAt: "Choose a valid expiration time in the future." }); return; } const parsed = CreateWebsiteInputSchema.safeParse({ slug: slug.trim().toLowerCase(), businessName, description, expiresAt: expiry, ...templateSelection() }); if (!parsed.success) setErrors(Object.fromEntries(parsed.error.issues.map((issue) => [String(issue.path[0]), issue.message]))); else { setErrors({}); setStep((current) => current === 1 ? 2 : 3); } } }}>
+      <form className="min-w-0 space-y-6 rounded-card border border-border bg-card p-5 shadow-raised sm:p-7" noValidate ref={formRef} onSubmit={(event) => { event.preventDefault(); if (step === 3) void submit(event); else { const expiry = localDateTimeToIso(expiresOn, expiresAtTime); if (expiresOn && (!expiry || Date.parse(expiry) <= Date.now())) { showFieldErrors({ expiresAt: "Choose a valid expiration time in the future." }); return; } const parsed = CreateWebsiteInputSchema.safeParse({ slug: slug.trim().toLowerCase(), businessName, description, expiresAt: expiry, ...templateSelection() }); if (!parsed.success) showFieldErrors(Object.fromEntries(parsed.error.issues.map((issue) => [String(issue.path[0]), issue.message]))); else { setErrors({}); setStep((current) => current === 1 ? 2 : 3); } } }}>
         <ol aria-label="Website setup progress" className="flex items-center gap-2 border-b border-border pb-5">{["Details", "Choose a design", "Review"].map((label, index) => <li aria-current={index + 1 === step ? "step" : undefined} className="flex min-w-0 flex-1 items-center gap-2 last:flex-none" key={label}><span className={`grid size-7 shrink-0 place-items-center rounded-full border text-xs font-bold ${index + 1 < step ? "border-brass-strong bg-brass-strong text-primary-foreground" : index + 1 === step ? "border-foreground bg-foreground text-background" : "border-border-strong bg-card text-muted-foreground"}`}>{index + 1 < step ? <Check aria-hidden="true" size={14}/> : index + 1}</span><span className={`truncate text-[13px] font-semibold max-sm:hidden ${index + 1 === step ? "text-foreground" : "text-muted-foreground"}`}>{label}</span>{index < 2 && <span aria-hidden="true" className={`h-px min-w-4 flex-1 ${index + 1 < step ? "bg-brass-strong" : "bg-border"}`}/>}</li>)}</ol>
         {step === 1 && <div><p className="text-xs font-semibold uppercase tracking-[0.06em] text-brass">Step 1 of 3 · Details</p><h2 className="mt-1 text-lg font-semibold tracking-[-0.01em]">Website details</h2></div>}
         {step === 1 ? <>
-        <Field label="Business name" error={errors.businessName}><input autoComplete="organization" className={cx(controlClassName, "min-h-10 font-normal pointer-coarse:min-h-11")} maxLength={200} onChange={(event) => setBusinessName(event.target.value)} required value={businessName} /></Field>
-        <Field label="Website address" hint="Typing converts letters to lowercase and replaces characters other than a–z, 0–9, or hyphen with a hyphen. The final address must be 1–63 characters, start and end with a letter or number, and use single hyphens between parts." error={errors.slug}><div className="flex min-h-10 items-center rounded-control border border-input bg-card transition-colors hover:border-secondary-foreground focus-within:border-ring focus-within:outline-3 focus-within:outline-ring/25 pointer-coarse:min-h-11"><span className="whitespace-nowrap pl-3 text-sm text-muted-foreground">/site/</span><input aria-describedby="slug-guidance" autoCapitalize="none" autoComplete="off" className="min-w-0 flex-1 rounded-r-control bg-transparent px-2 py-2 text-sm font-normal outline-none" maxLength={63} onChange={(event) => setSlug(event.target.value.toLowerCase().replace(/[^a-z0-9-]/gu, "-"))} required value={slug} /></div><span className="sr-only" id="slug-guidance">Lowercase letters, numbers, and single hyphens only. The address is normalized as you type.</span></Field>
+        <Field label="Business name" name="businessName" error={errors.businessName}><input autoComplete="organization" className={cx(controlClassName, "min-h-10 font-normal pointer-coarse:min-h-11")} maxLength={200} onChange={(event) => setBusinessName(event.target.value)} required value={businessName} /></Field>
+        <Field label="Website address" hint="Typing converts letters to lowercase and replaces characters other than a–z, 0–9, or hyphen with a hyphen. The final address must be 1–63 characters, start and end with a letter or number, and use single hyphens between parts." name="slug" error={errors.slug}><div className="flex min-h-10 items-center rounded-control border border-input bg-card transition-colors hover:border-secondary-foreground focus-within:border-ring focus-within:outline-3 focus-within:outline-ring/25 pointer-coarse:min-h-11"><span className="whitespace-nowrap pl-3 text-sm text-muted-foreground">/site/</span><input aria-describedby="slug-guidance" autoCapitalize="none" autoComplete="off" className="min-w-0 flex-1 rounded-r-control bg-transparent px-2 py-2 text-sm font-normal outline-none" maxLength={63} onChange={(event) => setSlug(event.target.value.toLowerCase().replace(/[^a-z0-9-]/gu, "-"))} required value={slug} /></div><span className="sr-only" id="slug-guidance">Lowercase letters, numbers, and single hyphens only. The address is normalized as you type.</span></Field>
         {previewUrl && <section aria-label="Public URL preview" className="rounded-control border border-border bg-surface-secondary p-4"><p className="text-xs font-semibold text-muted-foreground">Public URL preview</p><p className="mt-2 break-all font-mono text-sm">{previewUrl}</p><p className={`mt-2 text-xs ${checkedSlug?.success ? "text-success" : "text-danger"}`}>{checkedSlug?.success ? "Address format is valid. The server will check whether it is already in use when you create the website." : "This address is not valid yet. Check its format before creating the website."}</p></section>}
-        <Field label="Description" error={errors.description}><textarea className={cx(controlClassName, "min-h-32 resize-y py-2.5 font-normal leading-6")} maxLength={5000} onChange={(event) => setDescription(event.target.value)} required value={description} /></Field>
-        <Field label="Expiration date" hint="Optional. The website becomes unavailable after the selected date and time. Leaving this blank means it has no scheduled expiry." error={errors.expiresAt}><WebsiteExpirationPicker date={expiresOn} time={expiresAtTime} onDateChange={setExpiresOn} onTimeChange={setExpiresAtTime}/></Field>
+        <Field label="Description" name="description" error={errors.description}><textarea className={cx(controlClassName, "min-h-32 resize-y py-2.5 font-normal leading-6")} maxLength={5000} onChange={(event) => setDescription(event.target.value)} required value={description} /></Field>
+        <Field label="Expiration date" hint="Optional. The website becomes unavailable after the selected date and time. Leaving this blank means it has no scheduled expiry." name="expiresAt" error={errors.expiresAt}><WebsiteExpirationPicker date={expiresOn} time={expiresAtTime} onDateChange={setExpiresOn} onTimeChange={setExpiresAtTime}/></Field>
         </> : step === 2 ? <>
         <div><p className="text-xs font-semibold uppercase tracking-[0.06em] text-brass">Step 2 of 3 · Choose a design</p><h2 className="mt-1 text-lg font-semibold tracking-[-0.01em]">Choose a starting template</h2><p className="mt-1 text-sm text-muted-foreground">Your selected design defaults will be copied into the new website.</p></div>
         <TemplatePicker value={templateId} catalogValue={catalogTemplateId} onSelectCatalog={(id) => { setCatalogTemplateId(id); setGeneratedTemplateId(undefined); }} onChange={(id) => { setTemplateId(id); setCatalogTemplateId(undefined); setGeneratedTemplateId(undefined); }} selectedGeneratedTemplateId={generatedTemplateId} onSelectGenerated={(id) => { setGeneratedTemplateId(id); setCatalogTemplateId(undefined); }} generatedTemplates={generatedTemplates} generatedLoading={generatedLoading} generatedError={generatedError} onRetryGenerated={() => { setGeneratedError(undefined); setGeneratedRetry((value) => value + 1); }}/>
@@ -104,6 +115,6 @@ export function CreateWebsitePage() {
 
 function ReviewValue({ label, value }: { label: string; value: string }) { return <div><dt className="text-xs font-medium text-muted-foreground">{label}</dt><dd className="mt-1 whitespace-pre-wrap break-words text-sm">{value || "—"}</dd></div>; }
 
-function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string; children: React.ReactNode }) {
-  return <label className="block space-y-2 text-sm font-medium">{label}{children}{hint && <span className="block text-xs font-normal text-muted-foreground">{hint}</span>}{error && <span className="block text-xs font-medium text-danger" role="alert">{error}</span>}</label>;
+function Field({ label, name, hint, error, children }: { label: string; name: string; hint?: string; error?: string; children: React.ReactNode }) {
+  return <label className="block space-y-2 text-sm font-medium" data-field={name}>{label}{children}{hint && <span className="block text-xs font-normal text-muted-foreground">{hint}</span>}{error && <span className="block text-xs font-medium text-danger" role="alert">{error}</span>}</label>;
 }

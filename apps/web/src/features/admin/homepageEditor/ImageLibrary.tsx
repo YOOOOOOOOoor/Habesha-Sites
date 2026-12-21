@@ -7,6 +7,11 @@ import { bundledHomepagePhotos } from "@/features/marketing/home/homeAssets";
 import { HOMEPAGE_UPLOAD_TYPES } from "./homepageEditorApi";
 import { fileNameOf, type EditorSectionId, type ImageSlot } from "./editorModel";
 import { Group } from "./editorFields";
+import { ApiError } from "@/lib/apiClient";
+import { notify } from "@/lib/notify";
+
+/** A failed upload: the browser-side checks (type, size, resizing) explain themselves; request failures get the shared words. */
+const notifyUploadFailure = (cause: unknown) => notify.failure(cause, cause instanceof Error && !(cause instanceof ApiError) && cause.message ? cause.message : "The image could not be uploaded.");
 
 export type LibraryImage = { src: string; name: string; width?: number; height?: number; uploaded: boolean };
 const formatBytes = (bytes: number) => bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
@@ -53,16 +58,15 @@ export function ImagePickerDialog({ label, current, media, onUpload, onChoose, o
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<"all" | "uploaded" | "bundled">("all");
   const [uploading, setUploading] = useState(false);
-  const [error, setError] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
   const images = useMemo(() => libraryImages(media), [media]);
   const shown = images.filter((image) => (tab === "all" || (tab === "uploaded") === image.uploaded) && (!query.trim() || image.name.toLowerCase().includes(query.trim().toLowerCase())));
   const chosen = images.find((image) => image.src === selected) ?? (selected ? { src: selected, name: fileNameOf(selected), uploaded: selected.startsWith("/media/") } : undefined);
   const upload = async (file: File | undefined) => {
     if (!file) return;
-    setUploading(true); setError("");
+    setUploading(true);
     try { const item = await onUpload(file); setSelected(item.src); setTab("all"); setQuery(""); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "The image could not be uploaded."); }
+    catch (cause) { notifyUploadFailure(cause); }
     finally { setUploading(false); if (fileRef.current) fileRef.current.value = ""; }
   };
   return <Modal description="Choose an uploaded or built-in image, or upload a new one. JPEG, PNG or WebP; large images are scaled down before upload." footer={<>
@@ -77,7 +81,6 @@ export function ImagePickerDialog({ label, current, media, onUpload, onChoose, o
           <input accept={HOMEPAGE_UPLOAD_TYPES.join(",")} className="sr-only" onChange={(event) => void upload(event.target.files?.[0])} ref={fileRef} tabIndex={-1} type="file" />
           <Button disabled={uploading} onClick={() => fileRef.current?.click()} variant="secondary">{uploading ? <Loader2 className="animate-spin" size={15} /> : <Upload size={15} />}{uploading ? "Uploading…" : "Upload"}</Button>
         </div>
-        {error && <p className="rounded-control border border-danger/30 bg-danger-soft px-3 py-2 text-sm text-danger" role="alert">{error}</p>}
         <div aria-label="Images" className="grid grid-cols-2 gap-2.5 sm:grid-cols-3" role="listbox">
           {shown.map((image) => <button aria-selected={selected === image.src} className={`group relative overflow-hidden rounded-control border-2 text-left focus-visible:outline-2 focus-visible:outline-ring ${selected === image.src ? "border-primary" : "border-transparent hover:border-border"}`} key={image.src} onClick={() => setSelected(image.src)} onDoubleClick={() => onChoose(image.src)} role="option" title={image.name} type="button">
             <span className="block aspect-[4/3] bg-muted"><img alt="" className="size-full object-cover" loading="lazy" src={image.src} /></span>
@@ -110,7 +113,6 @@ export function ImagesPanel({ slots, media, mediaError, savedDraftSources, publi
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
-  const [error, setError] = useState("");
   const filled = slots.filter((slot) => slot.image);
   const missingAlt = filled.filter((slot) => slot.image && !slot.image.decorative && !slot.image.alt.trim()).length;
   const sectionLabel: Record<EditorSectionId, string> = { hero: "Hero", categories: "Category band", templates: "Featured templates", steps: "How it works", features: "Features", pricing: "Pricing", trust: "Trust", faq: "FAQ", contact: "Contact", cta: "Call to action", footer: "Footer", images: "Images" };
@@ -120,8 +122,8 @@ export function ImagesPanel({ slots, media, mediaError, savedDraftSources, publi
   };
   const upload = async (file: File | undefined) => {
     if (!file) return;
-    setUploading(true); setError("");
-    try { await onUpload(file); } catch (cause) { setError(cause instanceof Error ? cause.message : "The image could not be uploaded."); }
+    setUploading(true);
+    try { await onUpload(file); } catch (cause) { notifyUploadFailure(cause); }
     finally { setUploading(false); if (fileRef.current) fileRef.current.value = ""; }
   };
   return <>
@@ -137,7 +139,7 @@ export function ImagesPanel({ slots, media, mediaError, savedDraftSources, publi
     </Group>
     <Group actions={<><input accept={HOMEPAGE_UPLOAD_TYPES.join(",")} className="sr-only" onChange={(event) => void upload(event.target.files?.[0])} ref={fileRef} tabIndex={-1} type="file" /><Button disabled={uploading} onClick={() => fileRef.current?.click()} size="sm" variant="secondary">{uploading ? <Loader2 className="animate-spin" size={14} /> : <Upload size={14} />}{uploading ? "Uploading…" : "Upload"}</Button></>}
       description="An image used by the draft or the published homepage cannot be deleted. Replace it everywhere first." title={<>Uploaded images <span className="ml-1 rounded-md bg-muted px-1.5 py-0.5 text-xs tabular-nums text-muted-foreground">{media.length}</span></>}>
-      {(error || mediaError) && <p className="rounded-control border border-danger/30 bg-danger-soft px-3 py-2 text-sm text-danger" role="alert">{error || mediaError}</p>}
+      {mediaError && <p className="rounded-control border border-danger/30 bg-danger-soft px-3 py-2 text-sm text-danger" role="alert">{mediaError}</p>}
       {media.length ? <ul className="flex flex-col gap-2">{media.map((item) => {
         const usage = usageOf(item.src);
         const places = [

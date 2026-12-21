@@ -31,8 +31,8 @@ test("publish button only opens the dialog, confirmation invokes publishing, and
   assert.match(editor, /onClick=\{openPublishDialog\}/u);
   assert.match(editor, /onCancel=\{\(\) => \{ if \(!publishing\) setPublishDialogOpen\(false\); \}\}/u);
   assert.match(editor, /onConfirm=\{\(\) => void publish\(\)\}/u);
-  assert.match(editor, /setPublishDialogOpen\(false\);\s*setNotice\(message\);\s*toast\.success\(message\)/u);
-  assert.match(editor, /setPublishError\(message\);\s*setError\(message\);\s*toast\.error\(message\)/u);
+  assert.match(editor, /setPublishDialogOpen\(false\);\s*setNotice\(message\);\s*notify\.success\(message\)/u);
+  assert.match(editor, /setPublishError\(message\);[\s\S]{0,160}notify\.failure\(cause, "Website could not be published\. Please try again\.", \{ retry: \(\) => void publish\(\) \}\)/u);
   assert.doesNotMatch(editor.slice(editor.indexOf("const publish = async"), editor.indexOf("if (loading || record?.id")), /window\.(confirm|alert)/u);
   assert.match(dialog, /event\.key === "Escape"/u);
   assert.match(dialog, /cancelRef\.current\?\.focus\(\)/u);

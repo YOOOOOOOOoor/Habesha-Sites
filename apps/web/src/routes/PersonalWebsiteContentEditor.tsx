@@ -10,6 +10,7 @@ import { MotionPreferenceField } from "@/features/websites/MotionPreferenceField
 import { ColorCombinationsPanel } from "@/features/websites/ColorCombinationsPanel";
 import { colorAlternatives, originalColorCombination } from "@/features/websites/templateColorCombinations";
 import { findPortfolioProject, portfolioProjectPath } from "@/templates/personal/portfolioProjectRoutes";
+import { notify } from "@/lib/notify";
 
 type EditorSection = "design" | "general" | "intro" | "story" | "skills" | "experience" | "education" | "work" | "services" | "gallery" | "testimonials" | "contact" | "social" | "navigation" | "pages";
 const controlClass = "mt-1 w-full rounded-lg border border-border bg-background px-3 py-2.5 text-sm";
@@ -40,7 +41,6 @@ export function PersonalWebsiteContentEditor({ initial, initialPublication, webs
   const [device, setDevice] = useState<PreviewDevice>("desktop");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
-  const [error, setError] = useState("");
   const [tab, setTab] = useState<EditorSection>("intro");
   const [previewPagePath, setPreviewPagePath] = useState("/");
   const template = builtInTemplateCatalog.find((entry) => entry.id === record.catalogTemplateId)!;
@@ -57,11 +57,11 @@ export function PersonalWebsiteContentEditor({ initial, initialPublication, webs
   };
   const uploadReference = async (file: File | undefined, setReference: (draft: PersonalWebsiteContentV1, reference: SharedMediaReference) => void) => {
     if (!file) return;
-    setBusy(true); setError("");
+    setBusy(true);
     try {
       const asset = await uploadWebsiteMedia(websiteId, file);
       update((draft) => setReference(draft, { url: asset.imageUrl, alt: file.name.replace(/\.[^.]+$/u, "") }));
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Image upload failed."); }
+    } catch (cause) { notify.failure(cause, "Image upload failed.", { retry: () => void uploadReference(file, setReference) }); }
     finally { setBusy(false); }
   };
   const move = <T,>(items: T[], index: number, offset: number) => {
@@ -71,22 +71,22 @@ export function PersonalWebsiteContentEditor({ initial, initialPublication, webs
   };
   const save = async () => {
     const parsed = UpdateWebsiteEditorInputSchema.safeParse({ expectedRevision: record.revision, expiresAt: record.expiresAt, content, catalogTemplateId: record.catalogTemplateId });
-    if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? "Review the highlighted content and try again."); return; }
-    setBusy(true); setError(""); setNotice("");
+    if (!parsed.success) { notify.error(parsed.error.issues[0]?.message ?? "Review the highlighted content and try again.", { id: "form-errors" }); return; }
+    setBusy(true); setNotice("");
     try {
       const saved = await updateWebsiteEditorContent(websiteId, parsed.data);
       setRecord(saved); setContent(PersonalWebsiteContentV1Schema.parse(saved.content)); setNotice("Your draft is saved.");
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Your changes could not be saved."); }
+    } catch (cause) { notify.failure(cause, "Your changes could not be saved.", { retry: () => void save() }); }
     finally { setBusy(false); }
   };
   const publish = async () => {
-    if (dirty) { setError("Save your changes before publishing."); return; }
-    setBusy(true); setError(""); setNotice("");
+    if (dirty) { notify.error("Save your changes before publishing."); return; }
+    setBusy(true); setNotice("");
     try {
       const result = await publishWebsite(websiteId, record.revision);
       if ("approvalRequired" in result) setNotice("Your Personal website is ready for publication review.");
       else { setPublication(result); setNotice("Your Personal website is published."); }
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "The website could not be published."); }
+    } catch (cause) { notify.failure(cause, "The website could not be published.", { retry: () => void publish() }); }
     finally { setBusy(false); }
   };
   const media: PublicRendererContext["media"] = {
@@ -166,7 +166,7 @@ export function PersonalWebsiteContentEditor({ initial, initialPublication, webs
 
   return <div className="mx-auto max-w-[1600px] space-y-5 p-4 sm:p-6">
     <header className="flex flex-wrap items-center justify-between gap-3 rounded-card border bg-card p-4"><div><p className="text-xs font-semibold uppercase tracking-wide text-primary">Personal website</p><h1 className="text-xl font-semibold">Edit {content.identity.name}</h1><p className="text-xs text-muted-foreground">{publication?.publishedVersionId ? "Published website" : "Unpublished draft"}</p></div><div className="flex gap-2"><button className="rounded-lg border px-4 py-2 text-sm font-semibold disabled:opacity-50" disabled={!dirty || busy} onClick={() => void save()} type="button">{busy ? "Saving…" : "Save draft"}</button><button className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50" disabled={busy || Boolean(publication?.publishedVersionId && dirty)} onClick={() => void publish()} type="button">Publish</button></div></header>
-    {error && <p role="alert" className="rounded-lg bg-danger-soft p-3 text-sm text-danger">{error}</p>}{notice && <p role="status" className="rounded-lg bg-success-soft p-3 text-sm text-success">{notice}</p>}
+    {notice && <p role="status" className="rounded-lg bg-success-soft p-3 text-sm text-success">{notice}</p>}
     <div className="grid min-w-0 gap-5 xl:grid-cols-[230px_minmax(350px,.8fr)_minmax(480px,1.15fr)]"><nav aria-label="Personal content sections" className="flex gap-2 overflow-x-auto rounded-card border bg-card p-3 xl:block xl:space-y-1 xl:overflow-visible">{sections.map(([id, label]) => <button aria-pressed={tab === id} className={`block min-h-10 shrink-0 rounded-lg px-3 text-left text-sm xl:w-full ${tab === id ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`} key={id} onClick={() => setTab(id)} type="button">{label}</button>)}</nav>
       <section aria-label={`${sections.find(([id]) => id === tab)?.[1] ?? "Personal"} editing controls`} className="min-w-0 space-y-4 rounded-card border bg-card p-4 sm:p-5">
         {tab === "design" && <div className="space-y-5"><details className="rounded-xl border p-4"><summary className="cursor-pointer font-semibold">Website Template</summary><div className="mt-3"><h3 className="font-medium">{template.displayName}</h3><p className="mt-1 text-sm text-muted-foreground">{template.description}</p></div></details><ColorCombinationsPanel currentName="Current website colors" currentColors={currentColors} original={originalColors} selectedCombinationId={originalSelected ? originalColors.id : undefined} alternatives={colorAlternatives(template.id)} onSelect={(combo) => update((draft) => { draft.modules.personal ??= { version: 1 }; if (combo.original) { delete draft.modules.personal.appearance; return; } draft.modules.personal.appearance = { palette: { primary: combo.colors.primary!, secondary: combo.colors.secondary ?? combo.colors.surface ?? combo.colors.primary!, accent: combo.colors.accent!, background: combo.colors.background!, surface: combo.colors.surface!, text: combo.colors.text!, mutedText: combo.colors.mutedText!, border: combo.colors.border! } }; })} /></div>}

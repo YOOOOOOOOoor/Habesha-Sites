@@ -20,6 +20,7 @@ import { getPublicWebsiteUrl } from "@/features/websites/publicWebsiteUrl";
 import { syncHomeNavigation } from "@/features/templateStudio/studioContent";
 import { ConfirmationDialog } from "@/components/ConfirmationDialog";
 import { ApiError } from "@/lib/apiClient";
+import { notify } from "@/lib/notify";
 import { CatalogStudio, type CatalogHost } from "./CatalogStudio";
 import { catalogSkinFor, type CatalogTemplateId } from "./catalogSkins";
 import { renderRestaurantView } from "./RestaurantStudioViews";
@@ -50,6 +51,10 @@ function mediaIdsIn(value: unknown): Set<string> {
 const errorText = (cause: unknown, fallback: string) => cause instanceof ApiError && cause.details?.length
   ? `${cause.message}: ${cause.details.slice(0, 3).map((detail) => `${detail.path.join(" · ") || "content"} – ${detail.message}`).join("; ")}`
   : cause instanceof Error ? cause.message : fallback;
+/** A failed action as a red toast; a rejected request with field details keeps those details. */
+const notifyFailure = (cause: unknown, fallback: string, retry?: () => void) => cause instanceof ApiError && cause.details?.length
+  ? notify.error(errorText(cause, fallback))
+  : notify.failure(cause, fallback, { retry });
 const issueText = (issues: Array<{ path: PropertyKey[]; message: string }>) => issues.slice(0, 4).map((issue) => `${issue.path.map(String).join(" · ") || "content"}: ${issue.message}`).join(" · ");
 
 /** Restaurant renderers read their fixed copy and palette from the content; start the editor with the template's defaults filled in. */
@@ -224,7 +229,7 @@ export function AdminCatalogStudio({ templateId }: { templateId: CatalogTemplate
   const save = async () => {
     if (!content || revision === undefined || saving) return;
     const checked = validate(content, templateId);
-    if (!checked.ok) { setError(checked.message); return; }
+    if (!checked.ok) { notify.error(checked.message, { id: "form-errors" }); return; }
     setSaving(true); setError(""); setNotice("");
     try {
       const result = await saveTemplateDefault(templateId, { expectedRevision: revision, content: checked.content });
@@ -239,7 +244,8 @@ export function AdminCatalogStudio({ templateId }: { templateId: CatalogTemplate
         : "Defaults saved. New websites start from these; existing websites keep their own content.");
     } catch (cause) {
       const message = errorText(cause, "Defaults could not be saved. Your edits are still here.");
-      setError(message.includes("changed") ? `${message} Reload to get the latest defaults (your unsaved edits will be lost).` : message);
+      if (message.includes("changed")) setError(`${message} Reload to get the latest defaults (your unsaved edits will be lost).`);
+      else notifyFailure(cause, "Defaults could not be saved. Your edits are still here.", () => void save());
     } finally { setSaving(false); }
   };
 
@@ -288,9 +294,9 @@ function useLiveProducts(websiteId: string, enabled: boolean, revisionRef: React
   }, [enabled, websiteId]);
   useEffect(() => { void reload(); }, [reload]);
   const run = async (task: () => Promise<number>, failure: string) => {
-    setBusy(true); setError(undefined);
+    setBusy(true);
     try { const revision = await task(); revisionRef.current = revision; onRevision(revision); await reload(); return true; }
-    catch (cause) { setError(errorText(cause, failure)); return false; }
+    catch (cause) { notifyFailure(cause, failure, () => void run(task, failure)); return false; }
     finally { setBusy(false); }
   };
   return {
@@ -370,9 +376,9 @@ export function CustomerCatalogStudio({ initial, initialPublication, websiteId }
   const save = async () => {
     if (!canEdit || saving || publishing) return;
     const checked = validate(content, templateId);
-    if (!checked.ok) { setError(checked.message); return; }
+    if (!checked.ok) { notify.error(checked.message, { id: "form-errors" }); return; }
     const input = UpdateWebsiteEditorInputSchema.safeParse({ expectedRevision: revisionRef.current, expiresAt: record.expiresAt, content: checked.content, catalogTemplateId: templateId });
-    if (!input.success) { setError(`Some fields need attention before saving — ${issueText(input.error.issues)}`); return; }
+    if (!input.success) { notify.error(`Some fields need attention before saving — ${issueText(input.error.issues)}`, { id: "form-errors" }); return; }
     setSaving(true); setError(""); setNotice("");
     const submitted = content;
     try {
@@ -385,7 +391,10 @@ export function CustomerCatalogStudio({ initial, initialPublication, websiteId }
       setNotice("Draft saved. Visitors see the published version until you publish.");
       await refreshPublication();
       void fetchWebsiteMedia(websiteId).then(setMedia).catch(() => undefined);
-    } catch (cause) { setError(errorText(cause, "The draft could not be saved. Your edits are still here.")); }
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 409) setError(cause.message);
+      else notifyFailure(cause, "The draft could not be saved. Your edits are still here.", () => void save());
+    }
     finally { setSaving(false); }
   };
   const publish = async () => {

@@ -10,6 +10,7 @@ import { Monitor, Smartphone, Tablet, Save, Eye, Maximize2, Minimize2, House, Re
 import { previewDevicePresets, type PreviewDevice } from "@/templates/cafe/previewScale";
 import { MotionPreferenceField } from "@/features/websites/MotionPreferenceField";
 import { RestaurantPreviewFrame } from "@/templates/restaurant/RestaurantPreviewFrame";
+import { notify } from "@/lib/notify";
 import { ColorCombinationsPanel } from "@/features/websites/ColorCombinationsPanel";
 import { colorAlternatives, matchesOriginalColorCombination, originalColorCombination } from "@/features/websites/templateColorCombinations";
 
@@ -36,7 +37,6 @@ export function RestaurantSharedEditor({ initial, websiteId, initialPublication 
   const [navigationCollapsed, setNavigationCollapsed] = useState(false);
   const [mobileMode, setMobileMode] = useState<"edit" | "preview">("edit");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [assets, setAssets] = useState<WebsiteMediaAsset[]>([]);
   const [device, setDevice] = useState<PreviewDevice>("desktop");
@@ -58,27 +58,27 @@ export function RestaurantSharedEditor({ initial, websiteId, initialPublication 
   const selectSection = (id: string) => { setSection(id); setToolPage(undefined); };
   const save = async () => {
     if (!canEdit) return;
-    setBusy(true); setError(""); setNotice("");
+    setBusy(true); setNotice("");
     try {
       const valid = SharedWebsiteContentV1Schema.parse(content);
       const saved = await updateWebsiteEditorContent(websiteId, { expectedRevision: record.revision, expiresAt: record.expiresAt, content: valid, catalogTemplateId: selectedTemplateId });
       setRecord(saved); setSelectedTemplateId(saved.catalogTemplateId ?? selectedTemplateId); setContent(SharedWebsiteContentV1Schema.parse(saved.content)); setNotice("Draft saved.");
       void fetchWebsitePublication(websiteId).then(setPublication).catch(() => undefined);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "The draft could not be saved."); }
+    } catch (cause) { notify.failure(cause, "The draft could not be saved.", { retry: () => void save() }); }
     finally { setBusy(false); }
   };
   const publish = async () => {
     if (!canPublish || dirty) return;
-    setBusy(true); setError(""); setNotice("");
+    setBusy(true); setNotice("");
     try { const result = await publishWebsite(websiteId, record.revision); if ("approvalRequired" in result) setNotice("Submitted for publication approval."); else { setPublication(WebsitePublicationSchema.parse(result)); setNotice("Website published."); } }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "The website could not be published."); }
+    catch (cause) { notify.failure(cause, "The website could not be published.", { retry: () => void publish() }); }
     finally { setBusy(false); }
   };
   const upload = async (file?: File) => {
     if (!file || !canEdit) return undefined;
-    setBusy(true); setError("");
+    setBusy(true);
     try { const asset = await uploadWebsiteMedia(websiteId, file); setAssets((items) => [...items, asset]); return asset.imageUrl; }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "Image upload failed."); return undefined; }
+    catch (cause) { notify.failure(cause, "Image upload failed."); return undefined; }
     finally { setBusy(false); }
   };
 
@@ -117,7 +117,7 @@ export function RestaurantSharedEditor({ initial, websiteId, initialPublication 
       <div className="mt-2 flex rounded-lg border border-border bg-card p-1 md:hidden" role="tablist" aria-label="Builder view">{(["edit", "preview"] as const).map((mode) => <button key={mode} aria-selected={mobileMode === mode} className={`min-h-10 flex-1 rounded-md text-sm font-medium capitalize ${mobileMode === mode ? "bg-primary text-primary-foreground" : ""}`} onClick={() => setMobileMode(mode)} role="tab" type="button">{mode}</button>)}</div>
       <div className={`editor-workspace-grid grid min-w-0 ${previewCollapsed ? "editor-workspace-grid--preview-collapsed" : ""} ${navigationCollapsed ? "editor-workspace-grid--navigation-collapsed" : ""}`}>
         <aside className={`editor-workspace-navigation min-w-0 bg-card p-2 ${navigationCollapsed ? "editor-workspace-navigation--collapsed" : ""} ${mobileMode !== "edit" ? "hidden md:block" : ""}`}><EditorNavigation category="restaurant" selectedSectionId={section} selectedPageId="home" toolPage={toolPage} onSelectHome={() => selectSection("hero")} onSelectHomeSection={selectSection} onSelectMenu={() => selectSection("menu")} onSelectTool={(tool) => { setToolPage(tool); }} onSelectPage={() => selectSection("pages")} onCreatePage={() => update((draft) => { const id = `page-${Date.now()}`; draft.pages.push({ id, title: "New page", path: "/new-page", content: "" }); draft.navigation.push({ label: "New page", href: "/new-page" }); selectSection("pages"); })} collapsed={navigationCollapsed} showCollapseControl onToggleCollapsed={() => setNavigationCollapsed((v) => !v)} /></aside>
-        <main className={`min-w-0 ${mobileMode !== "edit" ? "hidden md:block" : ""}`}><div className="editor-workspace-editor-content">{error && <p className="mb-3 rounded-lg bg-danger-soft p-3 text-sm text-danger" role="alert">{error}</p>}{notice && <p className="mb-3 rounded-lg bg-success-soft p-3 text-sm text-success" role="status">{notice}</p>}{!canEdit && <p className="mb-3 rounded-lg border border-warning/30 bg-warning-soft p-3 text-sm text-warning">Viewer access is read-only.</p>}{!canPublish && canEdit && <p className="mb-3 rounded-lg border border-warning/30 bg-warning-soft p-3 text-sm text-warning">Your access allows editing but not publishing.</p>}<fieldset disabled={!canEdit} className="min-w-0 disabled:opacity-80">{editorPage()}</fieldset></div></main>
+        <main className={`min-w-0 ${mobileMode !== "edit" ? "hidden md:block" : ""}`}><div className="editor-workspace-editor-content">{notice && <p className="mb-3 rounded-lg bg-success-soft p-3 text-sm text-success" role="status">{notice}</p>}{!canEdit && <p className="mb-3 rounded-lg border border-warning/30 bg-warning-soft p-3 text-sm text-warning">Viewer access is read-only.</p>}{!canPublish && canEdit && <p className="mb-3 rounded-lg border border-warning/30 bg-warning-soft p-3 text-sm text-warning">Your access allows editing but not publishing.</p>}<fieldset disabled={!canEdit} className="min-w-0 disabled:opacity-80">{editorPage()}</fieldset></div></main>
         {!previewCollapsed && <aside className={`editor-workspace-preview min-w-0 ${mobileMode !== "preview" ? "hidden md:block" : ""} ${previewExpanded ? "fixed inset-3 z-[60] overflow-auto rounded-xl bg-background p-2 shadow-overlay" : ""}`} aria-label="Live website preview"><div className="overflow-hidden rounded-xl border border-border bg-card"><div className="space-y-3 border-b border-border p-3"><div className="flex items-start justify-between gap-2"><div><h2 className="text-sm font-semibold">Live preview</h2><p className="mt-1 text-xs text-muted-foreground">{template.displayName} · updates as you edit</p></div><div className="flex rounded-lg border p-0.5" role="group" aria-label="Preview content"><button aria-pressed={previewMode === "draft"} className={`rounded px-2 py-1.5 text-xs ${previewMode === "draft" ? "bg-muted font-semibold" : ""}`} onClick={() => setPreviewMode("draft")} type="button">Draft</button><button aria-pressed={previewMode === "published"} disabled={!publication?.publishedContent} className={`rounded px-2 py-1.5 text-xs ${previewMode === "published" ? "bg-muted font-semibold" : ""}`} onClick={() => setPreviewMode("published")} type="button">Live</button></div></div><div className="flex flex-wrap items-center justify-between gap-2"><div className="flex gap-1" role="group" aria-label="Preview device">{(["desktop", "tablet", "mobile"] as const).map((kind) => { const Icon = kind === "desktop" ? Monitor : kind === "tablet" ? Tablet : Smartphone; return <button key={kind} aria-label={`${kind} preview`} aria-pressed={device === kind} className={`inline-flex min-h-9 items-center gap-1.5 rounded-md px-2 text-xs capitalize ${device === kind ? "bg-primary text-primary-foreground" : "hover:bg-muted"}`} onClick={() => setDevice(kind)} type="button"><Icon size={14}/>{kind}</button>; })}</div><span className="text-xs text-muted-foreground">Frame {previewDevicePresets[device].width} × {previewDevicePresets[device].height}px</span></div><div className="flex min-w-0 items-center gap-2 rounded-lg border bg-background p-1.5"><button aria-label="Go to homepage" className="inline-flex size-8 items-center justify-center rounded-md hover:bg-muted" onClick={() => setPath("/")} title="Homepage" type="button"><House size={15}/></button><select aria-label="Preview page" className="min-w-0 flex-1 rounded-md bg-muted/50 px-2 py-2 text-xs" value={path} onChange={(event) => setPath(event.target.value)}><option value="/">Home</option>{pageOptions.map((entry) => <option key={entry.id} value={entry.path}>{entry.title}</option>)}</select><button aria-label="Refresh preview" className="inline-flex size-8 items-center justify-center rounded-md hover:bg-muted" onClick={() => setPreviewRefresh((v) => v + 1)} type="button"><RefreshCw size={15}/></button><button aria-label={previewExpanded ? "Close expanded preview" : "Expand preview"} className="inline-flex size-8 items-center justify-center rounded-md hover:bg-muted" onClick={() => setPreviewExpanded((v) => !v)} title={previewExpanded ? "Close expanded preview" : "Expand preview"} type="button">{previewExpanded ? <Minimize2 size={15}/> : <Maximize2 size={15}/>}</button></div></div><div className="overflow-auto bg-muted/50 p-3" style={{ maxHeight: previewExpanded ? "calc(100vh - 15rem)" : undefined }}><RestaurantPreviewFrame key={`${previewMode}-${device}-${previewRefresh}-${selectedTemplateId}`} renderer={Renderer} context={{ ...context, content: currentPreview }} width={previewDevicePresets[device].width} height={previewDevicePresets[device].height} label={`${template.displayName} ${device} preview`} /></div><p className="px-3 pb-3 text-xs text-muted-foreground">Rendered at {previewDevicePresets[device].width} × {previewDevicePresets[device].height} CSS pixels, scaled to fit.</p></div></aside>}
       </div>
       <div className="border-t px-3 py-1 text-xs text-muted-foreground">Revision {record.revision}{publication?.publishedVersionId ? " · Published version available" : " · Unpublished draft"}</div>

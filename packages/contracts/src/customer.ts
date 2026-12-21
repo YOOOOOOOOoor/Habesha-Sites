@@ -19,14 +19,30 @@ export const CustomerOnboardingDataSchema = z.object({
   address: OptionalText(250).optional().or(z.literal("")),
 }).strict();
 
+/**
+ * Saved setup answers while the wizard is being filled in. Autosave runs a moment after each keystroke, so a
+ * field can be empty or half-typed ("hello@", "+251 9"): only the length is checked here. The full rules
+ * (CustomerOnboardingDataSchema) apply when the website is created.
+ */
+const DraftText = (max: number) => z.string().max(max).refine((value) => !value.includes("\u0000"));
+export const CustomerOnboardingDraftDataSchema = z.object({
+  slug: WebsiteSlugSchema.optional(),
+  businessName: DraftText(200),
+  businessType: CustomerOnboardingDataSchema.shape.businessType,
+  description: DraftText(5000),
+  phone: DraftText(40),
+  email: DraftText(254),
+  address: DraftText(250),
+}).partial().strict();
+
 export const CustomerOnboardingProgressInputSchema = z.object({
   step: z.number().int().min(1).max(4),
-  data: CustomerOnboardingDataSchema.partial(),
+  data: CustomerOnboardingDraftDataSchema,
 }).strict();
 
 export const CustomerOnboardingStateSchema = z.object({
   step: z.number().int().min(1).max(4),
-  data: CustomerOnboardingDataSchema.partial(),
+  data: CustomerOnboardingDraftDataSchema,
   complete: z.boolean(),
   hasWebsite: z.boolean(),
   /** The customer registered themselves (not created by an administrator); only they get the focused first-website setup. */

@@ -334,6 +334,7 @@
 .ts-tour-card { pointer-events: auto; overscroll-behavior: contain; }
 .ts-tour-arrow { position: fixed; width: 14px; height: 14px; margin: -7px 0 0 -7px; background: var(--ts-card, #FFFBF4); box-shadow: inset 1px 1px 0 var(--ts-gold, #C9A45C); transform: rotate(45deg); }
 .ts-tour-arrow[data-side=bottom] { transform: rotate(225deg); }
+.ts-tour-arrow[data-side=left] { transform: rotate(-45deg); }
 .ts-tour-spot { position: fixed; border-radius: 12px; box-shadow: 0 0 0 200vmax rgba(20, 14, 10, .62), inset 0 0 0 2px var(--ts-gold, #C9A45C); pointer-events: none; transition: all .2s; }
 .ts-tour-card { position: fixed; display: grid; gap: 8px; padding: 18px 20px 16px; border-radius: 8px; background: var(--ts-card, #FFFBF4); color: var(--ts-ink, #342B26); box-shadow: inset 0 0 0 1px var(--ts-gold, #C9A45C), 0 24px 50px -16px #000; font-size: 14.5px; line-height: 1.5; outline: none; }
 .ts-tour-card h2 { margin: 0; font: 600 22px/1.15 var(--ts-serif, Georgia, serif); }

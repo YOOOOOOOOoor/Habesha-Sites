@@ -14,6 +14,7 @@ import { AdminEmptyState, AdminPagination, AdminSearchField, AdminSegmented, Adm
 import { cafePresentationTemplates } from "@/templates/cafePresentationCatalog";
 import { builtInTemplateCatalog } from "@/templates/catalog";
 import { cx } from "@/lib/cx";
+import { notify } from "@/lib/notify";
 
 const labels = { active: "Active", suspended: "Admin suspended", expired: "Expired" } as const;
 const tones: Record<AdminWebsite["lifecycleState"], BadgeTone> = { active: "success", suspended: "warning", expired: "danger" };
@@ -121,7 +122,6 @@ export function WebsitesPage() {
   const [error, setError] = useState<string>();
   const [reloadKey, setReloadKey] = useState(0);
   const [pendingStatusId, setPendingStatusId] = useState<string>();
-  const [statusError, setStatusError] = useState<string>();
   const [suspensionTarget, setSuspensionTarget] = useState<AdminWebsite>();
 
   useEffect(() => {
@@ -138,13 +138,12 @@ export function WebsitesPage() {
   const changeStatus = (value: typeof status) => { setStatus(value); setPage(1); };
   const applyWebsiteStatus = async (website: AdminWebsite, next: "active" | "suspended", reason: string) => {
     setPendingStatusId(website.id);
-    setStatusError(undefined);
     try {
       await updateWebsiteStatus(website.id, next, reason);
       setReloadKey((value) => value + 1);
       return true;
     } catch (cause) {
-      setStatusError(cause instanceof Error ? cause.message : "Website status could not be changed.");
+      notify.failure(cause, "Website status could not be changed.");
       return false;
     } finally {
       setPendingStatusId(undefined);
@@ -180,7 +179,6 @@ export function WebsitesPage() {
         </AdminToolbar>
         {loading && <p className="p-8 text-center text-sm text-muted-foreground" role="status">Loading websites…</p>}
         {error && <div className="m-4 flex flex-wrap items-center justify-between gap-3 rounded-control border border-danger/25 bg-danger-soft p-4 text-sm text-danger" role="alert"><p>{error}</p><button className={buttonClassName({ variant: "destructive", size: "sm" })} onClick={() => setReloadKey((value) => value + 1)} type="button">Retry</button></div>}
-        {statusError && <p className="mx-4 mt-4 rounded-control border border-danger/25 bg-danger-soft px-4 py-3 text-sm text-danger" role="alert">{statusError}</p>}
         {!loading && !error && result && (result.items.length > 0
           ? <WebsitesTable items={result.items} pendingId={pendingStatusId} onStatusChange={(website) => void toggleWebsiteStatus(website)} />
           : <AdminEmptyState icon={<Globe2 size={18}/>} title="No websites found" description="Try another search or create your first website." action={<Link className={buttonClassName({ variant: "secondary", size: "sm" })} to="/admin/websites/new">Create a website</Link>}/>)}

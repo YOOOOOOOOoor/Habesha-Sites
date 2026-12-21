@@ -51,6 +51,7 @@ export function StudioImagePicker({ title, intro, current, currentAlt, uploads, 
   const [selected, setSelected] = useState<string | undefined>(current);
   const [alt, setAlt] = useState(currentAlt ?? "");
   const [uploading, setUploading] = useState(false);
+  // Upload errors stay inline: this is a modal <dialog> in the top layer, which would hide (and make inert) any toast.
   const [error, setError] = useState("");
   const [upgrade, setUpgrade] = useState(false);
   const [added, setAdded] = useState<StudioLibraryImage[]>([]);

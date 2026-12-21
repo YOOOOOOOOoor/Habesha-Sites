@@ -3,6 +3,7 @@ import { CustomerPaymentPriceSchema, PaymentAccountSchema, type CustomerSubscrip
 import type { z } from "zod";
 import { CustomerPaymentReceipt } from "@/features/customer/CustomerPaymentReceipt";
 import { deleteCustomerPaymentReceipt, submitCustomerPayment, uploadCustomerPaymentReceipt } from "@/features/customer/subscriptionApi";
+import { notify, reportFormErrors, retryable } from "@/lib/notify";
 import { customerBillingPeriodLabel, paymentMethodLabel, renewalPendingMessage, replaceUploadedPaymentReceipt, runPaymentSubmissionOnce, safePaymentError, validatePaymentReceiptFile, validatePaymentReference } from "@/features/customer/paymentExperience";
 
 type PaymentPrice = z.infer<typeof CustomerPaymentPriceSchema>;
@@ -57,9 +58,11 @@ export function CustomerPaymentSubmission({ request, prices, methods, subscripti
   const [progress, setProgress] = useState<number>();
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState("");
   const [submittedPayment, setSubmittedPayment] = useState<PaymentRequest>();
   const submitLock = useRef({ current: false });
+  const formRef = useRef<HTMLFormElement>(null);
+  const referenceRef = useRef<HTMLInputElement>(null);
+  const receiptInputRef = useRef<HTMLInputElement>(null);
   const selectedPrice = applicablePrices.find((price) => price.id === priceId);
   const selectedMethod = methods.find((account) => account.method === method);
 
@@ -73,10 +76,14 @@ export function CustomerPaymentSubmission({ request, prices, methods, subscripti
     event.currentTarget.value = "";
     setReceiptError("");
     setProgress(undefined);
-    setError("");
     if (!file) return;
     const validation = validatePaymentReceiptFile(file);
-    if (validation) { setReceiptError(validation); return; }
+    if (validation) { setReceiptError(validation); reportFormErrors([{ element: receiptInputRef.current, invalid: true }], validation); return; }
+    await uploadReceipt(file);
+  };
+
+  const uploadReceipt = async (file: File) => {
+    setReceiptError("");
     const previousReceiptId = receiptId;
     const previousReceiptName = receiptName;
     setUploading(true);
@@ -88,7 +95,7 @@ export function CustomerPaymentSubmission({ request, prices, methods, subscripti
       if (replacement.previousCleanupPending) setReceiptError("The new receipt is ready. The previous receipt could not be removed. Submitted receipts stay protected; otherwise, automatic cleanup removes it after 7 days.");
     } catch (cause) {
       setReceiptName(previousReceiptName);
-      setReceiptError(`${safePaymentError(cause, "The receipt upload failed. Choose the file again to retry.")}${receiptId ? " Your previously uploaded receipt is still selected." : ""}`);
+      notify.error(`${safePaymentError(cause, "The receipt upload failed. Choose the file again to retry.")}${receiptId ? " Your previously uploaded receipt is still selected." : ""}`, { retry: retryable(cause) ? () => void uploadReceipt(file) : undefined });
     } finally { setUploading(false); }
   };
 
@@ -96,13 +103,12 @@ export function CustomerPaymentSubmission({ request, prices, methods, subscripti
     event.preventDefault();
     const referenceValidation = validatePaymentReference(reference);
     setReferenceError(referenceValidation ?? "");
-    if (referenceValidation) return;
+    if (referenceValidation) { reportFormErrors([{ element: referenceRef.current, invalid: true }], referenceValidation); return; }
     if (!selectedPrice || !selectedMethod || !receiptId) {
-      setError("Choose a configured plan price and payment method, then upload your receipt.");
+      notify.error("Choose a configured plan price and payment method, then upload your receipt.");
       return;
     }
-    if (selectedPrice.promotion?.finalAmount === 0) { setError("This 100% promotion creates a zero payable amount. Full discounts cannot be submitted through manual payment checkout."); return; }
-    setError("");
+    if (selectedPrice.promotion?.finalAmount === 0) { notify.error("This 100% promotion creates a zero payable amount. Full discounts cannot be submitted through manual payment checkout."); return; }
     await runPaymentSubmissionOnce(submitLock.current, async () => {
       setSubmitting(true);
       try {
@@ -116,7 +122,7 @@ export function CustomerPaymentSubmission({ request, prices, methods, subscripti
         setSubmittedPayment(created);
         await onSubmitted(created);
       } catch (cause) {
-        setError(safePaymentError(cause, "The payment request could not be submitted. Check your connection and try again."));
+        notify.error(safePaymentError(cause, "The payment request could not be submitted. Check your connection and try again."), { retry: retryable(cause) ? () => formRef.current?.requestSubmit() : undefined });
       } finally { setSubmitting(false); }
     });
   };
@@ -133,7 +139,7 @@ export function CustomerPaymentSubmission({ request, prices, methods, subscripti
 
     {!applicablePrices.length ? <p className="mt-5 rounded-control bg-surface-secondary p-4 text-sm text-secondary-foreground">A payable price and billing period are not configured for this plan yet. Please check back later.</p>
       : !methods.length ? <p className="mt-5 rounded-control bg-surface-secondary p-4 text-sm text-secondary-foreground">Payment instructions are not currently available. Please check back later.</p>
-        : <form className="mt-5 space-y-5" onSubmit={(event) => void submit(event)}>
+        : <form className="mt-5 space-y-5" onSubmit={(event) => void submit(event)} ref={formRef}>
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="grid gap-2 text-sm font-medium text-foreground">Plan price and billing period
               <select className="min-h-10 rounded-control border border-border-strong bg-card px-3 text-sm shadow-raised pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" onChange={(event) => setPriceId(event.target.value)} required value={priceId}>
@@ -159,20 +165,19 @@ export function CustomerPaymentSubmission({ request, prices, methods, subscripti
           </section>}
 
           <label className="grid gap-2 text-sm font-medium text-foreground">Transaction reference
-            <input autoComplete="off" className="min-h-10 rounded-control border border-border-strong bg-card px-3 text-sm shadow-raised pointer-coarse:min-h-11 text-foreground placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" inputMode="text" maxLength={120} onBlur={() => setReferenceError(validatePaymentReference(reference) ?? "")} onChange={(event) => setReference(event.target.value)} placeholder="Enter the reference from your payment receipt" required value={reference} aria-describedby={referenceError ? `reference-error-${request.id}` : undefined} aria-invalid={Boolean(referenceError)} />
+            <input autoComplete="off" className="min-h-10 rounded-control border border-border-strong bg-card px-3 text-sm shadow-raised pointer-coarse:min-h-11 text-foreground placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" inputMode="text" maxLength={120} onBlur={() => setReferenceError(validatePaymentReference(reference) ?? "")} onChange={(event) => setReference(event.target.value)} placeholder="Enter the reference from your payment receipt" ref={referenceRef} required value={reference} aria-describedby={referenceError ? `reference-error-${request.id}` : undefined} aria-invalid={Boolean(referenceError)} />
             {referenceError && <span className="text-sm font-normal text-danger" id={`reference-error-${request.id}`}>{referenceError}</span>}
           </label>
 
           <div className="grid gap-2 text-sm font-medium text-secondary-foreground">
             <label htmlFor={`receipt-${request.id}`}>Payment receipt <span className="font-normal text-muted-foreground">(JPEG or PNG, up to 5 MiB)</span></label>
-            <input accept="image/jpeg,image/png" className="min-h-10 w-full rounded-control border border-border-strong bg-card p-1.5 text-sm shadow-raised file:mr-3 file:min-h-8 file:rounded-full file:border-0 file:bg-secondary file:px-4 file:font-semibold file:text-secondary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" disabled={uploading || submitting} id={`receipt-${request.id}`} onChange={(event) => void chooseReceipt(event)} type="file" />
+            <input accept="image/jpeg,image/png" className="min-h-10 w-full rounded-control border border-border-strong bg-card p-1.5 text-sm shadow-raised file:mr-3 file:min-h-8 file:rounded-full file:border-0 file:bg-secondary file:px-4 file:font-semibold file:text-secondary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" disabled={uploading || submitting} aria-describedby={receiptError ? `receipt-error-${request.id}` : undefined} aria-invalid={receiptError ? true : undefined} id={`receipt-${request.id}`} onChange={(event) => void chooseReceipt(event)} ref={receiptInputRef} type="file" />
             {receiptName && <p className="break-all text-sm font-normal text-secondary-foreground">Selected: {receiptName}</p>}
             {uploading && <div aria-live="polite" className="space-y-1 text-sm font-normal text-secondary-foreground" role="status"><p>Uploading receipt{progress === undefined ? "…" : `: ${progress}%`}</p><progress className="h-2 w-full accent-primary" max={100} value={progress ?? 0} /></div>}
-            {receiptError && <p className="text-sm font-normal text-danger" role="alert">{receiptError}</p>}
+            {receiptError && <p className="text-sm font-normal text-danger" id={`receipt-error-${request.id}`} role="alert">{receiptError}</p>}
             {receiptId && !uploading && <div className="flex flex-wrap items-center gap-3 text-sm font-normal"><span className="text-success" role="status">Receipt uploaded securely.</span><CustomerPaymentReceipt label="Review receipt" receiptId={receiptId} /></div>}
           </div>
 
-          {error && <p className="rounded-control bg-danger-soft p-3 text-sm text-danger" role="alert">{error}</p>}
           {selectedPrice && selectedMethod && receiptId && <aside aria-label="Payment review" className="rounded-control border border-border bg-surface-secondary p-4 text-sm text-secondary-foreground"><h4 className="font-semibold text-foreground">Review before submitting</h4><p className="mt-2">{selectedPrice.promotion?`${money(selectedPrice.amount,selectedPrice.currency)} less ${selectedPrice.promotion.percentage}% (${money(selectedPrice.promotion.discountAmount,selectedPrice.currency)}) = ${money(selectedPrice.promotion.finalAmount,selectedPrice.currency)}`:money(selectedPrice.amount,selectedPrice.currency)} per {selectedPrice.billingPeriod==="annual"?"year":selectedPrice.billingPeriod==="monthly"?"month":selectedPrice.billingPeriod} using {paymentMethodLabel(selectedMethod.method)}.</p><p className="mt-1 break-all">Reference: {reference.trim() || "Not entered yet"}</p><p className="mt-1 break-all">Receipt: {receiptName}</p></aside>}
           <button className="min-h-10 w-full rounded-control bg-primary px-5 text-sm font-semibold text-primary-foreground transition hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto" disabled={uploading || submitting || !receiptId || !selectedPrice || !selectedMethod || selectedPrice.promotion?.finalAmount===0} type="submit">{submitting ? "Submitting for review…" : "Submit payment for verification"}</button>
         </form>}

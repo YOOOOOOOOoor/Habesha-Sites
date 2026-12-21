@@ -28,6 +28,12 @@ import { CustomerPaymentConfirmation, CustomerPaymentSubmission, PaymentQuoteSum
 import { customerBillingPeriodLabel, paymentMethodLabel, paymentStatusLabel, renewalApprovedMessage, renewalPendingMessage, safePlanOperationError } from "@/features/customer/paymentExperience";
 import { CustomerPortalButton, CustomerPortalCard, CustomerPortalCardHead, CustomerPortalPageHeader, CustomerPortalState, CustomerPortalStatusBadge } from "@/components/CustomerPortalUI";
 import { alertClassName } from "@/components/ui/alert";
+import { notify, retryable } from "@/lib/notify";
+
+/** A red toast for a failed billing action, keeping the page's own reassurance that nothing changed. */
+function notifyPlanFailure(cause: unknown, fallback: string, retry?: () => void) {
+  notify.error(safePlanOperationError(cause, fallback), { retry: retry && retryable(cause) ? retry : undefined });
+}
 import { buttonClassName } from "@/components/ui/button";
 import { useCustomerPortal } from "@/app/providers/CustomerPortalContext";
 
@@ -547,32 +553,32 @@ export function CustomerSubscriptionPage() {
 
   const activateTestPlan = async () => {
     if (busy || !summary || summary.testPlanGrant) return;
-    setBusy("test-plan"); setError(""); setMessage("");
+    setBusy("test-plan"); setMessage("");
     try {
       const activated = await activateCustomerTestPlan();
       setMessage(`Test Plan activated at ${new Intl.DateTimeFormat(undefined,{dateStyle:"medium",timeStyle:"medium"}).format(new Date(activated.grantedAt))}. Your ten-minute access period has started.`);
       await load();
     } catch (cause) {
-      setError(safePlanOperationError(cause,"Test Plan could not be activated. Your current subscription and access were not changed."));
+      notifyPlanFailure(cause, "Test Plan could not be activated. Your current subscription and access were not changed.", () => void activateTestPlan());
     } finally { setBusy(""); }
   };
 
   const changePlan = async (key: PlanKey, requestType: "plan_change" | "renewal" = "plan_change") => {
     if (activeRequest || busy) return;
-    setBusy(key); setError(""); setMessage("");
+    setBusy(key); setMessage("");
     try {
       await requestCustomerPlanChange(key, undefined, requestType);
       setMessage(requestType === "renewal" ? `Your ${planNames[key]} renewal request was sent for administrator review. Your current access remains unchanged until payment is verified.` : `Your request for ${planNames[key]} was sent. Your plan and access change only after payment is verified and the request is approved.`);
       await load();
-    } catch (cause) { setError(safePlanOperationError(cause, "We couldn't submit your plan-change request right now. Your current plan is unchanged. Refresh your request history before trying again.")); }
+    } catch (cause) { notifyPlanFailure(cause, "We couldn't submit your plan-change request right now. Your current plan is unchanged. Refresh your request history before trying again."); }
     finally { setBusy(""); }
   };
 
   const cancelRequest = async (id: string) => {
     if (busy) return;
-    setBusy(id); setError(""); setMessage("");
+    setBusy(id); setMessage("");
     try { await cancelCustomerPlanRequest(id); setMessage("Your pending plan-change request was cancelled."); await load(); }
-    catch (cause) { setError(safePlanOperationError(cause, "We couldn't update your plan-change request right now. Your current plan is unchanged. Refresh your request history before trying again.")); }
+    catch (cause) { notifyPlanFailure(cause, "We couldn't update your plan-change request right now. Your current plan is unchanged. Refresh your request history before trying again.", () => void cancelRequest(id)); }
     finally { setBusy(""); }
   };
 
@@ -580,7 +586,7 @@ export function CustomerSubscriptionPage() {
     if (busy || lifecycleActionLock.current) return;
     if (!canReactivateSubscription(summary!)) return;
     await runSingleFlightAction(lifecycleActionLock, async () => {
-      setBusy("subscription-lifecycle"); setError(""); setMessage("");
+      setBusy("subscription-lifecycle"); setMessage("");
       try {
         await runSubscriptionLifecycleAction("reactivate", {
           reactivate: reactivateCustomerSubscription,
@@ -588,7 +594,7 @@ export function CustomerSubscriptionPage() {
         });
         setMessage("Cancellation was cleared. Your current period, billing preference, and any scheduled downgrade remain unchanged.");
       } catch (cause) {
-        setError(safePlanOperationError(cause, "We couldn't reactivate renewal. Your subscription is unchanged; refresh the page and try again if reactivation is still available."));
+        notifyPlanFailure(cause, "We couldn't reactivate renewal. Your subscription is unchanged; refresh the page and try again if reactivation is still available.", () => void runReactivateAction());
       } finally { setBusy(""); }
     });
   };
@@ -599,7 +605,7 @@ export function CustomerSubscriptionPage() {
     if (action === "schedule" ? !selectedDowngradePlanKey || !canScheduleDowngrade(summary!, choices) || !choices.includes(selectedDowngradePlanKey) : !canCancelScheduledDowngrade(summary!)) return;
     const targetPlanKey = selectedDowngradePlanKey;
     await runSingleFlightAction(lifecycleActionLock, async () => {
-      setBusy("subscription-lifecycle"); setError(""); setMessage("");
+      setBusy("subscription-lifecycle"); setMessage("");
       try {
         await runScheduledDowngradeAction(action, {
           schedule: scheduleCustomerDowngrade,
@@ -611,9 +617,9 @@ export function CustomerSubscriptionPage() {
           ? `A downgrade to ${planNames[targetPlanKey!]} is scheduled for the end of your current period. Your current plan and expiry remain unchanged until then.`
           : "The scheduled downgrade was cancelled. Any separately scheduled subscription cancellation remains unchanged.");
       } catch (cause) {
-        setError(safePlanOperationError(cause, action === "schedule"
+        notifyPlanFailure(cause, action === "schedule"
           ? "We couldn't schedule this downgrade. Your current subscription is unchanged; refresh the plan options and try again if it is still available."
-          : "We couldn't cancel this scheduled downgrade. Your subscription controls are unchanged; refresh and try again if cancellation is still available."));
+          : "We couldn't cancel this scheduled downgrade. Your subscription controls are unchanged; refresh and try again if cancellation is still available.");
       } finally { setBusy(""); }
     });
   };
@@ -623,7 +629,7 @@ export function CustomerSubscriptionPage() {
     const available = availableRenewalBillingPeriods(summary, plans);
     if (!available.includes(selectedRenewalPeriod) || selectedRenewalPeriod === selectedRenewalBillingPeriod(summary)) return;
     await runSingleFlightAction(lifecycleActionLock, async () => {
-      setBusy("billing-period"); setError(""); setMessage("");
+      setBusy("billing-period"); setMessage("");
       try {
         await runRenewalBillingPeriodAction(selectedRenewalPeriod, selectedRenewalBillingPeriod(summary), {
           update: updateCustomerRenewalBillingPeriod,
@@ -632,20 +638,20 @@ export function CustomerSubscriptionPage() {
         setConfirmingBillingPeriodChange(false); setSelectedRenewalPeriod(undefined);
         setMessage(`Your ${selectedRenewalPeriod} billing preference is now set for the next renewal. Your current expiry, plan benefits, cancellation, and scheduled downgrade were not changed.`);
       } catch (cause) {
-        setError(safePlanOperationError(cause, "We couldn't update your next-renewal billing preference. Your current subscription and scheduled changes are unchanged; refresh and try again if the option is still available."));
+        notifyPlanFailure(cause, "We couldn't update your next-renewal billing preference. Your current subscription and scheduled changes are unchanged; refresh and try again if the option is still available.");
       } finally { setBusy(""); }
     });
   };
 
   const recoverRejectedPayment = async (payment: PaymentRequest, request: PlanChangeRequest) => {
     if (activeRequest || busy || payment.status !== "rejected" || request.status !== "rejected") return;
-    setBusy(payment.id); setError(""); setMessage("");
+    setBusy(payment.id); setMessage("");
     try {
       await requestCustomerPlanChange(request.requestedPlanKey, undefined, request.requestType);
       setMessage("A new request is ready for payment. Review the current price and promotion, then submit corrected payment information. The rejected attempt remains unchanged in your history.");
       await load();
     } catch (cause) {
-      setError(safePlanOperationError(cause, "We couldn't start a new payment request. Your plan or current pricing may have changed; review the available plans and request again. The rejected payment remains unchanged."));
+      notifyPlanFailure(cause, "We couldn't start a new payment request. Your plan or current pricing may have changed; review the available plans and request again. The rejected payment remains unchanged.");
     } finally { setBusy(""); }
   };
 
@@ -678,7 +684,7 @@ export function CustomerSubscriptionPage() {
     onChooseRenewalPeriod: (period) => {
       const available = availableRenewalBillingPeriods(summary, plans);
       if (!busy && available.includes(period) && period !== selectedRenewalBillingPeriod(summary)) {
-        setSelectedRenewalPeriod(period); setConfirmingBillingPeriodChange(true); setError(""); setMessage("");
+        setSelectedRenewalPeriod(period); setConfirmingBillingPeriodChange(true); setMessage("");
       }
     },
     onConfirmRenewalPeriod: () => void runBillingPeriodAction(),

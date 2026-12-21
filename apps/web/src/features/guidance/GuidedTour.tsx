@@ -22,7 +22,11 @@ export type InteractiveTourStep = TourStep & {
 };
 
 type Rect = { top: number; left: number; width: number; height: number };
-type Placement = { top: number; left: number; maxHeight?: number; arrow?: { side: "top" | "bottom"; x: number } };
+type Placement = { top: number; left: number; maxHeight?: number; arrow?: { side: "top" | "bottom"; x: number } | { side: "left"; y: number } };
+/** The wizard's preferences: beside the field on wide screens, else above it, so the next field stays uncovered. */
+export type PlacementPreference = { side?: boolean; aboveFirst?: boolean };
+/** The bubble's width when it sits beside the highlighted field. */
+export const SIDE_CARD_WIDTH = 330;
 
 /** The padding between the highlighted element and the edge of its cut-out. */
 export const SPOT_PADDING = 8;
@@ -41,15 +45,25 @@ function visibleArea() {
  * bottom edge (top edge if the focused field is down there); if neither side fits (a phone keyboard is
  * open), the roomier side scrolls inside.
  */
-export function placeBubble(spot: Rect | undefined, card: { width: number; height: number }, area: { top: number; left: number; width: number; height: number }, focus?: Rect): Placement {
+export function placeBubble(spot: Rect | undefined, card: { width: number; height: number }, area: { top: number; left: number; width: number; height: number }, focus?: Rect, prefer: PlacementPreference = {}): Placement {
   const centeredLeft = area.left + Math.max(MARGIN, (area.width - card.width) / 2);
   if (!spot) return { top: area.top + Math.max(MARGIN, (area.height - card.height) / 2), left: centeredLeft };
+  const besideRight = sideRoom(spot, area) >= card.width;
+  if (prefer.side && besideRight && card.height <= area.height - 2 * MARGIN) {
+    // Beside the field, level with its top (kept on screen): nothing in the form is covered.
+    const anchor = focus && spot.height > area.height * 0.5 ? focus : spot;
+    const top = Math.min(Math.max(area.top + MARGIN, anchor.top), area.top + area.height - card.height - MARGIN);
+    const y = Math.min(Math.max(22, Math.min(anchor.top + 28, anchor.top + anchor.height / 2) - top), card.height - 22);
+    return { top, left: spot.left + spot.width + GAP, arrow: { side: "left", y } };
+  }
   const left = Math.min(Math.max(area.left + MARGIN, spot.left + spot.width / 2 - card.width / 2), area.left + area.width - card.width - MARGIN);
   const arrowX = Math.min(Math.max(22, spot.left + spot.width / 2 - left), card.width - 22);
   const below = area.top + area.height - (spot.top + spot.height) - GAP - MARGIN;
   const above = spot.top - area.top - GAP - MARGIN;
+  const placeAbove = { top: spot.top - GAP - card.height, left, arrow: { side: "bottom" as const, x: arrowX } };
+  if (prefer.aboveFirst && card.height <= above) return placeAbove;
   if (card.height <= below) return { top: spot.top + spot.height + GAP, left, arrow: { side: "top", x: arrowX } };
-  if (card.height <= above) return { top: spot.top - GAP - card.height, left, arrow: { side: "bottom", x: arrowX } };
+  if (card.height <= above) return placeAbove;
   if (spot.height > area.height * 0.5) {
     // A tall area (a list of cards, a group of fields): dock along the bottom edge, or the top edge when the
     // field being typed into would be underneath, so the bubble never covers it.
@@ -62,6 +76,11 @@ export function placeBubble(spot: Rect | undefined, card: { width: number; heigh
   if (below >= above) return { top: spot.top + spot.height + GAP, left, maxHeight: Math.max(120, below), arrow: { side: "top", x: arrowX } };
   const maxHeight = Math.max(120, above);
   return { top: spot.top - GAP - Math.min(card.height, maxHeight), left, maxHeight, arrow: { side: "bottom", x: arrowX } };
+}
+
+/** Free width to the right of the cut-out for a bubble, after the gap and the screen margin. */
+export function sideRoom(spot: Rect, area: { left: number; width: number }) {
+  return area.left + area.width - (spot.left + spot.width) - GAP - MARGIN;
 }
 
 /**
@@ -134,15 +153,27 @@ export function GuidedTour({ steps, narrow, onClose, prefix = "gt", className = 
     // Give a step's prepare() (switching section, view or wizard page) a moment to render, then bring the target into view.
     const timer = window.setTimeout(() => {
       const element = findTarget(selector, scope);
-      if (element) scrollIntoViewFor(element, cardRef.current?.scrollHeight ?? 240, interactive, reduce);
+      if (element) scrollIntoViewFor(element, cardRef.current?.scrollHeight ?? 240, interactive, reduce, interactive && window.innerWidth >= 1024 && sideRoom(element.getBoundingClientRect(), visibleArea()) >= SIDE_CARD_WIDTH + SPOT_PADDING);
       measure();
     }, 90);
+    // A phone keyboard opening shrinks the visible area: keep the field being typed in on screen (the page's
+    // scroll lock blocks gestures, not this), leaving room for the bubble above or below it.
+    const keepFieldVisible = () => {
+      const active = document.activeElement as HTMLElement | null;
+      const element = targetRef.current;
+      if (interactive && element && active && element.contains(active) && active.matches("input,textarea,select")) {
+        const box = active.getBoundingClientRect();
+        const height = window.visualViewport?.height ?? window.innerHeight;
+        if (box.top < 8 || box.bottom > height - 8) window.scrollBy({ top: box.top - Math.max(8, (height - box.height) / 2), behavior: "instant" as ScrollBehavior });
+      }
+      measure();
+    };
     const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : undefined;
     observer?.observe(document.body);
     if (cardRef.current) observer?.observe(cardRef.current);
     window.addEventListener("resize", measure);
     window.addEventListener("scroll", measure, true);
-    window.visualViewport?.addEventListener("resize", measure);
+    window.visualViewport?.addEventListener("resize", keepFieldVisible);
     window.visualViewport?.addEventListener("scroll", measure);
     document.addEventListener("focusin", measure);
     document.addEventListener("focusout", measure);
@@ -150,7 +181,7 @@ export function GuidedTour({ steps, narrow, onClose, prefix = "gt", className = 
       document.removeEventListener("focusin", measure); document.removeEventListener("focusout", measure);
       window.clearTimeout(timer); cancelAnimationFrame(frame); observer?.disconnect();
       window.removeEventListener("resize", measure); window.removeEventListener("scroll", measure, true);
-      window.visualViewport?.removeEventListener("resize", measure); window.visualViewport?.removeEventListener("scroll", measure);
+      window.visualViewport?.removeEventListener("resize", keepFieldVisible); window.visualViewport?.removeEventListener("scroll", measure);
     };
   }, [index, selector, scope, reduce, interactive]);
 
@@ -237,9 +268,11 @@ export function GuidedTour({ steps, narrow, onClose, prefix = "gt", className = 
   };
 
   const area = typeof window !== "undefined" ? visibleArea() : { top: 0, left: 0, width: 1024, height: 768 };
-  const cardWidth = Math.min(interactive ? 380 : 360, area.width - 2 * MARGIN);
   const spot = rect ? clampSpot({ top: rect.top - SPOT_PADDING, left: rect.left - SPOT_PADDING, width: rect.width + SPOT_PADDING * 2, height: rect.height + SPOT_PADDING * 2 }) : undefined;
-  const place = placeBubble(spot, { width: cardWidth, height: cardSize.height }, area, focusRect);
+  // The wizard's bubble sits beside the field on wide screens (when there is room), else above it.
+  const sideFits = interactive && area.width >= 1024 && spot !== undefined && sideRoom(spot, area) >= SIDE_CARD_WIDTH;
+  const cardWidth = sideFits ? SIDE_CARD_WIDTH : Math.min(interactive ? 380 : 360, area.width - 2 * MARGIN);
+  const place = placeBubble(spot, { width: cardWidth, height: cardSize.height }, area, focusRect, interactive ? { side: sideFits, aboveFirst: true } : {});
   const p = prefix;
   const nudgeCard = () => { setNudge((value) => value + 1); cardRef.current?.focus({ preventScroll: true }); };
   const shade = (style: CSSProperties, key: string) => <div aria-hidden="true" className={`${p}-tour-shade ${key === "all" ? `${p}-tour-shade--full` : ""}`} key={key} onClick={interactive ? nudgeCard : undefined} style={style} />;
@@ -269,7 +302,7 @@ export function GuidedTour({ steps, narrow, onClose, prefix = "gt", className = 
         {!step.hideNext && <button type="button" aria-disabled={step.canAdvance === false || undefined} className={`${p}-btn ${p}-btn--primary`} onClick={goNext}>{step.nextLabel ?? (last ? t.finish : t.next)}</button>}
       </footer>
     </div>
-    {place.arrow && <span aria-hidden="true" className={`${p}-tour-arrow`} data-side={place.arrow.side} style={{ left: place.left + place.arrow.x, top: place.arrow.side === "top" ? place.top : place.top + Math.min(cardSize.height, place.maxHeight ?? Infinity) }} />}
+    {place.arrow && <span aria-hidden="true" className={`${p}-tour-arrow`} data-side={place.arrow.side} style={place.arrow.side === "left" ? { left: place.left, top: place.top + place.arrow.y } : { left: place.left + place.arrow.x, top: place.arrow.side === "top" ? place.top : place.top + Math.min(cardSize.height, place.maxHeight ?? Infinity) }} />}
     {interactive && <p aria-live="polite" className="sr-only">{`${(countLabel ?? t.stepOf)(index + 1, steps.length)}. ${step.title}. ${step.body}`}</p>}
   </div>, document.body);
 }
@@ -285,14 +318,21 @@ function clampSpot(spot: Rect): Rect {
 }
 
 /** Scrolls the target into view with room for the bubble beside it; a tall target is brought to the top. */
-function scrollIntoViewFor(element: HTMLElement, cardHeight: number, interactive: boolean, reduce: boolean) {
+function scrollIntoViewFor(element: HTMLElement, cardHeight: number, interactive: boolean, reduce: boolean, beside = false) {
   const behavior: ScrollBehavior = reduce ? "auto" : "smooth";
   if (!interactive) { element.scrollIntoView({ block: "nearest", inline: "nearest", behavior }); return; }
   const area = visibleArea();
   const box = element.getBoundingClientRect();
   const top = box.top - area.top;
+  if (beside) {
+    // The bubble is beside the field: just keep the field (and the bubble level with it) on screen.
+    const want = Math.min(Math.max(top, MARGIN + SPOT_PADDING), Math.max(MARGIN + SPOT_PADDING, area.height - Math.max(box.height, cardHeight) - MARGIN - SPOT_PADDING));
+    if (Math.abs(top - want) > 4) window.scrollBy({ top: top - want, behavior });
+    return;
+  }
   const roomy = box.height + cardHeight + GAP + 2 * MARGIN + SPOT_PADDING * 2 <= area.height;
-  const want = roomy ? Math.min(Math.max(top, MARGIN + SPOT_PADDING), area.height - box.height - cardHeight - GAP - MARGIN - SPOT_PADDING) : MARGIN + SPOT_PADDING;
+  // Room above the field for the bubble, so the next field below stays visible.
+  const want = roomy ? Math.min(Math.max(top, cardHeight + GAP + MARGIN + SPOT_PADDING), area.height - box.height - MARGIN - SPOT_PADDING) : MARGIN + SPOT_PADDING;
   if (Math.abs(top - want) > 4) window.scrollBy({ top: top - want, behavior });
 }
 

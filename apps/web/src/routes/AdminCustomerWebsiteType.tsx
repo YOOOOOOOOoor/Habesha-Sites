@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonClassName } from "@/components/ui/button";
 import { controlClassName } from "@/components/ui/field";
 import { cx } from "@/lib/cx";
+import { notify } from "@/lib/notify";
 
 const icons: Record<AccountCategoryKey, LucideIcon> = { restaurant: UtensilsCrossed, "cafe-bakery": Coffee, personal: User, "e-commerce": ShoppingBag };
 const sourceText = { customer_confirmed: "chosen by the customer", admin: "set by an admin", migration: "set from their existing websites" } as const;
@@ -29,12 +30,12 @@ export function AdminCustomerWebsiteType({ customerId, className }: { customerId
   const resolve = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!choice || !reason.trim()) return;
-    setBusy(true); setError(""); setNotice("");
+    setBusy(true); setNotice("");
     try {
       await resolveAdminAccountCategoryReview(customerId, { categoryKey: choice, reason: reason.trim() });
       setNotice(`Website type set to ${ACCOUNT_CATEGORY_LABELS[choice]}.`);
       await load();
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "The website type could not be set."); }
+    } catch (cause) { notify.failure(cause, "The website type could not be set."); }
     finally { setBusy(false); }
   };
 

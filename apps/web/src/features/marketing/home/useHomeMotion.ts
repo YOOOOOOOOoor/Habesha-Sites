@@ -1,4 +1,5 @@
 import { useEffect, type RefObject } from "react";
+import { prefersLiteMotion } from "./liteMotion";
 
 const clamp = (value: number, min = 0, max = 1) => Math.min(max, Math.max(min, value));
 
@@ -19,10 +20,13 @@ export function useHomeMotion(rootRef: RefObject<HTMLElement | null>, layoutKey:
     const root = rootRef.current;
     if (!root) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+    // Weaker devices get crossfades only (CSS reads data-lite); no pointer depth or scroll-linked effects.
+    const lite = prefersLiteMotion();
+    if (lite) root.dataset.lite = "on";
     // Hero depth (cursor and scroll) is for desktops with a mouse; touch devices get a still composition.
     const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
     const phone = window.matchMedia("(max-width: 767px)");
-    const scrollEffects = () => finePointer.matches && !phone.matches;
+    const scrollEffects = () => !lite && finePointer.matches && !phone.matches;
     const hero = root.querySelector<HTMLElement>("[data-home-hero]");
     const reveal = root.querySelector<HTMLElement>("[data-home-reveal] .lp-reveal");
     const tile = root.querySelector<HTMLElement>("[data-home-parallax-tile]");
@@ -55,7 +59,7 @@ export function useHomeMotion(rootRef: RefObject<HTMLElement | null>, layoutKey:
       frameId = 0;
       if (reduce.matches) return;
       mx += (tx - mx) * 0.08; my += (ty - my) * 0.08;
-      if (hero && visible.has(hero) && finePointer.matches) {
+      if (hero && visible.has(hero) && finePointer.matches && !lite) {
         hero.style.setProperty("--mx", mx.toFixed(3));
         hero.style.setProperty("--my", my.toFixed(3));
         hero.style.setProperty("--sy", clamp(window.scrollY / (hero.offsetHeight || 1)).toFixed(3));
@@ -83,7 +87,7 @@ export function useHomeMotion(rootRef: RefObject<HTMLElement | null>, layoutKey:
     phone.addEventListener("change", onMotionPreference);
 
     // Phones: blocks below the fold fade up once when they arrive. Without JavaScript nothing is hidden.
-    const arrivals = phone.matches && !reduce.matches && io
+    const arrivals = phone.matches && !reduce.matches && !lite && io
       ? [...root.querySelectorAll<HTMLElement>(".lp-features .lp-head, .lp-btile, .lp-plan, .lp-faq-aside, .lp-faq-list details, .lp-cta, .lp-contact-grid")].filter((element) => element.getBoundingClientRect().top > window.innerHeight)
       : [];
     const arrivalObserver = arrivals.length ? new IntersectionObserver((entries) => entries.forEach((entry) => {
@@ -105,6 +109,7 @@ export function useHomeMotion(rootRef: RefObject<HTMLElement | null>, layoutKey:
       arrivalObserver?.disconnect();
       arrivals.forEach((element) => { delete element.dataset.arrive; });
       io?.disconnect();
+      delete root.dataset.lite;
       if (frameId) window.cancelAnimationFrame(frameId);
     };
   }, [rootRef, layoutKey]);

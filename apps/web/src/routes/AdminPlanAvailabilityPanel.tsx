@@ -3,6 +3,7 @@ import { BadgeCheck, Check, Eye, EyeOff, Pencil, ShieldCheck } from "lucide-reac
 import { PLAN_ENTITLEMENT_FEATURES, type PlanEntitlementValue, type PlanKey } from "@habesha/contracts";
 import { fetchAdminPlanPricing, updateAdminPlanAvailability, updateAdminPlanVisibility } from "@/features/customer/subscriptionApi";
 import type { fetchPlanEntitlements } from "@/features/admin/entitlementApi";
+import { notify } from "@/lib/notify";
 
 type Plan = Awaited<ReturnType<typeof fetchPlanEntitlements>>["plans"][number];
 const names: Partial<Record<PlanKey, string>> = { free: "Essential", basic: "Professional", premium: "Business Plus" };
@@ -31,13 +32,13 @@ export function AdminPlanOverviewCards({ plans, onEdit, selectedPlanKey, changed
     const label = setting === "availability" ? "availability" : "homepage visibility";
     const reason = window.prompt(`Reason for changing ${label} for ${planName}:`)?.trim();
     if (!reason) return;
-    setBusy(`${setting}:${planKey}`); setError(""); setNotice("");
+    setBusy(`${setting}:${planKey}`); setNotice("");
     try {
       if (setting === "availability") await updateAdminPlanAvailability(planKey, next, reason);
       else await updateAdminPlanVisibility(planKey, next, reason);
       setNotice(`${planName} settings updated and audited.`);
       await load();
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Plan settings could not be updated."); }
+    } catch (cause) { notify.failure(cause, "Plan settings could not be updated."); }
     finally { setBusy(""); }
   };
 

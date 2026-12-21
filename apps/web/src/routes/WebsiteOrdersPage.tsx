@@ -5,6 +5,7 @@ import type { StoreOrder } from "@habesha/contracts";
 import { changeWebsiteOrderStatus, fetchWebsiteOrders } from "@/features/ecommerce/orderApi";
 import { fetchWebsite, fetchWebsiteEditorAccess } from "@/features/websites/websiteApi";
 import { buttonClassName } from "@/components/ui/button";
+import { notify } from "@/lib/notify";
 import { CustomerPortalButton, CustomerPortalPageHeader, CustomerPortalState, CustomerPortalStatusBadge } from "@/components/CustomerPortalUI";
 
 const formatAmount = (value: string) => `${new Intl.NumberFormat("en-ET", { maximumFractionDigits: 2 }).format(Number(value))} ETB`;
@@ -35,11 +36,11 @@ export function WebsiteOrdersPage() {
   useEffect(() => { void load(); }, [load, refresh]);
 
   const updateStatus = async (order: StoreOrder, status: StoreOrder["status"]) => {
-    setBusyOrderId(order.id); setError("");
+    setBusyOrderId(order.id);
     try {
       const updated = await changeWebsiteOrderStatus(websiteId, order, status);
       setOrders((current) => current.map((entry) => entry.id === updated.id ? updated : entry));
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Order status could not be updated."); }
+    } catch (cause) { notify.failure(cause, "Order status could not be updated.", { retry: () => void updateStatus(order, status) }); }
     finally { setBusyOrderId(""); }
   };
 

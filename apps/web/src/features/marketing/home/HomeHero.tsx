@@ -27,10 +27,10 @@ export function resolveTemplateFrame(ref: HomepageTemplateRef, kind: "desktop" |
 }
 
 /** A screenshot that pans down the page and back. Decorative unless the frame has alt text. */
-export function FrameShot({ frame }: { frame?: ResolvedTemplateFrame }) {
+export function FrameShot({ frame, lazy = false }: { frame?: ResolvedTemplateFrame; lazy?: boolean }) {
   if (!frame) return null;
   const { screenshot, ref } = frame;
-  return <img alt={ref.decorative ? "" : ref.alt} decoding="async" height={screenshot.height} src={screenshot.src} width={screenshot.width} />;
+  return <img alt={ref.decorative ? "" : ref.alt} decoding="async" height={screenshot.height} loading={lazy ? "lazy" : undefined} src={screenshot.src} width={screenshot.width} />;
 }
 
 export function HomeHero({ hero, demoSlug, visibleIds, isShown }: { hero: ResolvedHomepageContent["hero"]; demoSlug: string; visibleIds?: ReadonlySet<string>; isShown: (destination: string) => boolean }) {

@@ -7,7 +7,7 @@ import { fetchCustomerGuideProgress, saveCustomerGuideProgress } from "@/feature
  * comes before the design because the wizard's pages do: the design is picked on the last page, beside
  * the Create button, so a choice that is not saved until creation can never be lost to a reload.
  */
-export const WIZARD_GUIDE_STEPS = ["welcome", "business-name", "website-type", "description", "contact", "address", "design", "confirm", "create"] as const;
+export const WIZARD_GUIDE_STEPS = ["welcome", "website-type", "business-name", "description", "contact", "address", "design", "confirm", "create"] as const;
 export type WizardGuideStepId = (typeof WIZARD_GUIDE_STEPS)[number];
 
 /** The wizard page (1 = welcome, 2 = business, 3 = address, 4 = design and review) each step lives on. */

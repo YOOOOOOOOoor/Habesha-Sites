@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import type { AdminEmailDeliveryDetailSchema } from "@habesha/contracts";
 import { fetchAdminEmailDelivery, reconcileAdminEmailDelivery, requestAdminEmailDeliveryResend } from "@/features/admin/adminApi";
-import { ApiError } from "@/lib/apiClient";
+import { notify } from "@/lib/notify";
 import { emailDeliveryStatusLabel, emailDeliveryStatusTone } from "./AdminEmailDeliveriesPage";
 import { AdminStatusBadge } from "@/components/admin/AdminUI";
 import { PageHeader } from "@/components/ui/panel";
@@ -40,7 +40,7 @@ export function AdminEmailDeliveryDetailPage() {
       await reconcileAdminEmailDelivery(deliveryId, { decision, reason, ...(decision === "left_uncertain" ? {} : { evidenceReference }) });
       setMessage(decision === "left_uncertain" ? "The delivery remains uncertain. Your review was recorded." : decision === "confirmed_accepted" ? "External evidence was recorded. Status is Accepted by provider; recipient delivery is not confirmed." : "External evidence was recorded. The delivery is marked Failed; its uncertain attempt history remains available.");
       setReason(""); setEvidenceReference(""); await load();
-    } catch (cause) { setError(cause instanceof ApiError ? cause.message : "Reconciliation could not be saved. Retry after refreshing the delivery."); }
+    } catch (cause) { notify.failure(cause, "Reconciliation could not be saved. Retry after refreshing the delivery."); }
     finally { setSaving(false); }
   };
 
@@ -52,7 +52,7 @@ export function AdminEmailDeliveryDetailPage() {
       await requestAdminEmailDeliveryResend(deliveryId, { reason: resendReason, acknowledgeDuplicateRisk: true });
       setMessage("A separate resend operation was queued. The original delivery remains uncertain and its history is preserved.");
       setResendReason(""); setDuplicateRiskAcknowledged(false); await load();
-    } catch (cause) { setError(cause instanceof ApiError ? cause.message : "The resend could not be queued. Refresh before trying again."); }
+    } catch (cause) { notify.failure(cause, "The resend could not be queued. Refresh before trying again."); }
     finally { setSaving(false); }
   };
 

@@ -4,7 +4,7 @@ import {
   CustomerDashboardSchema,
   CustomerAccountUpdateInputSchema,
   CustomerIdentitySchema,
-  CustomerOnboardingDataSchema,
+  CustomerOnboardingDataSchema, CustomerOnboardingDraftDataSchema,
   CustomerOnboardingStateSchema,
   type CustomerOnboardingProgressInput,
   type PlanEntitlementFeatureKey,
@@ -120,7 +120,7 @@ export async function getCustomerOnboarding(customerId: string, getPool: GetPool
     if (!row) throw new ApiError(404, "CUSTOMER_NOT_FOUND", "The customer account was not found.");
     return CustomerOnboardingStateSchema.parse({
       step: row.onboarding_step,
-      data: CustomerOnboardingDataSchema.partial().parse(row.onboarding_data),
+      data: CustomerOnboardingDraftDataSchema.parse(row.onboarding_data),
       complete: row.onboarding_status === "complete" || row.has_website,
       hasWebsite: row.has_website,
       // Accounts made by an administrator keep the ordinary portal; only self-registered ones get the focused setup.

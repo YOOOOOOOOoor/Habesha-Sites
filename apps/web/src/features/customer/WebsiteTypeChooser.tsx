@@ -21,7 +21,8 @@ const etb = (amount: number) => `ETB ${number.format(amount)}`;
 /** Cards for choosing the account's website type, with each type's starting price and its plans. */
 export function WebsiteTypeChooser({ allowed, value, onChange, types, designCounts }: {
   allowed: AccountCategoryKey[];
-  value: AccountCategoryKey;
+  /** Nothing chosen yet for a new customer. */
+  value: AccountCategoryKey | undefined;
   onChange: (category: AccountCategoryKey) => void;
   types: CustomerWebsiteTypes | undefined;
   designCounts: Partial<Record<AccountCategoryKey, number>>;

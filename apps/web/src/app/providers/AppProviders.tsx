@@ -1,5 +1,5 @@
 import type { PropsWithChildren } from "react";
-import { Toaster } from "sonner";
+import { AppToaster } from "@/lib/notify";
 import { AuthProvider } from "./AuthProvider";
 import { CustomerAuthProvider } from "./CustomerAuthProvider";
 import { ThemeProvider } from "./ThemeProvider";
@@ -9,7 +9,7 @@ export function AppProviders({ children }: PropsWithChildren) {
     <ThemeProvider><AuthProvider>
       <CustomerAuthProvider>
         {children}
-        <Toaster position="top-right" richColors />
+        <AppToaster />
       </CustomerAuthProvider>
     </AuthProvider></ThemeProvider>
   );

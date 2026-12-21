@@ -18,7 +18,7 @@ import {
   fetchCustomerOnboarding,
   saveCustomerOnboarding,
 } from "@/features/customer/customerApi";
-import { ApiError } from "@/lib/apiClient";
+import { failureKind, notify, reportFormErrors } from "@/lib/notify";
 import { customerSlugMessage, shouldAutosaveCustomerProgress } from "@/features/customer/customerApiResponse";
 import {
   applyCustomerSlugAvailabilityResult,
@@ -40,10 +40,12 @@ import { RECOMMENDED_DESIGN, nextWizardGuideStep, previousWizardGuideStep, useWi
 
 const copy = guidance.wizard;
 const guideCopy = guidance.wizardGuide;
-const inputClass = "w-full rounded-xl border border-border bg-card px-4 py-3 text-base font-normal outline-none focus:border-ring focus:ring-4 focus:ring-ring/15";
+const inputClass = "w-full rounded-xl border border-border bg-card px-4 py-3 text-base font-normal outline-none focus:border-ring focus:ring-4 focus:ring-ring/15 aria-[invalid=true]:border-danger aria-[invalid=true]:ring-4 aria-[invalid=true]:ring-danger/15";
+type FieldErrorKey = keyof typeof guidance.wizard.fieldErrors;
 import { AccountCategoryKeySchema, type CustomerWebsiteTypes } from "@habesha/contracts";
 
-const emptyData: Partial<CustomerOnboardingData> = { businessType: "cafe" };
+/** A new customer starts with nothing chosen: the website type is the first thing they pick. */
+const emptyData: Partial<CustomerOnboardingData> = {};
 const businessTypeOptions = [
   { value: "cafe", label: "Caf\u00e9 & Bakery" },
   { value: "restaurant", label: "Restaurant" },
@@ -110,6 +112,13 @@ function CustomerOnboardingWizard() {
   const slugState = currentCustomerSlugStatus(data.slug, slugAvailability);
   const progressSave = useRef<Promise<void>>(Promise.resolve());
   const descriptionRef = useRef<HTMLTextAreaElement>(null);
+  const phoneRef = useRef<HTMLInputElement>(null);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const slugRef = useRef<HTMLInputElement>(null);
+  const typeRef = useRef<HTMLDivElement>(null);
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<FieldErrorKey, string>>>({});
+  /** The website type section pulses when suggestions are asked for before a type is chosen. */
+  const [typeFlash, setTypeFlash] = useState(false);
   const businessNameRef = useRef<HTMLInputElement>(null);
   const [narrow, setNarrow] = useState(() => typeof window !== "undefined" && window.innerWidth < 768);
   useEffect(() => { const onResize = () => setNarrow(window.innerWidth < 768); window.addEventListener("resize", onResize); return () => window.removeEventListener("resize", onResize); }, []);
@@ -145,9 +154,11 @@ function CustomerOnboardingWizard() {
       const selection = reconcileTemplateSelection(state, selectedCategory);
       const keepSelection = Boolean(templateSelection) && selection.keep;
       // The account's website type decides the business type; a type the account can't use falls back to one it can.
+      // With one type to choose from (or none left) it is set for them; otherwise it stays unchosen until they pick.
       const withAccountType = (value: Partial<CustomerOnboardingData>): Partial<CustomerOnboardingData> => {
-        const fallback = state.locked ?? state.allowed[0];
-        return fallback && (state.locked || !state.allowed.includes(categoryForBusinessType(value.businessType))) ? { ...value, businessType: businessTypeForCategory(fallback) } : value;
+        if (state.locked) return { ...value, businessType: businessTypeForCategory(state.locked) };
+        if (!value.businessType) return state.allowed.length === 1 ? { ...value, businessType: businessTypeForCategory(state.allowed[0]!) } : value;
+        return state.allowed.length > 0 && !state.allowed.includes(categoryForBusinessType(value.businessType)) ? { ...value, businessType: businessTypeForCategory(state.allowed[0]!) } : value;
       };
       setWebsiteTypes(types);
       setSelectionNotice(selection.notice);
@@ -169,7 +180,7 @@ function CustomerOnboardingWizard() {
       setStep(createAnother ? 2 : onboarding.step);
       setLoaded(true);
     }).catch(() => {
-      if (active) { setError("We couldn’t load your saved setup. Please refresh to try again."); setLoadFailed(true); setLoaded(true); }
+      if (active) { setError(copy.errors.loadFailed); setLoadFailed(true); setLoaded(true); }
     });
     return () => { active = false; };
   }, [createAnother, getOnboarding, navigate, requestedType, templateSelection?.category, templateSelection?.catalogTemplateId]);
@@ -179,11 +190,10 @@ function CustomerOnboardingWizard() {
     if (!shouldAutosaveCustomerProgress(step, data, slugState)) return;
     const timer = window.setTimeout(() => {
       void persist(Math.min(step, 4)).catch((cause: unknown) => {
-        if (cause instanceof ApiError && cause.details?.some((detail) => detail.path.includes("slug"))) {
-          setError("Enter a valid website address before saving this step.");
-        } else {
-          setError("Your progress could not be saved. Check your connection and try again.");
-        }
+        // A rejected value is one still being typed: it is saved once it is complete, so nothing to say.
+        // Real connection or server problems get a red toast with Try again.
+        if (failureKind(cause) === "validation") return;
+        notify.failure(cause, copy.errors.saveFailed, { id: "wizard-save", retry: () => void persist(Math.min(step, 4)).catch(() => undefined) });
       });
     }, 450);
     return () => window.clearTimeout(timer);
@@ -206,13 +216,65 @@ function CustomerOnboardingWizard() {
 
   const fullData = useMemo(() => CustomerOnboardingDataSchema.safeParse(data), [data]);
 
-  const update = (patch: Partial<CustomerOnboardingData>) => setData((current) => ({ ...current, ...patch }));
+  const update = (patch: Partial<CustomerOnboardingData>) => {
+    setData((current) => ({ ...current, ...patch }));
+    // Changing a field clears its own red message.
+    setFieldErrors((current) => {
+      const keys = Object.keys(patch).map((key) => (key === "businessType" ? "websiteType" : key)) as FieldErrorKey[];
+      if (!keys.some((key) => current[key])) return current;
+      const next = { ...current };
+      for (const key of keys) delete next[key];
+      return next;
+    });
+  };
+
+  /** What blocks "Your business": every mistake, with its short message. */
+  const businessErrors = (): Partial<Record<FieldErrorKey, string>> => {
+    const messages = copy.fieldErrors;
+    const shape = CustomerOnboardingDataSchema.shape;
+    return {
+      ...(!data.businessType ? { websiteType: messages.websiteType } : {}),
+      ...(!data.businessName?.trim() ? { businessName: messages.businessName } : {}),
+      ...(!data.description?.trim() ? { description: messages.description } : {}),
+      ...(data.phone && !shape.phone.safeParse(data.phone).success ? { phone: messages.phone } : {}),
+      ...(data.email && !shape.email.safeParse(data.email).success ? { email: messages.email } : {}),
+    };
+  };
+  /** Marks the fields red, says how many need attention, and moves to the first one. */
+  const showFieldErrors = (errors: Partial<Record<FieldErrorKey, string>>) => {
+    setFieldErrors(errors);
+    return reportFormErrors([
+      { element: typeRef.current?.querySelector<HTMLElement>("[role=radio]"), invalid: Boolean(errors.websiteType) },
+      { element: businessNameRef.current, invalid: Boolean(errors.businessName) },
+      { element: descriptionRef.current, invalid: Boolean(errors.description) },
+      { element: phoneRef.current, invalid: Boolean(errors.phone) },
+      { element: emailRef.current, invalid: Boolean(errors.email) },
+      { element: slugRef.current, invalid: Boolean(errors.slug) },
+    ]);
+  };
+
+  /** Suggestions depend on the website type: without one, say so and point at the type cards. */
+  const needType = () => {
+    notify.warning(guideCopy.needType, { id: "need-type" });
+    setTypeFlash(true);
+    window.setTimeout(() => setTypeFlash(false), 2400);
+    const section = typeRef.current;
+    section?.scrollIntoView({ block: "center", behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    section?.querySelector<HTMLElement>("[role=radio]")?.focus({ preventScroll: true });
+  };
+  const typeMissing = !typeState.locked && !data.businessType;
+  // The guide can't suggest names or descriptions without a type (a resumed guide, or Back from a later page).
+  useEffect(() => {
+    if (!guide.open || !typeMissing || !loaded) return;
+    if (guide.step === "business-name" || guide.step === "description") { guide.goTo("website-type"); needType(); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [guide.open, guide.step, typeMissing, loaded]);
 
   const continueStep = async () => {
     if (continueLock.current || busy) return;
     setError(undefined);
-    if (step === 2 && !fullData.success) { setError("Add your business name, type, and a short description to continue."); return; }
-    if (step === 3 && slugState !== "available") { setError("Choose an available website address before continuing."); return; }
+    if (step === 2 && !fullData.success && showFieldErrors(businessErrors())) return;
+    if (step === 3 && slugState !== "available") { showFieldErrors({ slug: copy.fieldErrors.slug }); return; }
     const nextStep = Math.min(4, step + 1);
     continueLock.current = true;
     setBusy(true);
@@ -221,9 +283,8 @@ function CustomerOnboardingWizard() {
       setStep(nextStep);
     }
     catch (cause) {
-      setError(cause instanceof ApiError && cause.details?.some((detail) => detail.path.includes("slug"))
-        ? "Enter a valid website address before saving this step."
-        : "Your progress could not be saved. Check your connection and try again.");
+      if (failureKind(cause) === "validation" && step === 3) showFieldErrors({ slug: copy.fieldErrors.slug });
+      else notify.failure(cause, copy.errors.saveFailed, { id: "wizard-save", retry: () => void continueStep() });
     }
     finally { continueLock.current = false; setBusy(false); }
   };
@@ -233,7 +294,7 @@ function CustomerOnboardingWizard() {
     setError(undefined);
     setBusy(true);
     try { await persist(previousStep); setStep(previousStep); }
-    catch { setError("Your progress could not be saved. Check your connection and try again."); }
+    catch (cause) { notify.failure(cause, copy.errors.saveFailed, { id: "wizard-save", retry: () => void goBack() }); }
     finally { setBusy(false); }
   };
 
@@ -259,7 +320,7 @@ function CustomerOnboardingWizard() {
   const submit = (typeChangeConfirmed = false) => {
     const websiteType = categoryForBusinessType(data.businessType);
     if (typeState.needsConfirmation && !typeConfirmed) {
-      setError(copy.review.confirmRequired(websiteTypeLabel(websiteType)));
+      notify.error(copy.review.confirmRequired(websiteTypeLabel(websiteType)), { id: "wizard-create" });
       return;
     }
     if (typeState.needsConfirmation && initialType && websiteType !== initialType && !typeChangeConfirmed) {
@@ -268,11 +329,11 @@ function CustomerOnboardingWizard() {
     }
     setTypeDialogOpen(false);
     if (!generatedTemplateId && !catalogTemplateId && !templateId) {
-      setError(copy.designs.required);
+      notify.error(copy.designs.required, { id: "wizard-create" });
       return;
     }
     if (data.businessType === "personal" && !PersonalBuiltInTemplateIdSchema.safeParse(catalogTemplateId).success) {
-      setError("Choose a Personal template before creating your website.");
+      notify.error(copy.errors.personalTemplate, { id: "wizard-create" });
       return;
     }
     return void submitCustomerWebsiteOnce({
@@ -285,7 +346,8 @@ function CustomerOnboardingWizard() {
       availability: slugAvailability,
       lock: submitLock,
       setBusy,
-      setError,
+      // Creation failures are red toasts (server and connection problems get their own words).
+      setError: (message) => { if (message) notify.error(message, { id: "wizard-create" }); },
       create: async (input) => {
         const result = await createCustomerWebsite(input);
         guide.finish();
@@ -314,11 +376,11 @@ function CustomerOnboardingWizard() {
   const contactReady = contactShape.phone.safeParse(data.phone || "").success && contactShape.email.safeParse(data.email || "").success;
   const designChosen = Boolean(generatedTemplateId || catalogTemplateId || templateId);
   const steps = guideCopy.steps;
-  const ready: Partial<Record<WizardGuideStepId, boolean>> = { "business-name": nameReady, description: Boolean(data.description?.trim()), contact: contactReady, address: slugState === "available", design: designChosen, confirm: typeConfirmed };
+  const ready: Partial<Record<WizardGuideStepId, boolean>> = { "website-type": Boolean(data.businessType), "business-name": nameReady, description: Boolean(data.description?.trim()), contact: contactReady, address: slugState === "available", design: designChosen, confirm: typeConfirmed };
   const extras: Partial<Record<WizardGuideStepId, ReactNode>> = {
     "business-name": <div className="gt-chips">{steps["business-name"].suggestions[typeKey].map((name) => <button className="gt-chip" key={name} onClick={() => pickBusinessName(name)} type="button">{name}</button>)}</div>,
     "website-type": <ul className="gt-list">{typeState.allowed.map((category) => <li key={category}>{steps["website-type"].questions[category]}</li>)}</ul>,
-    description: <div className="gt-examples">{steps.description.examples[typeKey].map((example) => <button className="gt-example" key={example} onClick={() => insertDescriptionExample(example)} type="button">{example}</button>)}</div>,
+    description: <div className="gt-chips gt-chips--row">{steps.description.examples[typeKey].map((example) => <button aria-label={example.text} className="gt-chip" key={example.label} onClick={() => insertDescriptionExample(example.text)} title={example.text} type="button">{example.label}</button>)}</div>,
     address: <>
       <p aria-live="polite" className={`text-sm font-semibold ${slugState === "available" ? "text-success" : slugState === "taken" || slugState === "error" ? "text-danger" : "text-muted-foreground"}`}>{customerSlugMessage(data.slug, slugState)}</p>
       {suggestedSlug && suggestedSlug !== data.slug && <div className="gt-chips"><button className="gt-chip" onClick={() => { setSlugEdited(false); update({ slug: suggestedSlug }); }} type="button">{guideCopy.useSuggestion(suggestedSlug)}</button></div>}
@@ -339,7 +401,7 @@ function CustomerOnboardingWizard() {
       title: copyFor.title,
       body: copyFor.body,
       target: `[data-guide="${id}"]`,
-      content: <>{extras[id]}{error && <p className="gt-tour-blocked" role="alert">{error}</p>}</>,
+      content: extras[id],
       canAdvance: ready[id],
       blockedMessage: copyFor.blocked,
       hideNext: id === "welcome" || id === "create",
@@ -390,18 +452,21 @@ function CustomerOnboardingWizard() {
             <h1 className="text-3xl font-semibold tracking-[-0.04em]">Tell us about your business</h1>
             <p className="mt-2 text-sm leading-6 text-muted-foreground">{copy.businessIntro}</p>
             <div className="mt-7 grid gap-5 sm:grid-cols-2">
-              <div className="sm:col-span-2" data-guide="business-name"><GuidedField guide={copy.fields.businessName} label="Business name">{(field) => <input {...field} autoComplete="organization" className={inputClass} enterKeyHint="next" maxLength={200} onChange={(event) => {
+              {typeState.locked ? <LockedWebsiteType category={typeState.locked}/> : <div className={`sm:col-span-2 rounded-card ${typeFlash ? "wizard-flash" : ""}`} data-guide="website-type" ref={typeRef}>
+                <WebsiteTypeChooser allowed={typeState.allowed} designCounts={designCounts} onChange={(category) => { update({ businessType: businessTypeForCategory(category) }); setCatalogTemplateId(undefined); setGeneratedTemplateId(undefined); setTemplateId(undefined); setTypeConfirmed(false); guide.complete("website-type"); }} types={websiteTypes} value={data.businessType ? categoryForBusinessType(data.businessType) : undefined}/>
+                {fieldErrors.websiteType && <p className="mt-2 text-sm font-medium text-danger">{fieldErrors.websiteType}</p>}
+              </div>}
+              <div className="sm:col-span-2" data-guide="business-name"><GuidedField error={fieldErrors.businessName} guide={copy.fields.businessName} label="Business name" onHelpOpen={typeMissing ? needType : undefined}>{(field) => <input {...field} autoComplete="organization" className={inputClass} enterKeyHint="next" maxLength={200} onChange={(event) => {
                 const businessName = event.target.value;
                 update({ businessName, ...(!slugEdited ? { slug: normalizeWebsiteSlug(businessName) } : {}) });
               }} onKeyDown={enterAdvances("business-name", nameReady)} ref={businessNameRef} value={data.businessName || ""} />}</GuidedField></div>
-              {typeState.locked ? <LockedWebsiteType category={typeState.locked}/> : <div className="sm:col-span-2" data-guide="website-type"><WebsiteTypeChooser allowed={typeState.allowed} designCounts={designCounts} onChange={(category) => { update({ businessType: businessTypeForCategory(category) }); setCatalogTemplateId(undefined); setGeneratedTemplateId(undefined); setTemplateId(undefined); setTypeConfirmed(false); guide.complete("website-type"); }} types={websiteTypes} value={categoryForBusinessType(data.businessType)}/></div>}
-              <div className="sm:col-span-2" data-guide="description"><GuidedField guide={copy.fields.description} label="Short description">{(field) => <>
+              <div className="sm:col-span-2" data-guide="description"><GuidedField error={fieldErrors.description} guide={copy.fields.description} label="Short description" onHelpOpen={typeMissing ? needType : undefined}>{(field) => <>
                 <textarea {...field} className={`min-h-28 ${inputClass}`} maxLength={5000} onChange={(event) => update({ description: event.target.value })} placeholder="What makes your business special?" ref={descriptionRef} value={data.description || ""} />
                 <p className="flex flex-wrap justify-between gap-x-3 gap-y-1 text-xs leading-5 text-muted-foreground"><span>{copy.description.tip}</span><span aria-live="polite" className={descriptionLength >= 80 && descriptionLength <= 250 ? "font-semibold text-success" : "font-semibold"}>{copy.description.count(descriptionLength)}</span></p>
               </>}</GuidedField></div>
               <div className="grid gap-5 sm:col-span-2 sm:grid-cols-2" data-guide="contact">
-                <GuidedField guide={copy.fields.phone} label="Business phone" optional>{(field) => <input {...field} autoComplete="tel" className={inputClass} inputMode="tel" maxLength={40} onChange={(event) => update({ phone: event.target.value })} type="tel" value={data.phone || ""} />}</GuidedField>
-                <GuidedField guide={copy.fields.email} label="Business email" optional>{(field) => <input {...field} autoCapitalize="none" autoComplete="email" className={inputClass} inputMode="email" maxLength={254} onChange={(event) => update({ email: event.target.value })} type="email" value={data.email || ""} />}</GuidedField>
+                <GuidedField error={fieldErrors.phone} guide={copy.fields.phone} label="Business phone" optional>{(field) => <input {...field} ref={phoneRef} autoComplete="tel" className={inputClass} inputMode="tel" maxLength={40} onChange={(event) => update({ phone: event.target.value })} type="tel" value={data.phone || ""} />}</GuidedField>
+                <GuidedField error={fieldErrors.email} guide={copy.fields.email} label="Business email" optional>{(field) => <input {...field} ref={emailRef} autoCapitalize="none" autoComplete="email" className={inputClass} inputMode="email" maxLength={254} onChange={(event) => update({ email: event.target.value })} type="email" value={data.email || ""} />}</GuidedField>
                 <GuidedField className="sm:col-span-2" guide={copy.fields.address} label="Address" optional>{(field) => <input {...field} autoComplete="street-address" className={inputClass} maxLength={250} onChange={(event) => update({ address: event.target.value })} value={data.address || ""} />}</GuidedField>
               </div>
             </div>
@@ -411,7 +476,7 @@ function CustomerOnboardingWizard() {
             <h1 className="text-3xl font-semibold tracking-[-0.04em]">Choose your website address</h1>
             <p className="mt-2 text-sm leading-6 text-muted-foreground">Your business name is shown on the website. Choose a short address customers can remember.</p>
             <div className="mt-7" data-guide="address">
-              <GuidedField guide={copy.fields.slug} label="Website address">{(field) => <div className="flex items-center rounded-xl border border-border bg-card focus-within:border-ring focus-within:ring-4 focus-within:ring-ring/15"><span className="pl-4 text-sm text-muted-foreground">/site/</span><input {...field} autoCapitalize="none" autoCorrect="off" className="min-w-0 flex-1 rounded-r-xl bg-transparent px-2 py-3 text-base font-normal outline-none" inputMode="url" maxLength={63} onChange={(event) => { setSlugEdited(true); update({ slug: normalizeWebsiteSlug(event.target.value) }); }} onKeyDown={enterAdvances("address", slugState === "available")} spellCheck={false} value={data.slug || ""} /></div>}</GuidedField>
+              <GuidedField error={fieldErrors.slug} guide={copy.fields.slug} label="Website address">{(field) => <div className={`flex items-center rounded-xl border bg-card focus-within:ring-4 ${fieldErrors.slug ? "border-danger ring-4 ring-danger/15" : "border-border focus-within:border-ring focus-within:ring-ring/15"}`}><span className="pl-4 text-sm text-muted-foreground">/site/</span><input {...field} autoCapitalize="none" autoCorrect="off" className="min-w-0 flex-1 rounded-r-xl bg-transparent px-2 py-3 text-base font-normal outline-none" inputMode="url" maxLength={63} ref={slugRef} onChange={(event) => { setSlugEdited(true); update({ slug: normalizeWebsiteSlug(event.target.value) }); }} onKeyDown={enterAdvances("address", slugState === "available")} spellCheck={false} value={data.slug || ""} /></div>}</GuidedField>
               <p aria-live="polite" className={`mt-3 text-sm ${slugState === "available" ? "text-success" : slugState === "taken" || slugState === "error" ? "text-danger" : "text-muted-foreground"}`}>
                 {slugState === "available" && <Check className="mr-1 inline" size={15} />}{customerSlugMessage(data.slug, slugState)}
               </p>

@@ -33,9 +33,10 @@ test("admin customer plan filters omit empty optional query values", () => {
   assert.deepEqual(cleanAdminPlanCustomerParams({ q: " owner ", planKey: "premium" }), { q: " owner ", planKey: "premium" });
 });
 
-test("Begin setup does not autosave the blank business step", () => {
+test("Begin setup does not autosave the blank business step; choosing a type does", () => {
   assert.equal(shouldAutosaveCustomerProgress(1, { businessType: "cafe" }, "invalid"), false);
-  assert.equal(shouldAutosaveCustomerProgress(2, { businessType: "cafe" }, "invalid"), false);
+  assert.equal(shouldAutosaveCustomerProgress(2, {}, "invalid"), false);
+  assert.equal(shouldAutosaveCustomerProgress(2, { businessType: "restaurant" }, "invalid"), true, "the type is the first answer, so it is kept");
 });
 
 test("onboarding progress omits an empty slug, rejects malformed slugs, and keeps valid slugs", () => {

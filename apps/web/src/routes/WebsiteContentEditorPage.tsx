@@ -42,7 +42,7 @@ import { LatestRequest } from "@/features/websites/latestRequest";
 import { ConfirmationDialog } from "@/components/ConfirmationDialog";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { runSingleFlight } from "@/features/websites/singleFlight";
-import { toast } from "sonner";
+import { failureMessage, notify } from "@/lib/notify";
 import type { GeneratedTemplate } from "@habesha/contracts";
 import { fetchCustomerDashboard, fetchPublicGeneratedTemplates } from "@/features/customer/customerApi";
 import { fetchPublicTemplateVisibility, type PublicTemplateVisibility } from "@/features/admin/templateVisibilityApi";
@@ -190,6 +190,7 @@ function CafeWebsiteContentEditorPage() {
   const [publishError, setPublishError] = useState("");
   const [uploading, setUploading] = useState(false);
   const [uploadFeedback, setUploadFeedback] = useState<UploadFeedback[]>([]);
+  // Inline only for what must stay on screen: a load failure and a revision conflict (both offer Reload). Other failures are toasts.
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [publishSaveWarning, setPublishSaveWarning] = useState(false);
@@ -354,7 +355,7 @@ function CafeWebsiteContentEditorPage() {
     if (!canCreatePages) { setNotice("Custom pages are included with eligible plans. Your existing pages and content remain available."); return; }
     const title = window.prompt("New page title"); if (!title?.trim()) return;
     const slug = title.trim().toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/gu, "").replace(/[^a-z0-9]+/gu, "-").replace(/^-|-$/gu, "");
-    if (!slug || ["products", "api", "assets", "media", "site"].includes(slug) || content?.pages.some((page) => page.slug === slug)) { setError("That page address is reserved or already in use."); return; }
+    if (!slug || ["products", "api", "assets", "media", "site"].includes(slug) || content?.pages.some((page) => page.slug === slug)) { notify.error("That page address is reserved or already in use."); return; }
     const id = `page-${crypto.randomUUID().slice(0, 8)}`;
     update((draft) => { draft.pages.push({ id, slug, title: title.trim(), navLabel: title.trim(), visibleInNavigation: true, publiclyAccessible: true, sections: [{ id: "content", title: title.trim(), body: "", visible: true }] }); draft.navigation.push({ id: `nav-${id}`, label: title.trim(), destinationType: "page", pageId: id, visible: true, order: draft.navigation.length }); });
     setPreviewNavigatedPath(undefined); setSelectedPageId(id); setSelected(""); setToolPage("pages"); setMobileMode("edit");
@@ -409,7 +410,7 @@ function CafeWebsiteContentEditorPage() {
   };
   const uploadFiles = async (files: File[]) => {
     if (!files.length) return;
-    setUploading(true); setError("");
+    setUploading(true);
     const batch = files.map((file) => ({ key: `${file.name}-${file.lastModified}-${crypto.randomUUID()}`, file, status: "uploading" as const }));
     setUploadFeedback((items) => [...batch, ...items].slice(0, 20));
     for (const item of batch) await uploadOne(item.file, item.key);
@@ -446,14 +447,15 @@ function CafeWebsiteContentEditorPage() {
       setNotice("Draft saved. Visitors still see the published version until you publish.");
       const [pubResult, mediaResult] = await Promise.allSettled([fetchWebsitePublication(websiteId), fetchWebsiteMedia(websiteId)]);
       if (pubResult.status === "fulfilled") setPublication(pubResult.value);
-      else setError(`Draft saved, but publication status could not be refreshed: ${pubResult.reason instanceof Error ? pubResult.reason.message : "Try reloading."}`);
+      else notify.warning(`Draft saved, but publication status could not be refreshed: ${pubResult.reason instanceof Error ? pubResult.reason.message : "Try reloading."}`);
       if (mediaResult.status === "fulfilled") setMedia(mediaResult.value);
-      else if (pubResult.status === "fulfilled") setError(`Draft saved, but image usage could not be refreshed: ${mediaResult.reason instanceof Error ? mediaResult.reason.message : "Try reloading."}`);
+      else if (pubResult.status === "fulfilled") notify.warning(`Draft saved, but image usage could not be refreshed: ${mediaResult.reason instanceof Error ? mediaResult.reason.message : "Try reloading."}`);
     } catch (cause) {
       if (cause instanceof ApiError && cause.details?.length) {
         setValidationIssues(cause.details.map((detail) => `${detail.path.join(" · ") || "Website"}: ${detail.message}`));
-        setError(`${cause.message} (request ${cause.requestId ?? "without an ID"})`);
-      } else setError(cause instanceof Error ? cause.message : "Draft could not be saved. Your edits are still in the editor.");
+        notify.error(`${cause.message} (request ${cause.requestId ?? "without an ID"})`, { id: "form-errors" });
+      } else if (cause instanceof ApiError && cause.status === 409) setError(cause.message);
+      else notify.failure(cause, "Draft could not be saved. Your edits are still in the editor.", { retry: () => void save() });
     }
     finally { setSaving(false); }
   };
@@ -477,19 +479,19 @@ function CafeWebsiteContentEditorPage() {
       if (!validated.success) {
         const message = "Save a valid version 3 draft before publishing.";
         setPublishError(message);
-        toast.error(message);
+        notify.error(message);
         return;
       }
-      setPublishing(true); setError(""); setPublishError(""); setNotice("");
+      setPublishing(true); setPublishError(""); setNotice("");
       try {
         const result = await publishWebsite(websiteId, record.revision);
         if ("approvalRequired" in result) {
           const message = "Your website was submitted for administrator approval. It will be visible to visitors after approval.";
           setPublishDialogOpen(false);
           setNotice(message);
-          toast.success(message);
+          notify.success(message);
           try { setPublication(await fetchWebsitePublication(websiteId)); }
-          catch { setError("Your publication request was submitted, but its status could not be refreshed. Reload to check its status."); }
+          catch { notify.warning("Your publication request was submitted, but its status could not be refreshed. Reload to check its status."); }
           return;
         }
         const message = `Website published successfully. Visitors can now see version ${result.versionNumber}.`;
@@ -497,12 +499,12 @@ function CafeWebsiteContentEditorPage() {
         setPreviewMode("published");
         setPublishDialogOpen(false);
         setNotice(message);
-        toast.success(message);
+        notify.success(message);
       } catch (cause) {
-        const message = cause instanceof Error ? cause.message : "Website could not be published. Please try again.";
+        const message = failureMessage(cause, "Website could not be published. Please try again.");
         setPublishError(message);
-        setError(message);
-        toast.error(message);
+        if (cause instanceof ApiError && cause.status === 409) setError(message);
+        notify.failure(cause, "Website could not be published. Please try again.", { retry: () => void publish() });
       } finally {
         setPublishing(false);
       }
@@ -685,7 +687,7 @@ function CafeWebsiteContentEditorPage() {
 
     if (toolPage === "settings") return <Panel title="Website Details" description="Manage the public address, business description, and existing design settings."><div className="max-w-2xl space-y-5"><MotionPreferenceField checked={content.settings?.disableAnimations ?? false} onChange={(disableAnimations) => updateContent((draft) => { draft.settings = { ...draft.settings, disableAnimations }; })}/>{renderHomepageSections()}<Field label="Website description"><textarea className={fieldClass} rows={4} maxLength={5000} value={content.description} onChange={(event) => updateContent((draft) => { draft.description = event.target.value; })} /></Field><Field label="Website address"><input className={fieldClass} value={content.slug} disabled /><span className="mt-2 block break-all text-xs text-muted-foreground">{publicUrl}</span></Field>{!customerRoute && <Field label="Expires on (optional)"><WebsiteExpirationPicker date={expiresOn} time={expiresAtTime} onDateChange={setExpiresOn} onTimeChange={setExpiresAtTime}/></Field>}</div></Panel>;
 
-    if (toolPage === "images") return <Panel title="Image library" description="Upload JPEG, PNG or WebP images here, then choose them from the Menu, Gallery, or other content editors."><div className="space-y-4">{uploadedPicker}{uploadFeedbackView}<div className="grid gap-3 sm:grid-cols-2">{media.map((asset) => <article className="min-w-0 overflow-hidden rounded-xl border border-border" key={asset.id}><img className="aspect-video w-full object-cover" src={`/api/v1/websites/${encodeURIComponent(websiteId)}/media/${asset.id}`} alt={asset.originalFilename ?? `Uploaded image ${asset.id.slice(0, 8)}`} /><div className="space-y-2 p-3"><p className="truncate text-sm font-medium">{asset.originalFilename ?? `Image ${asset.id.slice(0, 8)}`}</p><p className="text-xs text-muted-foreground">{Math.round(asset.sizeBytes / 1024)} KiB · {asset.width} × {asset.height}px · {new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(asset.createdAt))}</p><p className="text-xs">{asset.referencedByDraft ? "Used in draft" : "Unused in draft"}{asset.referencedByPublishedVersion ? " · used in published version" : ""}</p><button className="min-h-9 text-xs text-destructive underline disabled:opacity-40" disabled={asset.referencedByDraft || asset.referencedByPublishedVersion} onClick={() => void (async () => { if (!window.confirm("Delete this unused uploaded image from the library?")) return; try { await deleteWebsiteMedia(websiteId, asset.id); setMedia((items) => items.filter((item) => item.id !== asset.id)); } catch (cause) { setError(cause instanceof Error ? cause.message : "Image could not be deleted."); } })()} type="button">Delete unused upload</button></div></article>)}</div>{media.length === 0 && <p className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">Your image library is empty. Upload a JPEG, PNG or WebP to use it in the website.</p>}</div></Panel>;
+    if (toolPage === "images") return <Panel title="Image library" description="Upload JPEG, PNG or WebP images here, then choose them from the Menu, Gallery, or other content editors."><div className="space-y-4">{uploadedPicker}{uploadFeedbackView}<div className="grid gap-3 sm:grid-cols-2">{media.map((asset) => <article className="min-w-0 overflow-hidden rounded-xl border border-border" key={asset.id}><img className="aspect-video w-full object-cover" src={`/api/v1/websites/${encodeURIComponent(websiteId)}/media/${asset.id}`} alt={asset.originalFilename ?? `Uploaded image ${asset.id.slice(0, 8)}`} /><div className="space-y-2 p-3"><p className="truncate text-sm font-medium">{asset.originalFilename ?? `Image ${asset.id.slice(0, 8)}`}</p><p className="text-xs text-muted-foreground">{Math.round(asset.sizeBytes / 1024)} KiB · {asset.width} × {asset.height}px · {new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(asset.createdAt))}</p><p className="text-xs">{asset.referencedByDraft ? "Used in draft" : "Unused in draft"}{asset.referencedByPublishedVersion ? " · used in published version" : ""}</p><button className="min-h-9 text-xs text-destructive underline disabled:opacity-40" disabled={asset.referencedByDraft || asset.referencedByPublishedVersion} onClick={() => void (async () => { if (!window.confirm("Delete this unused uploaded image from the library?")) return; try { await deleteWebsiteMedia(websiteId, asset.id); setMedia((items) => items.filter((item) => item.id !== asset.id)); } catch (cause) { notify.failure(cause, "Image could not be deleted."); } })()} type="button">Delete unused upload</button></div></article>)}</div>{media.length === 0 && <p className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">Your image library is empty. Upload a JPEG, PNG or WebP to use it in the website.</p>}</div></Panel>;
     return <Panel title="Choose a section" description="Select a section from the left to edit its content." />;
   };
 

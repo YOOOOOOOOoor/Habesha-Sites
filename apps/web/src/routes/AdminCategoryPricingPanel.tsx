@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { buttonClassName } from "@/components/ui/button";
 import { controlClassName } from "@/components/ui/field";
 import { cx } from "@/lib/cx";
+import { notify, reportFormErrors } from "@/lib/notify";
 import { commercialPlanKeys, commercialPlanNames, type CommercialPlanKey, type RecurringBillingPeriod } from "./adminPricingModel.js";
 import {
   accountCategoryKeys, categoryLabel, categoryPriceChanges, categoryPriceDraftFrom, categoryPriceKey, customerBreakdown, defaultPriceFor,
@@ -46,16 +47,26 @@ export function AdminCategoryPricingPanel({ pricing }: { pricing: PlanPricingAdm
 
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (changes.invalid.length) { setError("Enter amounts above zero with at most two decimal places, or leave a field empty to use the default price."); return; }
+    if (changes.invalid.length) {
+      const message = "Enter amounts above zero with at most two decimal places, or leave a field empty to use the default price.";
+      setError(message);
+      reportFormErrors([{ element: event.currentTarget.querySelector<HTMLElement>("[aria-invalid='true']"), invalid: true }], message);
+      return;
+    }
     if (!changes.updates.length) return;
-    if (!reason.trim()) { setError("Add a reason for this price change."); return; }
+    if (!reason.trim()) {
+      const message = "Add a reason for this price change.";
+      setError(message);
+      reportFormErrors([{ element: event.currentTarget.querySelector<HTMLElement>("input[maxlength='500']"), invalid: true }], message);
+      return;
+    }
     setBusy("save"); setError(""); setNotice("");
     try {
       const result = await saveAdminCategoryPrices({ prices: changes.updates, reason: reason.trim() });
       setNotice(`${result.changed} category ${result.changed === 1 ? "price" : "prices"} saved. New prices apply to new payment requests and renewals.`);
       setReason("");
       await load();
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Category prices could not be saved."); }
+    } catch (cause) { notify.failure(cause, "Category prices could not be saved."); }
     finally { setBusy(""); }
   };
 
@@ -73,7 +84,7 @@ export function AdminCategoryPricingPanel({ pricing }: { pricing: PlanPricingAdm
       setNotice(`${periodLabel(checkoutEdit.period)} checkout ${checkoutEdit.enable ? "turned on" : "turned off"} for ${commercialPlanNames[checkoutEdit.planKey]}.`);
       setCheckoutEdit(null);
       await load();
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Checkout availability could not be updated."); }
+    } catch (cause) { notify.failure(cause, "Checkout availability could not be updated.", { retry: () => void saveCheckout() }); }
     finally { setBusy(""); }
   };
 

@@ -8,6 +8,7 @@ import {
   CustomerSessionResponseDataSchema,
 } from "@habesha/contracts";
 import { ApiError, apiClient } from "@/lib/apiClient";
+import { notify, reportFormErrors } from "@/lib/notify";
 import { fetchCustomerOnboarding } from "@/features/customer/customerApi";
 import { customerDestination } from "@/features/customer/customerApiResponse";
 import { useCustomerAuth } from "@/app/providers/CustomerAuthProvider";
@@ -116,13 +117,12 @@ export function CustomerAuthPage({ mode, initialProviders }: { mode: "login" | "
     setError(undefined);
     const errors = validateCustomerAuthFields(mode, { displayName, email, password });
     setFieldErrors(errors);
-    const firstInvalid = (["name", "email", "password"] as const).find((field) => errors[field]);
-    if (firstInvalid) { fields.current[firstInvalid]?.focus(); return; }
+    if (reportFormErrors((["name", "email", "password"] as const).map((field) => ({ element: fields.current[field], invalid: Boolean(errors[field]) })))) return;
     const parsed = registering
       ? CustomerRegistrationInputSchema.safeParse({ displayName, email, password })
       : AdminCredentialInputSchema.safeParse({ email, password });
     if (!parsed.success) {
-      setError(registering ? "Check your name, email and password, then try again." : "Enter a valid email address and password.");
+      notify.error(registering ? "Check your name, email and password, then try again." : "Enter a valid email address and password.");
       return;
     }
 
@@ -133,11 +133,17 @@ export function CustomerAuthPage({ mode, initialProviders }: { mode: "login" | "
       customerAuth.acceptSession(session);
       void continueToAccount();
     } catch (cause) {
-      if (cause instanceof ApiError && cause.code === "EMAIL_ALREADY_REGISTERED") setError("An account with this email already exists. Sign in instead.");
-      else if (cause instanceof ApiError && cause.code === "LOGIN_RATE_LIMITED") setError("Too many attempts. Try again in a few minutes.");
-      else if (cause instanceof ApiError && cause.status === 401) setError("Email or password is incorrect.");
-      else if (cause instanceof ApiError && cause.status === 400) setError("Check the information and password requirements, then try again.");
-      else setError("Your request could not be completed. Please try again.");
+      // A rejected sign-in: a red toast, and the field it concerns turns red with the same short message.
+      const rejectField = (field: Field, message: string) => {
+        notify.error(message);
+        setFieldErrors((current) => ({ ...current, [field]: message }));
+        fields.current[field]?.focus();
+      };
+      if (cause instanceof ApiError && cause.code === "EMAIL_ALREADY_REGISTERED") rejectField("email", "An account with this email already exists. Sign in instead.");
+      else if (cause instanceof ApiError && cause.code === "LOGIN_RATE_LIMITED") notify.error("Too many attempts. Try again in a few minutes.");
+      else if (cause instanceof ApiError && cause.status === 401) rejectField("password", "Email or password is incorrect.");
+      else if (cause instanceof ApiError && cause.status === 400) notify.error("Check the information and password requirements, then try again.");
+      else notify.failure(cause, "Your request could not be completed. Please try again.");
     } finally {
       setBusy(false);
       setPassword("");
@@ -148,8 +154,8 @@ export function CustomerAuthPage({ mode, initialProviders }: { mode: "login" | "
     try {
       await apiClient.post("/customer/logout");
       customerAuth.clearSession();
-    } catch {
-      setError("Sign out could not be completed. Please try again.");
+    } catch (cause) {
+      notify.failure(cause, "Sign out could not be completed. Please try again.", { retry: () => void logout() });
     }
   };
 
@@ -201,7 +207,7 @@ export function CustomerAuthPage({ mode, initialProviders }: { mode: "login" | "
                     <div aria-hidden="true" className="au-divider">or</div>
                   </>}
 
-                  <form aria-busy={busy} aria-describedby={error ? "customer-auth-error" : undefined} className="au-form" noValidate onSubmit={(event) => void submit(event)}>
+                  <form aria-busy={busy} className="au-form" noValidate onSubmit={(event) => void submit(event)}>
                     {registering && (
                       <TextField autoComplete="name" error={fieldErrors.name} id="customer-name" inputRef={(element) => { fields.current.name = element; }} label="Your name" maxLength={120} onChange={update("name", setDisplayName)} value={displayName} />
                     )}
@@ -231,7 +237,6 @@ export function CustomerAuthPage({ mode, initialProviders }: { mode: "login" | "
                       onChange={update("password", setPassword)}
                       value={password}
                     />
-                    {error && <FormAlert id="customer-auth-error">{error}</FormAlert>}
                     <SubmitButton busy={busy} busyLabel={registering ? "Creating your account…" : "Signing in…"}>
                       {registering ? "Create account" : "Sign in"}<ArrowRight aria-hidden="true" focusable="false" />
                     </SubmitButton>
