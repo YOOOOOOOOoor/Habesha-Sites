@@ -70,7 +70,7 @@ export function SelectField({ label, path, options, hint }: { label: ReactNode; 
 
 /** An on/off switch. `checked`/`onChange` override the content path for switches that are not one field. */
 export function Switch({ label, checked, onChange, disabled, size = "md" }: { label: string; checked: boolean; onChange(next: boolean): void; disabled?: boolean; size?: "sm" | "md" }) {
-  return <button aria-checked={checked} aria-label={label} className={`relative inline-flex shrink-0 items-center rounded-full border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 ${size === "sm" ? "h-5 w-9" : "h-6 w-11"} ${checked ? "border-primary bg-primary" : "border-border bg-muted"}`} disabled={disabled} onClick={(event) => { event.stopPropagation(); onChange(!checked); }} role="switch" title={label} type="button">
+  return <button aria-checked={checked} aria-label={label} className={`relative inline-flex shrink-0 items-center rounded-full border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 ${size === "sm" ? "h-5 w-9" : "h-6 w-11"} ${checked ? "border-transparent bg-primary" : "border-border bg-muted"}`} disabled={disabled} onClick={(event) => { event.stopPropagation(); onChange(!checked); }} role="switch" title={label} type="button">
     <span aria-hidden="true" className={`absolute rounded-full bg-white shadow-raised transition-transform ${size === "sm" ? "left-0.5 size-3.5" : "left-0.5 size-4.5"} ${checked ? (size === "sm" ? "translate-x-4" : "translate-x-5") : ""}`} />
   </button>;
 }
@@ -146,17 +146,16 @@ export function ImageField({ label, path, optional = false, hint }: { label: str
   </div>;
 }
 
-/** Heading with its serif-italic accent: the accent must be the heading's ending words. */
-export function HeadingFields({ base, headingKey = "heading", accentPath, kicker = true, headingLabel = "Heading" }: { base: Path; headingKey?: string; accentPath?: Path; kicker?: boolean; headingLabel?: string }) {
+/** Heading with its accent: the accent must be the heading's ending words. */
+export function HeadingFields({ base, headingKey = "heading", accentPath, headingLabel = "Heading" }: { base: Path; headingKey?: string; accentPath?: Path; headingLabel?: string }) {
   const { content } = useEditor();
   const heading = String(getAt(content, [...base, headingKey]) ?? "");
   const accentAt = accentPath ?? [...base, "headingAccent"];
   const accent = String(getAt(content, accentAt) ?? "");
   const accentOk = accent === "" || heading.endsWith(accent);
   return <>
-    {kicker && <TextField label="Kicker" max={80} path={[...base, "kicker"]} hint="The small label above the heading." />}
     <TextField label={headingLabel} max={160} path={[...base, headingKey]} />
-    <TextField label={<>Accent <span className="font-normal text-muted-foreground">(serif italic)</span></>} max={120} path={accentAt}
-      hint={accentOk ? "The ending words of the heading shown in serif italic. Leave empty for no accent." : `“${accent}” is not the end of the heading, so the last word is accented instead.`} />
+    <TextField label={<>Accent <span className="font-normal text-muted-foreground">(highlighted ending)</span></>} max={120} path={accentAt}
+      hint={accentOk ? "The ending words of the heading, highlighted in the hero, How it works and the closing call to action. Leave empty for no accent." : `“${accent}” is not the end of the heading, so the last word is accented instead.`} />
   </>;
 }

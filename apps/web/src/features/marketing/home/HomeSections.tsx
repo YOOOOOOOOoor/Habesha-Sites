@@ -1,7 +1,7 @@
 import type { ComponentType, CSSProperties } from "react";
 import { Link } from "react-router";
 import type { LucideProps } from "lucide-react";
-import { ArrowRight, Banknote, Briefcase, Camera, Coffee, Eye, MapPin, Monitor, MonitorSmartphone, Plus, ShieldCheck, ShoppingBag, Smartphone, Sofa, Sparkles, Store, User, Utensils } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUpRight, Banknote, Briefcase, Camera, Coffee, Eye, MapPin, Monitor, MonitorSmartphone, Plus, ShieldCheck, ShoppingBag, Smartphone, Sofa, Sparkles, Store, User, Utensils } from "lucide-react";
 import type { HomepageCategoryBandIcon, ResolvedHomepageContent } from "@habesha/contracts";
 import { FrameShot, resolveTemplateFrame } from "./HomeHero";
 import { marketingPhoto } from "./homeAssets";
@@ -25,19 +25,18 @@ export function HomeCategoryBand({ band }: { band: ResolvedHomepageContent["cate
   </section>;
 }
 
-/** The features bento. Tile illustrations are decorative; their sample text is not page content. */
+/** The feature tiles. Tile illustrations are decorative; their sample text is not page content. */
 export function HomeFeatures({ features, visibleIds }: { features: ResolvedHomepageContent["features"]; visibleIds?: ReadonlySet<string> }) {
   const [content, local, start, preview] = features.items;
   const extra = features.extraItem;
   const previewDesktop = resolveTemplateFrame({ templateId: "restaurant-heritage", alt: "", decorative: true }, "desktop", "restaurant-heritage", visibleIds);
   const previewPhone = resolveTemplateFrame({ templateId: previewDesktop?.templateId ?? "restaurant-heritage", alt: "", decorative: true }, "mobile", "restaurant-heritage", visibleIds);
-  const copy = (item: typeof content, style?: { color: string }) => item && <>
-    {item.heading ? <><span className="lp-tag">{item.title}</span><h3 style={style}>{item.heading}</h3></> : <h3 style={style}>{item.title}</h3>}
+  const copy = (item: typeof content) => item && <>
+    {item.heading ? <><span className="lp-tag">{item.title}</span><h3>{item.heading}</h3></> : <h3>{item.title}</h3>}
     <p>{item.description}</p>
   </>;
-  return <section aria-labelledby="feat-title" className="lp-features" id="features" tabIndex={-1}>
-    <div className="lp-wrap">
-      <div className="lp-head"><div><span className="lp-kicker">{features.kicker}</span><h2 className="lp-h-lg" id="feat-title" style={{ marginTop: 14 }}><Accented accent={features.headingAccent} text={features.heading} /></h2></div><p className="lp-lead">{features.description}</p></div>
+  return <section aria-labelledby="feat-title" className="lp-wrap lp-sec lp-features" id="features" tabIndex={-1}>
+      <div className="lp-head"><div><h2 id="feat-title"><Accented accent={features.headingAccent} text={features.heading} /></h2></div><p className="lp-lead">{features.description}</p></div>
       <div className="lp-bento">
         <article className="lp-btile lp-t-a">
           <div style={{ display: "grid", gap: 10 }}>{copy(content)}</div>
@@ -50,7 +49,7 @@ export function HomeFeatures({ features, visibleIds }: { features: ResolvedHomep
         </article>
         <article className="lp-btile lp-t-b" data-home-parallax-tile>
           <div className="lp-arch"><HomeImage image={features.images.arch} sizes="(max-width: 640px) 90vw, 400px" /></div>
-          <div className="lp-copy">{copy(local, { color: "#F6EAD5" })}</div>
+          <div className="lp-copy">{copy(local)}</div>
         </article>
         <article className="lp-btile lp-t-c">
           {copy(start)}
@@ -58,7 +57,7 @@ export function HomeFeatures({ features, visibleIds }: { features: ResolvedHomep
         </article>
         {extra.visible && <article className="lp-btile lp-t-e">
           <span className="lp-tag">{extra.title}</span><h3>{extra.heading}</h3><p>{extra.description}</p>
-          <div aria-hidden="true" className="lp-roles"><div className="lp-role"><span className="lp-av" style={{ background: "#4B2F21" }}>SB</span><div><b>Selam</b><small>Billing, team, publishing</small></div><em className="lp-owner">Owner</em></div><div className="lp-role"><span className="lp-av" style={{ background: "#2F5D4F" }}>MA</span><div><b>Mekdes</b><small>Menu and content</small></div><em>Editor</em></div></div>
+          <div aria-hidden="true" className="lp-roles"><div className="lp-role"><span className="lp-av" style={{ background: "var(--sun)" }}>SB</span><div><b>Selam</b><small>Billing, team, publishing</small></div><em className="lp-owner">Owner</em></div><div className="lp-role"><span className="lp-av" style={{ background: "var(--lilac)" }}>MA</span><div><b>Mekdes</b><small>Menu and content</small></div><em>Editor</em></div></div>
         </article>}
         <article className="lp-btile lp-t-d">
           <div style={{ display: "grid", gap: 10 }}>{copy(preview)}</div>
@@ -69,17 +68,16 @@ export function HomeFeatures({ features, visibleIds }: { features: ResolvedHomep
           </div>
         </article>
       </div>
-    </div>
   </section>;
 }
 
 const TRUST_ICONS = [Banknote, Eye, ShieldCheck] as const;
-/** A full-bleed photo that opens up as it scrolls in, with three reassurance cards. */
+/** A rounded photo panel with three reassurance cards. */
 export function HomeTrust({ trust }: { trust: ResolvedHomepageContent["trust"] }) {
-  return <section aria-labelledby="trust-title" className="lp-trust" data-home-reveal id="trust">
+  return <section aria-labelledby="trust-title" className="lp-wrap lp-sec lp-trust" data-home-reveal id="trust">
     <div className="lp-reveal">
       <HomeImage image={trust.image} sizes="100vw" />
-      <div className="lp-reveal-copy lp-on-dark"><span className="lp-kicker">{trust.kicker}</span><h2 className="lp-h-lg" id="trust-title" style={{ marginTop: 14 }}><Accented accent={trust.headingAccent} text={trust.heading} /></h2></div>
+      <div className="lp-reveal-copy"><h2 id="trust-title"><Accented accent={trust.headingAccent} text={trust.heading} /></h2></div>
       <div className="lp-trust-cards">
         {trust.cards.map((card, index) => <div className="lp-tc" key={`${card.title}-${index}`} style={{ "--k": index } as CSSProperties}><span aria-hidden="true" className="lp-ic"><Icon icon={TRUST_ICONS[index] ?? ShieldCheck} /></span><h3>{card.title}</h3><p>{card.text}</p></div>)}
       </div>
@@ -94,9 +92,9 @@ export function HomeFaq({ faq, showSupportLink }: { faq: ResolvedHomepageContent
   const intro = showSupportLink && supportIndex >= 0
     ? <>{faq.intro.slice(0, supportIndex)}<Link to="/customer/support">Support</Link>{faq.intro.slice(supportIndex + "Support".length)}</>
     : faq.intro;
-  return <section aria-labelledby="faq-title" className="lp-faq-sec" id="faq" tabIndex={-1}>
-    <div className="lp-wrap lp-faq-grid">
-      <div className="lp-faq-aside"><span className="lp-kicker">{faq.kicker}</span><h2 className="lp-h-lg" id="faq-title"><Accented accent={faq.headingAccent} text={faq.heading} /></h2><p className="lp-lead" style={{ fontSize: 16 }}>{intro}</p></div>
+  return <section aria-labelledby="faq-title" className="lp-wrap lp-sec" id="faq" tabIndex={-1}>
+    <div className="lp-faq-grid">
+      <div className="lp-faq-aside"><h2 id="faq-title"><Accented accent={faq.headingAccent} text={faq.heading} /></h2><p className="lp-lead">{intro}</p></div>
       <div className="lp-faq-list">
         {items.map((item, index) => <details id={`faq-${item.id}`} key={item.id} open={index === 0}>
           <summary>{item.question}<span aria-hidden="true" className="lp-pm"><Icon icon={Plus} /></span></summary>
@@ -107,7 +105,7 @@ export function HomeFaq({ faq, showSupportLink }: { faq: ResolvedHomepageContent
   </section>;
 }
 
-/** Contact details, shown only when at least one is set. Not part of the prototype; styled to sit between FAQ and the call to action. */
+/** Contact details, shown only when at least one is set. It sits between FAQ and the call to action. */
 export function HomeContact({ contact }: { contact: ResolvedHomepageContent["contact"] }) {
   const external = { rel: "noopener noreferrer", target: "_blank" } as const;
   const rows = [
@@ -120,23 +118,23 @@ export function HomeContact({ contact }: { contact: ResolvedHomepageContent["con
     ...contact.otherLinks.filter((link) => link.url).map((link) => <a href={link.url} key={`${link.label}-${link.url}`} {...external}><span>More</span><strong>{link.label}</strong><Icon icon={ArrowRight} /></a>),
   ].filter(Boolean);
   if (rows.length === 0) return null;
-  return <section aria-labelledby="contact-title" className="lp-contact" id="contact" tabIndex={-1}>
-    <div className="lp-wrap lp-contact-grid">
-      <div><span className="lp-kicker">Contact</span><h2 className="lp-h-lg" id="contact-title" style={{ marginTop: 14 }}>{contact.heading}</h2><p className="lp-lead" style={{ marginTop: 16 }}>{contact.description}</p></div>
+  return <section aria-labelledby="contact-title" className="lp-wrap lp-sec" id="contact" tabIndex={-1}>
+    <div className="lp-contact-grid">
+      <div><h2 id="contact-title">{contact.heading}</h2><p className="lp-lead">{contact.description}</p></div>
       <div className="lp-contact-list">{rows}</div>
     </div>
   </section>;
 }
 
 export function HomeCta({ hero, cta, isShown }: { hero: ResolvedHomepageContent["hero"]; cta: ResolvedHomepageContent["cta"]; isShown: (destination: string) => boolean }) {
-  return <section aria-labelledby="cta-title" className="lp-cta-sec" data-home-cta id="cta">
-    <div className="lp-wrap"><div className="lp-cta lp-on-dark">
+  return <section aria-labelledby="cta-title" className="lp-wrap lp-sec" data-home-cta id="cta">
+    <div className="lp-cta">
       <div>
-        <h2 className="lp-h-lg" id="cta-title"><Accented accent={cta.headingAccent} text={hero.ctaHeading} /></h2>
+        <h2 id="cta-title"><Accented accent={cta.headingAccent} text={hero.ctaHeading} /></h2>
         <p className="lp-lead">{hero.ctaDescription}</p>
         <div className="lp-hero-cta">
-          {isShown(hero.ctaDestination) && <HomeLink className="lp-btn lp-btn-brass lp-btn-lg" destination={hero.ctaDestination}>{hero.ctaButtonLabel}<Icon className="lp-i-arrow" icon={ArrowRight} /></HomeLink>}
-          {isShown(cta.secondaryDestination) && <HomeLink className="lp-btn lp-btn-ghost-dark lp-btn-lg" destination={cta.secondaryDestination}>{cta.secondaryLabel}</HomeLink>}
+          {isShown(hero.ctaDestination) && <HomeLink className="lp-btn lp-btn-sun" destination={hero.ctaDestination}>{hero.ctaButtonLabel}<span aria-hidden="true" className="lp-btn-dot"><Icon icon={ArrowUpRight} /></span></HomeLink>}
+          {isShown(cta.secondaryDestination) && <HomeLink className="lp-btn lp-btn-text" destination={cta.secondaryDestination}>{cta.secondaryLabel}<Icon icon={cta.secondaryDestination.startsWith("#") ? ArrowDown : ArrowUpRight} /></HomeLink>}
         </div>
       </div>
       <div aria-hidden="true" className="lp-collage">
@@ -144,6 +142,6 @@ export function HomeCta({ hero, cta, isShown }: { hero: ResolvedHomepageContent[
         <figure className="lp-c2"><HomeImage image={{ ...cta.images.top, decorative: true }} sizes="(max-width: 1080px) 36vw, 200px" /></figure>
         <figure className="lp-c3"><HomeImage image={{ ...cta.images.bottom, decorative: true }} sizes="160px" /></figure>
       </div>
-    </div></div>
+    </div>
   </section>;
 }

@@ -17,7 +17,7 @@ function messageOf(cause: unknown, fallback: string) { return cause instanceof E
 function StatusBadge({ status }: { status: SupportConversation["status"] }) {
   const presentation = supportStatusPresentation[status];
   const tone = status === "open" ? "info" : status === "in_progress" ? "accent" : status === "waiting_for_customer" ? "warning" : status === "resolved" ? "success" : "neutral";
-  return <CustomerPortalStatusBadge className="text-xs" dot tone={tone}>{presentation.label}</CustomerPortalStatusBadge>;
+  return <CustomerPortalStatusBadge className="text-xs" tone={tone}>{presentation.label}</CustomerPortalStatusBadge>;
 }
 
 export function CustomerSupportPage() {

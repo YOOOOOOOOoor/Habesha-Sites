@@ -1,0 +1,193 @@
+/* Night glass: the dark theme's surfaces. Every rule starts at html.dark.
+
+   A plain dark room with quiet smoked-glass panels. Light is used only where it means something: main buttons,
+   the current page, the focused field, small symbols, and the glow that follows the pointer over a panel.
+   - Panels (cards) are translucent without backdrop-filter: there is nothing behind them to blur.
+   - Floating layers (headers, tab bars, menus) pass over text, so they use a real blur and a denser tint.
+   Published customer sites, templates and the website editor keep their own look. */
+
+html.dark {
+  --neon-gold: 255 205 72; --gold-ink: #FFE28A; --neon-title: #FFD85F;
+  --lamp: 255 158 44; /* gold as light: a little warmer */
+  --neon-accent: 64 224 170; --accent-ink: #9BF5D6; /* hover, focus, chosen */
+  --neon-second: 255 205 72; --second-ink: #FFE28A;
+  --neon-third: 92 190 255; --third-ink: #BCE4FF;
+ 
+  --night: 5 10 9; --tint: 9 17 15; --pane: 17 28 25; --solid: 19 32 28;
+  --avatar: #0F7A5B;
+  --neon-mint: 64 224 170; --mint-ink: #A6F7DC;
+  --neon-ember: 255 112 66;
+  --sun-light: 255 205 72;
+  --glass: linear-gradient(rgb(255 255 255 / 6%), rgb(255 255 255 / 6%)), rgb(var(--tint) / 42%);
+  --glass-dense: linear-gradient(180deg, rgb(255 255 255 / 9%), rgb(255 255 255 / 4%)), rgb(var(--tint) / 74%);
+  --glass-solid: linear-gradient(180deg, rgb(255 255 255 / 8%), rgb(255 255 255 / 3%)), rgb(var(--solid));
+  --glass-well: rgb(0 0 0 / 30%);
+  /* Light catches the top edge and fades down the sides, like the lip of a pane. */
+  --glass-edge: rgb(255 255 255 / 18%) rgb(255 255 255 / 11%) rgb(255 255 255 / 8%);
+  --glass-shadow: inset 0 1px 0 rgb(255 255 255 / 9%), 0 22px 44px -26px rgb(0 0 0 / 85%);
+  --glow-gold: 0 0 0 1px rgb(var(--sun-light) / 45%), 0 0 22px -2px rgb(var(--sun-light) / 42%), 0 8px 34px -8px rgb(var(--sun-light) / 55%); /* yellow buttons */
+  --glow-mint: 0 0 0 1px rgb(var(--neon-accent) / 40%), 0 0 26px -6px rgb(var(--neon-accent) / 55%);
+}
+
+/* ---------- The room: plain dark. Colour comes from the light that follows the pointer (proximityGlow.css) ---------- */
+html.dark:has(.lp-home, .au-page, .admin-portal, .customer-portal) { background: rgb(var(--night)); }
+html.dark body:has(.lp-home, .au-page, .admin-portal, .customer-portal) { background: transparent; }
+html.dark #root > .bg-background:has(.au-page, .admin-portal, .customer-portal) { background: transparent; }
+
+/* ---------- Customer and admin portals ---------- */
+html.dark :is(.admin-portal, .customer-portal):not(.customer-editor-portal) { background: transparent; }
+
+html.dark :is(.admin-portal, .customer-portal):not(.customer-editor-portal) main :is(.bg-card, .customer-portal-table-wrap, .site-hero):not(.absolute, .sticky, .fixed, [role="dialog"], [role="menu"], input, select, textarea, .cafe-preview-design *, [data-template-renderer] *) {
+  border-color: var(--glass-edge); background: var(--glass); box-shadow: var(--glass-shadow);
+}
+/* Glass inside glass stays flat, so panels do not pile up shadows. */
+html.dark :is(.admin-portal, .customer-portal):not(.customer-editor-portal) main .bg-card :is(.bg-card, button.bg-card, a.bg-card):not(.absolute, .sticky, .fixed, [role="dialog"], [role="menu"], input, select, textarea, .cafe-preview-design *, [data-template-renderer] *) {
+  border-color: rgb(255 255 255 / 13%); background: rgb(255 255 255 / 5%); box-shadow: inset 0 1px 0 rgb(255 255 255 / 7%);
+}
+html.dark :is(.admin-portal, .customer-portal):not(.customer-editor-portal) main :is(.bg-muted, .bg-surface-secondary, .bg-background, .bg-secondary):not(.absolute, .sticky, .fixed, input, select, textarea, .cafe-preview-design *, [data-template-renderer] *) { background-color: rgb(255 255 255 / 7%); }
+html.dark :is(.admin-portal, .customer-portal):not(.customer-editor-portal) main table :is(thead, th) { background-color: rgb(255 255 255 / 4%); }
+html.dark :is(.admin-portal, .customer-portal):not(.customer-editor-portal) main .bg-primary:not(:disabled, [aria-disabled="true"], .cafe-preview-design *, [data-template-renderer] *) { box-shadow: var(--glow-gold); }
+
+/* Buttons made of glass light up under the pointer. */
+html.dark :is(.admin-portal, .customer-portal):not(.customer-editor-portal) main .bg-card.bg-card:is(button, a):not(.absolute, .sticky, .fixed, [role="dialog"], [role="menu"], .cafe-preview-design *, [data-template-renderer] *):hover:not(:disabled) { border-color: rgb(var(--neon-accent) / 55%); background: rgb(var(--neon-accent) / 13%); box-shadow: 0 0 24px -8px rgb(var(--neon-accent) / 65%); }
+
+/* Fields are wells cut into the glass; the focused one lights up. */
+html.dark :is(.admin-portal, .customer-portal):not(.customer-editor-portal) main :is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="color"], [type="range"]), select, textarea):not(.cafe-preview-design *, [data-template-renderer] *) {
+  border-color: rgb(255 255 255 / 24%); background-color: var(--glass-well); box-shadow: inset 0 2px 8px rgb(0 0 0 / 35%);
+}
+html.dark :is(.admin-portal, .customer-portal):not(.customer-editor-portal) main :is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="color"], [type="range"]), select, textarea):not(.cafe-preview-design *, [data-template-renderer] *):focus-visible {
+  border-color: rgb(var(--neon-accent)); box-shadow: inset 0 2px 8px rgb(0 0 0 / 35%), 0 0 22px -4px rgb(var(--neon-accent) / 60%);
+}
+/* A field drawn by its label (search boxes): the label is the well, the input inside is bare. */
+html.dark :is(.admin-portal, .customer-portal):not(.customer-editor-portal) main label.bg-card:has(> input.bg-transparent):not(.cafe-preview-design *) { border-color: rgb(255 255 255 / 24%); background: var(--glass-well); box-shadow: inset 0 2px 8px rgb(0 0 0 / 35%); }
+html.dark :is(.admin-portal, .customer-portal):not(.customer-editor-portal) main label.bg-card > input.bg-transparent.bg-transparent.bg-transparent:not([type="checkbox"], [type="radio"], [type="file"], [type="color"], [type="range"]):not(.cafe-preview-design *, [data-template-renderer] *) { background: none; box-shadow: none; }
+/* The chosen option in a filter or period switch. */
+html.dark :is(.admin-portal, .customer-portal):not(.customer-editor-portal) main :is([class*="bg-foreground"]:is([aria-pressed="true"], [aria-selected="true"], [aria-checked="true"], [aria-current]), .bg-foreground.text-background):not(.cafe-preview-design *) { background: rgb(var(--neon-gold) / 18%); color: var(--gold-ink); box-shadow: inset 0 0 0 1px rgb(var(--neon-gold) / 45%), 0 0 22px -8px rgb(var(--neon-gold) / 75%); }
+html.dark select option { background-color: var(--popover); color: var(--popover-foreground); }
+
+/* Shell */
+html.dark .portal-sidebar { border-color: var(--glass-edge); background: var(--glass); box-shadow: var(--glass-shadow); }
+html.dark .portal-topbar { border-color: var(--glass-edge); background: var(--glass-dense); box-shadow: inset 0 1px 0 rgb(255 255 255 / 9%), 0 18px 40px -22px rgb(0 0 0 / 90%); -webkit-backdrop-filter: blur(16px) saturate(150%); backdrop-filter: blur(16px) saturate(150%); }
+html.dark .portal-drawer { border-color: var(--glass-edge); background: var(--glass-solid); }
+html.dark :is(.portal-circle, .portal-search) { border-color: rgb(255 255 255 / 15%); background: rgb(255 255 255 / 7%); }
+html.dark :is(.portal-circle, .portal-search):hover { border-color: rgb(var(--neon-accent) / 55%); background: rgb(var(--neon-accent) / 14%); }
+html.dark .portal-create { box-shadow: var(--glow-gold); }
+html.dark .portal-nav-item:not(.portal-nav-item--active):hover { background: rgb(255 255 255 / 8%); }
+/* The current page is a lit neon tube on the glass. */
+html.dark :is(.portal-nav-item--active, .portal-nav-item--active:hover, .portal-tabbar-item:is([aria-current="page"], [data-active="true"])) {
+  background: linear-gradient(90deg, rgb(var(--neon-gold) / 26%), rgb(var(--neon-gold) / 9%)); color: var(--gold-ink);
+  box-shadow: inset 0 0 0 1px rgb(var(--neon-gold) / 42%), inset 3px 0 0 rgb(var(--neon-gold)), 0 0 26px -8px rgb(var(--neon-gold) / 70%);
+}
+html.dark .portal-tabbar { border-color: var(--glass-edge); background: var(--glass-dense); box-shadow: inset 0 1px 0 rgb(255 255 255 / 9%), 0 16px 40px -12px rgb(0 0 0 / 90%); -webkit-backdrop-filter: blur(16px) saturate(150%); backdrop-filter: blur(16px) saturate(150%); }
+html.dark .portal-tabbar-item:is([aria-current="page"], [data-active="true"]) { background: rgb(var(--neon-gold) / 18%); box-shadow: inset 0 0 0 1px rgb(var(--neon-gold) / 42%), 0 0 24px -8px rgb(var(--neon-gold) / 70%); }
+html.dark .portal-brand-mark { filter: drop-shadow(0 0 10px rgb(var(--neon-gold) / 55%)); }
+html.dark .portal-avatar { background: var(--avatar); box-shadow: 0 0 0 1px rgb(var(--neon-accent) / 55%), 0 0 18px -4px rgb(var(--neon-accent) / 60%); }
+
+/* Summary tiles: each one lit by its own colour from below. */
+html.dark .metric { --lit: var(--lamp); --symbol: rgb(var(--lit) / 18%); --symbol-ink: var(--gold-ink); border-color: var(--glass-edge); box-shadow: var(--glass-shadow);
+  background: var(--glass); }
+html.dark .metric:nth-child(4n + 2) { --lit: var(--neon-mint); --symbol-ink: var(--mint-ink); }
+html.dark .metric:nth-child(4n + 3) { --lit: var(--neon-third); --symbol-ink: var(--third-ink); }
+html.dark .metric:nth-child(4n + 4) { --lit: var(--neon-ember); --symbol-ink: #FFBFA6; }
+html.dark .metric-symbol { box-shadow: inset 0 0 0 1px rgb(var(--lit) / 50%), 0 0 20px -4px rgb(var(--lit) / 75%); }
+html.dark a.metric:hover { box-shadow: var(--glass-shadow), 0 0 0 1px rgb(var(--lit) / 45%), 0 18px 44px -18px rgb(var(--lit) / 70%); }
+html.dark .symbol { background: rgb(var(--neon-accent) / 16%); color: var(--accent-ink); box-shadow: inset 0 0 0 1px rgb(var(--neon-accent) / 38%); }
+html.dark .task-list > li:nth-child(3n + 2) .symbol { background: rgb(var(--neon-second) / 16%); color: var(--second-ink); box-shadow: inset 0 0 0 1px rgb(var(--neon-second) / 38%); }
+html.dark .task-list > li:nth-child(3n) .symbol { background: rgb(var(--neon-ember) / 17%); color: #FFBFA6; box-shadow: inset 0 0 0 1px rgb(var(--neon-ember) / 42%); }
+html.dark .task-count { background: rgb(255 255 255 / 9%); }
+
+/* Things that open over a page are nearly solid, so text under them never shows through. */
+html.dark :is(.bg-popover, .portal-palette-box, .gt-tour-card, .shadow-overlay.bg-card):not(.customer-editor-portal *, .cafe-preview-design *, [data-template-renderer] *),
+html.dark :is(.admin-portal, .customer-portal):not(.customer-editor-portal) main :is([role="dialog"], [role="menu"]):not(.cafe-preview-design *, [data-template-renderer] *) {
+  border-color: var(--glass-edge); background: var(--glass-solid); box-shadow: inset 0 1px 0 rgb(255 255 255 / 9%), 0 0 60px -18px rgb(var(--neon-accent) / 30%), 0 30px 70px -14px rgb(0 0 0 / 90%);
+}
+
+/* A chosen card in the setup wizard. */
+html.dark .wizard-choice { --foreground: #F6F5EF; --muted-foreground: #C9D6CF; --brass: var(--accent-ink); --border: rgb(var(--neon-accent) / 40%); border-color: rgb(var(--neon-accent) / 70%); background: rgb(var(--neon-accent) / 16%) !important; color: #F6F5EF; box-shadow: var(--glow-mint) !important; }
+
+/* ---------- Homepage ---------- */
+html.dark .lp-home :is(.lp-board, .lp-btile, .lp-plan, .lp-tcard-inner, .lp-price-state) { border: 1px solid; border-color: var(--glass-edge); background: var(--glass); box-shadow: var(--glass-shadow); }
+html.dark .lp-home .lp-site-head { border-color: var(--glass-edge); background: var(--glass); box-shadow: inset 0 1px 0 rgb(255 255 255 / 9%); }
+html.dark .lp-home .lp-site-head.lp-scrolled { background: var(--glass-dense); box-shadow: inset 0 1px 0 rgb(255 255 255 / 10%), 0 18px 44px -20px rgb(0 0 0 / 90%); -webkit-backdrop-filter: blur(16px) saturate(150%); backdrop-filter: blur(16px) saturate(150%); }
+html.dark .lp-sheet { background: rgb(var(--pane)); }
+html.dark .lp-home .lp-story { background: transparent; }
+html.dark :is(.lp-home, .lp-sheet) :focus-visible { outline-color: rgb(var(--neon-accent)); }
+
+/* Neon type and buttons */
+html.dark .lp-home :is(.lp-lead-col h1, .lp-story-copy h2) .lp-serif { text-shadow: 0 0 34px rgb(var(--neon-gold) / 50%); }
+html.dark .lp-home .lp-petals, html.dark .lp-sheet .lp-petals { filter: drop-shadow(0 0 9px rgb(var(--neon-gold) / 60%)); }
+html.dark .lp-home :is(.lp-btn-sun, .lp-mcta-primary), html.dark .lp-drawer-primary { box-shadow: var(--glow-gold); }
+html.dark .lp-home .lp-btn-sun:hover { box-shadow: 0 0 0 1px rgb(var(--sun-light) / 70%), 0 0 34px 0 rgb(var(--sun-light) / 55%), 0 12px 44px -6px rgb(var(--sun-light) / 65%); }
+html.dark .lp-home .lp-btn-ink { border-color: rgb(255 255 255 / 26%); background: rgb(255 255 255 / 11%); color: var(--ink); box-shadow: inset 0 1px 0 rgb(255 255 255 / 16%); }
+html.dark .lp-home .lp-btn-ink:hover { border-color: rgb(var(--neon-gold) / 60%); background: rgb(var(--neon-gold) / 16%); box-shadow: 0 0 26px -6px rgb(var(--neon-gold) / 65%); }
+html.dark .lp-home .lp-site-nav .lp-marker { background: rgb(var(--neon-gold) / 18%); box-shadow: inset 0 0 0 1px rgb(var(--neon-gold) / 50%), 0 0 22px -6px rgb(var(--neon-gold) / 80%); }
+html.dark .lp-home .lp-site-nav a[aria-current] { color: var(--gold-ink); }
+html.dark .lp-home :is(.lp-chip, .lp-type-options button, .lp-rail-tools button) { border-color: rgb(255 255 255 / 18%); background: rgb(255 255 255 / 5%); }
+html.dark .lp-home .lp-filters .lp-chip { background: none; }
+html.dark .lp-home .lp-chip[aria-pressed="true"], html.dark .lp-home .lp-type-options button[aria-checked="true"] { color: #14130c; }
+html.dark .lp-home .lp-type-options button[aria-checked="true"], html.dark .lp-home .lp-marker:not(.lp-site-nav *, .lp-swatches *) { background: var(--sun); box-shadow: var(--glow-gold); }
+html.dark .lp-home .lp-period button[aria-pressed="true"] { box-shadow: var(--glow-gold); }
+
+/* The picture stages: dark wells, so the website inside is the only colour. */
+html.dark .lp-home :is(.lp-canvas, .lp-stage) { border: 1px solid; border-color: var(--glass-edge); background: rgb(var(--night)); }
+html.dark .lp-home .lp-window { box-shadow: 0 0 0 1px rgb(255 255 255 / 14%), 0 30px 60px -16px rgb(0 0 0 / 75%); }
+html.dark .lp-home :is(.lp-swatches, .lp-play, .lp-dev-toggle) { border: 1px solid rgb(255 255 255 / 18%); background: rgb(var(--tint) / 74%); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+html.dark .lp-home .lp-swatches .lp-marker { background: var(--sun); }
+html.dark .lp-home .lp-menu-card { border: 1px solid rgb(255 255 255 / 22%); background: rgb(var(--pane) / 84%); color: var(--ink); box-shadow: 0 0 34px -10px rgb(var(--neon-accent) / 70%), 0 16px 34px -8px rgb(0 0 0 / 70%); }
+html.dark .lp-home .lp-menu-card small { color: var(--muted); }
+
+/* Little symbols: lit outlines in place of pastel tiles. */
+html.dark .lp-home :is(.lp-strip li span, .lp-tc .lp-ic, .lp-go) { --lit: var(--neon-mint); background: rgb(var(--lit) / 17%); color: var(--mint-ink); box-shadow: inset 0 0 0 1px rgb(var(--lit) / 48%), 0 0 22px -6px rgb(var(--lit) / 85%); }
+html.dark .lp-home :is(.lp-strip li:nth-child(2) span, .lp-tc:nth-child(2) .lp-ic, .lp-tcard:nth-child(3n+2) .lp-go) { --lit: var(--neon-second); color: var(--second-ink); }
+html.dark .lp-home :is(.lp-strip li:nth-child(3) span, .lp-tc:nth-child(3) .lp-ic, .lp-tcard:nth-child(3n) .lp-go) { --lit: var(--neon-ember); color: #ffc0a8; }
+html.dark .lp-home .lp-tcard-inner:hover { border-color: rgb(var(--neon-gold) / 55%); box-shadow: var(--glass-shadow), 0 0 44px -14px rgb(var(--neon-gold) / 65%); }
+
+/* How it works */
+html.dark .lp-home .lp-steps li[data-state="active"] .lp-n { box-shadow: 0 0 20px -2px rgb(var(--sun-light) / 75%); }
+html.dark .lp-home .lp-journey i::before, html.dark .lp-home .lp-steps .lp-bar i { background: linear-gradient(90deg, rgb(var(--neon-accent)), rgb(var(--neon-gold))); }
+@media (min-width: 821px) { html.dark .lp-home .lp-steps li[data-state="active"] button { border-color: var(--glass-edge); background: var(--glass); box-shadow: var(--glass-shadow); } }
+
+/* Features */
+html.dark .lp-home .lp-t-b { background: #1a120c; }
+html.dark .lp-home .lp-t-d { background: var(--glass); color: var(--ink); }
+html.dark .lp-home .lp-t-d :is(p, .lp-tag) { color: #d9d3c8; }
+html.dark .lp-home :is(.lp-mini-row, .lp-fm-field, .lp-role) { background: var(--glass-well); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 8%); }
+html.dark .lp-home .lp-mini-tabs span.lp-on { background: rgb(var(--neon-gold) / 20%); color: var(--gold-ink); box-shadow: inset 0 0 0 1px rgb(var(--neon-gold) / 45%); }
+
+/* Pricing: a neon line along the top of each pane, and its light falling down the glass. */
+html.dark .lp-home .lp-plan { --lit: var(--neon-mint); --plan-muted: var(--muted); position: relative; color: var(--ink); background: var(--glass); }
+html.dark .lp-home .lp-plan:nth-child(2) { --lit: var(--lamp); }
+html.dark .lp-home .lp-plan:nth-child(3) { --lit: var(--neon-ember); }
+
+/* Trust, closing call and the phone button bar */
+html.dark .lp-home .lp-tc { border: 1px solid; border-color: var(--glass-edge); background: linear-gradient(155deg, rgb(255 255 255 / 11%), rgb(255 255 255 / 4%)), rgb(var(--tint) / 72%); box-shadow: inset 0 1px 0 rgb(255 255 255 / 12%); -webkit-backdrop-filter: blur(14px) saturate(140%); backdrop-filter: blur(14px) saturate(140%); }
+html.dark .lp-home .lp-faq-list details[open] .lp-pm { box-shadow: 0 0 20px -2px rgb(var(--sun-light) / 75%); }
+html.dark .lp-home .lp-cta { border: 1px solid; border-color: var(--glass-edge); background: var(--glass); box-shadow: var(--glass-shadow); color: var(--ink); }
+html.dark .lp-home .lp-collage figure { box-shadow: 0 0 0 1px rgb(255 255 255 / 16%), 0 26px 50px -10px rgb(0 0 0 / 70%); }
+html.dark .lp-home .lp-mcta { border-color: var(--glass-edge); background: var(--glass-dense); -webkit-backdrop-filter: blur(16px) saturate(150%); backdrop-filter: blur(16px) saturate(150%); }
+
+/* ---------- Sign-in, sign-up and website setup ---------- */
+html.dark .au-page .au-panel { border-color: var(--glass-edge); background: var(--glass); box-shadow: var(--glass-shadow); }
+html.dark .au-page .au-petals { filter: drop-shadow(0 0 9px rgb(var(--neon-gold) / 60%)); }
+html.dark .au-page .au-theme { background: rgb(255 255 255 / 7%); }
+html.dark .au-page .au-submit:not(.au-submit-secondary) { box-shadow: var(--glow-gold); }
+html.dark .au-page .au-submit-secondary { background: rgb(255 255 255 / 6%); }
+html.dark .au-page .au-input { box-shadow: inset 0 2px 8px rgb(0 0 0 / 35%); }
+html.dark .au-page .au-input:focus { border-color: rgb(var(--neon-accent)); outline: 2px solid rgb(var(--neon-accent) / 45%); box-shadow: inset 0 2px 8px rgb(0 0 0 / 35%), 0 0 24px -4px rgb(var(--neon-accent) / 60%); }
+html.dark .au-page .au-aside { border: 1px solid; border-color: var(--glass-edge); background: var(--glass); box-shadow: var(--glass-shadow); color: var(--au-ink); }
+html.dark .au-page .au-aside-title span { color: var(--neon-title); text-shadow: 0 0 34px rgb(var(--neon-gold) / 55%); }
+html.dark .au-page .au-tag { border: 1px solid rgb(255 255 255 / 22%); background: rgb(var(--tint) / 84%); color: var(--au-ink); }
+html.dark .au-page :is(.au-steps span, .au-icon) { --lit: var(--neon-mint); background: rgb(var(--lit) / 17%); color: var(--mint-ink); box-shadow: inset 0 0 0 1px rgb(var(--lit) / 48%), 0 0 22px -6px rgb(var(--lit) / 85%); }
+html.dark .au-page .au-steps li:nth-child(2) span { --lit: var(--neon-second); color: var(--second-ink); }
+html.dark .au-page .au-steps li:nth-child(3) span { --lit: var(--neon-ember); color: #FFC0A8; }
+
+/* ---------- When glass is unwanted: solid panels, no blur ---------- */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { html.dark { --glass-dense: rgb(var(--pane)); } }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  html.dark { --glass: linear-gradient(rgb(var(--pane)), rgb(var(--pane))); --glass-dense: rgb(var(--pane)); --glass-well: rgb(var(--night)); --glass-edge: rgb(255 255 255 / 34%); }
+  html.dark :is(.portal-topbar, .portal-tabbar, .lp-home .lp-site-head.lp-scrolled, .lp-home .lp-mcta, .lp-home .lp-tc) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  html.dark .lp-home .lp-tc { background: rgb(var(--pane)); }
+}
+/* Slower phones and computers ("lite" is set by the homepage): same look, no blur. */
+html.dark .lp-home[data-lite="on"] :is(.lp-site-head.lp-scrolled, .lp-mcta, .lp-tc, .lp-swatches, .lp-play, .lp-dev-toggle) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+html.dark .lp-home[data-lite="on"] :is(.lp-site-head.lp-scrolled, .lp-mcta, .lp-tc) { background: rgb(var(--pane)); }

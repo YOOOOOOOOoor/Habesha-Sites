@@ -105,7 +105,7 @@ test("Home Page opens the full-window editor behind the admin session, and old l
 
 test("admin overview presents live-data areas and honest loading states", () => {
   const html = renderToStaticMarkup(createElement(StaticRouter, { location: "/admin" }, createElement(AdminPage)));
-  for (const label of ["Total websites", "Active subscriptions", "Total customers", "Suspended websites", "Payments awaiting review", "Publishing approvals", "Support conversations needing attention", "Pending actions", "Recent activity", "Create Website", "Open support inbox"]) assert.match(html, new RegExp(label, "u"));
+  for (const label of ["Total websites", "Active subscriptions", "Total customers", "Suspended websites", "Payments awaiting review", "Publishing approvals", "Support conversations needing attention", "Needs attention", "Recent activity", "Open support inbox"]) assert.match(html, new RegExp(label, "u"));
   assert.doesNotMatch(html, /Not available/u);
   assert.match(html, /Loading/u);
 });

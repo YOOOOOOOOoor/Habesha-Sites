@@ -10,7 +10,7 @@ export function Icon({ icon: Glyph, className = "" }: { icon: ComponentType<Luci
   return <Glyph aria-hidden="true" className={`lp-i ${className}`.trim()} focusable="false" strokeWidth={1.8} />;
 }
 
-/** A heading whose ending words (`accent`) take the italic serif. An accent that is not the ending is ignored. */
+/** A heading whose ending words (`accent`) are the accent (blue in the hero, blue Georgia italic in How it works). An accent that is not the ending is ignored. */
 export function Accented({ text, accent }: { text: string; accent: string }) {
   if (!accent || !text.endsWith(accent)) return <>{text}</>;
   return <>{text.slice(0, text.length - accent.length)}<span className="lp-serif">{accent}</span></>;
@@ -29,10 +29,10 @@ export function sectionHref(destination: string, onHomepage: boolean) {
  * there. On the homepage it replaces the current entry and keeps the query string, so the back button
  * is unaffected.
  */
-export function TemplatesSectionLink({ className, children, onClick }: { className?: string; children: ReactNode; onClick?: () => void }) {
+export function TemplatesSectionLink({ className, children, onClick, current }: { className?: string; children: ReactNode; onClick?: () => void; current?: boolean }) {
   const { pathname, search } = useLocation();
   const onHomepage = pathname === "/";
-  return <Link className={className} onClick={onClick} preventScrollReset replace={onHomepage} state={TEMPLATES_SECTION_STATE} to={{ pathname: "/", search: onHomepage ? search : "" }}>{children}</Link>;
+  return <Link aria-current={current ? "location" : undefined} className={className} onClick={onClick} preventScrollReset replace={onHomepage} state={TEMPLATES_SECTION_STATE} to={{ pathname: "/", search: onHomepage ? search : "" }}>{children}</Link>;
 }
 
 /** A homepage destination: in-page sections are anchors (smooth scrolling is handled on the page), routes use the router. */

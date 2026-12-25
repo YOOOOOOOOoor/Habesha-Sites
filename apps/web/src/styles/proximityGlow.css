@@ -1,0 +1,69 @@
+/* The light that moves over boards. components/ProximityGlow.tsx marks a board with data-glow the first time the
+   light comes near and keeps --glow-x, --glow-y (where the light is) and --glow-near (0 to 1).
+   With a mouse the light is the pointer. On phones it is the finger, and the middle of the screen while scrolling. */
+
+/* Registered and not inherited, so moving the light restyles the board alone and not everything inside it. */
+@property --glow-x { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --glow-y { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --glow-near { syntax: "<number>"; inherits: false; initial-value: 0; }
+
+/* The main light: #97E1BC in light mode, gold in dark mode. */
+:root { --glow-ink: 151 225 188; --glow-fill: .72; --glow-size: 460px; }
+html.dark { --glow-ink: 255 172 48; --glow-fill: .24; }
+
+[data-glow="anchor"] { position: relative; }
+[data-glow]::after {
+  --glow-x: inherit; --glow-y: inherit; --glow-near: inherit;
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  border: 1.5px solid transparent; border-radius: inherit;
+  background: radial-gradient(circle var(--glow-size) at var(--glow-x) var(--glow-y), rgb(var(--glow-ink)), rgb(var(--glow-ink) / 72%) 34%, rgb(var(--glow-ink) / 22%) 68%, transparent) border-box;
+  /* One light, two strengths: full on the edge, a soft wash inside. */
+  mask: linear-gradient(#000 0 0) border-box, linear-gradient(rgb(0 0 0 / calc(1 - var(--glow-fill))) 0 0) padding-box; mask-composite: subtract;
+  opacity: var(--glow-near); transition: opacity .3s ease-out;
+}
+/* On light boards the light tints the paper and leaves the letters dark. The closing panel is dark green, so it is lit normally. */
+html:not(.dark) [data-glow]:not(.lp-cta)::after { mix-blend-mode: multiply; }
+html:not(.dark) .lp-cta[data-glow] { --glow-fill: .3; }
+/* Mint over the sign-in page's peach picture would turn olive, so only its frame lights up, in clean mint. */
+html:not(.dark) .au-aside[data-glow] { --glow-fill: 0; }
+html:not(.dark) .au-aside[data-glow]::after { mix-blend-mode: normal; border-width: 2.5px; }
+/* Summary tiles and price plans glow in their own colour, the same one in both modes. Dark mode sets its brighter --lit in nightGlass.css. */
+html:not(.dark) { --light-mint: 151 225 188; --light-gold: 255 214 102; --light-sky: 156 210 250; --light-ember: 255 176 146; }
+html:not(.dark) .metric { --lit: var(--light-gold); }
+html:not(.dark) .metric:nth-child(4n + 2) { --lit: var(--light-mint); }
+html:not(.dark) .metric:nth-child(4n + 3) { --lit: var(--light-sky); }
+html:not(.dark) .metric:nth-child(4n + 4) { --lit: var(--light-ember); }
+html:not(.dark) .lp-plan { --lit: var(--light-mint); }
+html:not(.dark) .lp-plan:nth-child(2) { --lit: var(--light-gold); }
+html:not(.dark) .lp-plan:nth-child(3) { --lit: var(--light-ember); }
+:is(.metric, .lp-plan)[data-glow] { --glow-ink: var(--lit); }
+@media (forced-colors: active) { [data-glow]::after { display: none; } }
+/* Photos and the gold words keep their true colours: they sit above the light. */
+[data-glow] :is(.lp-tcard-shot, .lp-collage) { z-index: 1; }
+[data-glow] .lp-serif { position: relative; z-index: 1; }
+
+/* Slim parts (nav bars, steps, question and contact rows, business type buttons) get a tighter light. */
+:is(.lp-site-head, .lp-mcta, .portal-topbar, .portal-tabbar, .lp-steps button, .lp-faq-list details, .lp-contact-list > *, .lp-type-options button)[data-glow] { --glow-size: 250px; }
+html.dark :is(.lp-site-head, .portal-topbar, .portal-tabbar, .lp-steps button, .lp-type-options button)[data-glow] { --glow-fill: .3; }
+/* Rows between two hairlines have no corners of their own: the light gets a soft rounded shape around them. */
+:is(.lp-faq-list details, .lp-contact-list > *)[data-glow]::after { inset: 0 -14px; border-radius: 20px; }
+/* The "How it works" screen and the photo tile are pictures, so only their frame lights up. */
+:is(.lp-stage, .lp-t-b)[data-glow] { --glow-fill: 0; }
+.lp-t-b[data-glow]::after { z-index: 3; border-width: 2.5px; }
+.lp-stage[data-glow]::after { z-index: 6; border-width: 2.5px; }
+/* On small screens the steps are thin progress bars. */
+@media (max-width: 960px) { .lp-steps button[data-glow]::after { display: none; } }
+
+/* Phones: a smaller light that drifts, and boards that answer a press. */
+@media (hover: none), (pointer: coarse) {
+  :root { --glow-size: 330px; }
+  [data-glow]::after { transition-duration: .55s; }
+  :is(.lp-btile, .lp-plan, .lp-tc, .metric)[data-glow] { transition: scale .35s cubic-bezier(.2, .75, .15, 1); }
+  :is(.lp-btile, .lp-plan, .lp-tc, .metric)[data-glow]:active { scale: .982; }
+}
+@media (prefers-reduced-motion: reduce) { [data-glow]:active { scale: none !important; } }
+
+/* Menu hover in light mode uses the main #97E1BC. */
+@media (hover: hover) {
+  html:not(.dark) :is(.portal-nav-item:not(.portal-nav-item--active), .portal-circle, .portal-search):hover { background: rgb(151 225 188 / 42%); }
+}

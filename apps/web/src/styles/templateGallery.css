@@ -15,6 +15,8 @@
 .template-gallery-card__action:hover svg { transform: translateX(3px); }
 
 .template-preview-page { min-height: 100vh; padding-bottom: calc(6.25rem + env(safe-area-inset-bottom)); }
+.template-gallery-brand { display: inline-flex; align-items: center; gap: .5rem; font-size: 1.1rem; font-weight: 700; letter-spacing: -.04em; }
+.template-gallery-brand svg { width: 1.6rem; height: 1.6rem; flex: none; color: #3b5bdb; }
 .template-preview-site-header { display: flex; min-height: 3.8rem; align-items: center; justify-content: space-between; gap: 1rem; border-bottom: 1px solid var(--gallery-line); padding: .45rem max(1rem,calc((100% - 84rem)/2)); background: var(--gallery-paper); }
 .template-preview-back { display: inline-flex; align-items: center; gap: .4rem; color: var(--gallery-muted); font-size: .75rem; font-weight: 700; text-decoration: none; }
 .template-preview-back:hover { color: var(--gallery-accent); }

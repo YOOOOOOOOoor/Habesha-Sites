@@ -340,7 +340,7 @@ test("customer portal shared primitives use the theme tokens and semantic status
   ), "/customer/dashboard");
   assert.match(html, /text-foreground/u);
   assert.match(html, /border-border bg-card/u);
-  assert.match(html, /border-success\/25 bg-success-soft text-success/u);
+  assert.match(html, /border-transparent bg-success-soft text-success/u);
   assert.match(html, /customer-portal-table-wrap/u);
   assert.match(html, /aria-live|No websites/u);
 });

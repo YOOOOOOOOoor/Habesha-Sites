@@ -1,4 +1,4 @@
-import { Clock, Lock, MapPin, Phone, Store, Check } from "lucide-react";
+import { ArrowUpRight, Clock, Lock, MapPin, Phone, Store, Check } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, type CSSProperties } from "react";
 import type { ResolvedHomepageContent } from "@habesha/contracts";
 import { FrameShot, resolveTemplateFrame } from "./HomeHero";
@@ -42,11 +42,11 @@ export function HomeStory({ steps, visibleIds }: { steps: ResolvedHomepageConten
     <div className="lp-story-pin">
       <div className="lp-wrap lp-story-grid">
         <div className="lp-story-copy">
-          <span className="lp-kicker">{steps.kicker}</span>
-          <h2 className="lp-h-lg" id="story-title"><Accented accent={steps.headingAccent} text={steps.heading} /></h2>
+          <h2 id="story-title"><Accented accent={steps.headingAccent} text={steps.heading} /></h2>
+          <div aria-hidden="true" className="lp-journey"><span>0{step + 1} / 0{steps.items.length}</span><i style={{ "--part": (step + 1) / steps.items.length } as CSSProperties} /></div>
           <ol className="lp-steps" data-home-steps>
             {steps.items.map((item, index) => <li data-state={index === step ? "active" : index < step ? "done" : undefined} key={`${item.number}-${index}`}>
-              <button aria-current={index === step ? "step" : undefined} onClick={() => goTo(index)} type="button"><span className="lp-n">{item.number}</span><span className="lp-t">{item.title}</span><span className="lp-d">{item.description}</span><span aria-hidden="true" className="lp-bar"><i /></span></button>
+              <button aria-current={index === step ? "step" : undefined} onClick={() => goTo(index)} type="button"><span className="lp-n">{index < step ? <Icon icon={Check} /> : item.number}</span><span className="lp-t">{item.title}</span><span className="lp-d">{item.description}</span><Icon className="lp-step-go" icon={ArrowUpRight} /><span aria-hidden="true" className="lp-bar"><i /></span></button>
             </li>)}
           </ol>
         </div>

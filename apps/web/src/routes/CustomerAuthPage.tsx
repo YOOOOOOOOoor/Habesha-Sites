@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
-import { ArrowLeft, ArrowRight, Check, Coffee } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import {
   AccountCategoryKeySchema,
   AdminCredentialInputSchema,
@@ -13,7 +13,6 @@ import { fetchCustomerOnboarding } from "@/features/customer/customerApi";
 import { customerDestination } from "@/features/customer/customerApiResponse";
 import { useCustomerAuth } from "@/app/providers/CustomerAuthProvider";
 import { parsePublicTemplateSelection } from "@/templates/templatePreviewCatalog";
-import { templateScreenshot } from "@/features/marketing/home/homeAssets";
 import {
   clearSignInReturnState,
   fetchSignInProviders,
@@ -24,7 +23,7 @@ import {
   type SignInProviders,
 } from "@/features/auth/signInProviders";
 import { FormAlert, GoogleSignInButton, PasswordField, SubmitButton, TextField } from "@/features/auth/authUi";
-import "@/styles/authPages.css";
+import { AuthAside, AuthFrame } from "@/features/auth/AuthFrame";
 
 type Field = "name" | "email" | "password";
 type FieldErrors = Partial<Record<Field, string>>;
@@ -165,118 +164,80 @@ export function CustomerAuthPage({ mode, initialProviders }: { mode: "login" | "
   };
 
   return (
-    <div className="au-page">
+    <AuthFrame
+      action={!customer && <Link className="au-link" state={navigationState} to={registering ? "/login" : "/register"}>{registering ? "Sign in" : "Create account"}</Link>}
+      aside={registering ? <AuthAside line="to life." title="Bring your ideas" /> : undefined}
+      labelledBy="customer-auth-heading"
+    >
       <title>{registering ? "Create your account — Ethio Sites" : "Sign in — Ethio Sites"}</title>
-      <div className="au-main">
-        <header className="au-top">
-          <Link aria-label="Ethio Sites home" className="au-logo" to="/">
-            <span className="au-logo-mark"><Coffee aria-hidden="true" focusable="false" size={18} strokeWidth={1.8} /></span>Ethio Sites
-          </Link>
-          <Link className="au-back" to="/"><ArrowLeft aria-hidden="true" size={15} /> Back to home</Link>
-        </header>
+      {customer ? (
+        <>
+          <h1 className="au-title" id="customer-auth-heading">You’re signed in.</h1>
+          <div className="au-stack">
+            <div className="au-identity"><strong>{customer.displayName}</strong>{customer.email}</div>
+            <FormAlert tone="info">Taking you to your saved setup…</FormAlert>
+            {error && <FormAlert>{error}</FormAlert>}
+            <button className="au-submit au-submit-secondary" onClick={() => void logout()} type="button">Sign out</button>
+          </div>
+        </>
+      ) : (
+        <>
+          <h1 className="au-title" id="customer-auth-heading">{registering ? "Create an account." : "Welcome back."}</h1>
+          <p className="au-lead">{registering ? "Start on the free Essential plan." : "Sign in to edit, preview and publish your website."}</p>
 
-        <div className="au-body">
-          <section aria-labelledby="customer-auth-heading" className="au-panel">
-            {customer ? (
-              <div className="au-signed-in">
-                <p className="au-kicker">Customer account</p>
-                <h1 className="au-title" id="customer-auth-heading">You’re <span className="au-serif">signed in.</span></h1>
-                <div className="au-identity"><strong>{customer.displayName}</strong>{customer.email}</div>
-                <FormAlert tone="info">Taking you to your saved setup…</FormAlert>
-                {error && <FormAlert>{error}</FormAlert>}
-                <button className="au-submit au-submit-secondary" onClick={() => void logout()} type="button">Sign out</button>
-              </div>
-            ) : (
-              <>
-                <p className="au-kicker">{registering ? "Start for free" : "Customer account"}</p>
-                <h1 className="au-title" id="customer-auth-heading">
-                  {registering ? <>Create your <span className="au-serif">account.</span></> : <>Welcome <span className="au-serif">back.</span></>}
-                </h1>
-                <p className="au-lead">{registering
-                  ? "Set up your account, then tell us about your business. Your first draft is ready in minutes."
-                  : "Sign in to edit, preview and publish your website."}</p>
+          <div className="au-stack">
+            {googleError && <FormAlert>{googleError}</FormAlert>}
+            {providers?.google && <>
+              <GoogleSignInButton
+                busy={googleBusy}
+                href={googleSignInStartUrl(mode)}
+                onNavigate={() => { storeSignInReturnState(navigationState); setGoogleBusy(true); }}
+              />
+              <div aria-hidden="true" className="au-divider">or</div>
+            </>}
 
-                <div className="au-card">
-                  {googleError && <FormAlert>{googleError}</FormAlert>}
-                  {providers?.google && <>
-                    <GoogleSignInButton
-                      busy={googleBusy}
-                      href={googleSignInStartUrl(mode)}
-                      onNavigate={() => { storeSignInReturnState(navigationState); setGoogleBusy(true); }}
-                    />
-                    <div aria-hidden="true" className="au-divider">or</div>
-                  </>}
+            <form aria-busy={busy} className="au-form" noValidate onSubmit={(event) => void submit(event)}>
+              {registering && (
+                <TextField autoComplete="name" error={fieldErrors.name} id="customer-name" inputRef={(element) => { fields.current.name = element; }} label="Your name" maxLength={120} onChange={update("name", setDisplayName)} value={displayName} />
+              )}
+              <TextField
+                autoComplete="email"
+                error={fieldErrors.email}
+                hint={primaryOwnerInvitationEmail ? "This is the email address your invitation was sent to." : undefined}
+                id="customer-email"
+                inputMode="email"
+                inputRef={(element) => { fields.current.email = element; }}
+                label={primaryOwnerInvitationEmail ? "Invited email address" : "Email address"}
+                maxLength={254}
+                onChange={update("email", setEmail)}
+                readOnly={Boolean(primaryOwnerInvitationEmail)}
+                type="email"
+                value={email}
+              />
+              <PasswordField
+                autoComplete={registering ? "new-password" : "current-password"}
+                error={fieldErrors.password}
+                hint={registering ? "Use 12 to 128 characters." : undefined}
+                id="customer-password"
+                inputRef={(element) => { fields.current.password = element; }}
+                label="Password"
+                labelAside={registering ? undefined : <Link className="au-link" to="/customer/forgot-password">Forgot password?</Link>}
+                maxLength={128}
+                onChange={update("password", setPassword)}
+                value={password}
+              />
+              <SubmitButton busy={busy} busyLabel={registering ? "Creating your account…" : "Signing in…"}>
+                {registering ? "Create account" : "Sign in"}<ArrowRight aria-hidden="true" focusable="false" />
+              </SubmitButton>
+            </form>
+          </div>
 
-                  <form aria-busy={busy} className="au-form" noValidate onSubmit={(event) => void submit(event)}>
-                    {registering && (
-                      <TextField autoComplete="name" error={fieldErrors.name} id="customer-name" inputRef={(element) => { fields.current.name = element; }} label="Your name" maxLength={120} onChange={update("name", setDisplayName)} value={displayName} />
-                    )}
-                    <TextField
-                      autoComplete="email"
-                      error={fieldErrors.email}
-                      hint={primaryOwnerInvitationEmail ? "This is the email address your invitation was sent to." : undefined}
-                      id="customer-email"
-                      inputMode="email"
-                      inputRef={(element) => { fields.current.email = element; }}
-                      label={primaryOwnerInvitationEmail ? "Invited email address" : "Email address"}
-                      maxLength={254}
-                      onChange={update("email", setEmail)}
-                      readOnly={Boolean(primaryOwnerInvitationEmail)}
-                      type="email"
-                      value={email}
-                    />
-                    <PasswordField
-                      autoComplete={registering ? "new-password" : "current-password"}
-                      error={fieldErrors.password}
-                      hint={registering ? "Use 12 to 128 characters." : undefined}
-                      id="customer-password"
-                      inputRef={(element) => { fields.current.password = element; }}
-                      label="Password"
-                      labelAside={registering ? undefined : <Link className="au-link" to="/customer/forgot-password">Forgot password?</Link>}
-                      maxLength={128}
-                      onChange={update("password", setPassword)}
-                      value={password}
-                    />
-                    <SubmitButton busy={busy} busyLabel={registering ? "Creating your account…" : "Signing in…"}>
-                      {registering ? "Create account" : "Sign in"}<ArrowRight aria-hidden="true" focusable="false" />
-                    </SubmitButton>
-                  </form>
-                </div>
-
-                <p className="au-switch">
-                  {registering ? "Already have an account? " : "New to Ethio Sites? "}
-                  <Link state={navigationState} to={registering ? "/login" : "/register"}>{registering ? "Sign in" : "Create an account"}</Link>
-                </p>
-              </>
-            )}
-          </section>
-        </div>
-      </div>
-      <AuthShowcase />
-    </div>
-  );
-}
-
-/** The brand side: the homepage's message and two real template screenshots. */
-function AuthShowcase() {
-  const desktop = templateScreenshot("cafe-heritage", "desktop");
-  const phone = templateScreenshot("restaurant-heritage", "mobile");
-  return (
-    <aside aria-label="About Ethio Sites" className="au-aside">
-      <div>
-        <p className="au-kicker">Websites for Ethiopian businesses</p>
-        <p className="au-aside-title">Your business, <span className="au-serif">beautifully</span> online.</p>
-        <p className="au-aside-lead">Start from a designed template, add your menu and photos, and publish when you’re ready.</p>
-      </div>
-      <div aria-hidden="true" className="au-showcase">
-        {desktop && <div className="au-frame au-frame-desktop"><div className="au-frame-bar"><span /><span /><span /></div><img alt="" decoding="async" height={desktop.height} loading="lazy" src={desktop.src} width={desktop.width} /></div>}
-        {phone && <div className="au-frame au-frame-phone"><img alt="" decoding="async" height={phone.height} loading="lazy" src={phone.src} width={phone.width} /></div>}
-      </div>
-      <ul className="au-facts">
-        <li><Check aria-hidden="true" focusable="false" />No coding needed</li>
-        <li><Check aria-hidden="true" focusable="false" />Preview before you publish</li>
-        <li><Check aria-hidden="true" focusable="false" />Works on every phone</li>
-      </ul>
-    </aside>
+          <p className="au-switch">
+            {registering ? "Already registered? " : "New to Ethio Sites? "}
+            <Link state={navigationState} to={registering ? "/login" : "/register"}>{registering ? "Sign in" : "Sign up free"}</Link>
+          </p>
+        </>
+      )}
+    </AuthFrame>
   );
 }

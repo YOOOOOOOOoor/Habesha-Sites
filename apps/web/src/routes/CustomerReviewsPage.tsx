@@ -20,7 +20,7 @@ function reviewTarget(review: CustomerWebsiteReview) {
 }
 
 function SavedTestimonialRow({ review }: { review: CustomerReview }) {
-  return <li className="flex min-w-0 items-start gap-3 px-4 py-3.5 sm:px-5">
+  return <li className="flex min-w-0 items-start gap-3 px-5 py-3.5 sm:px-6">
     {review.photoUrl ? <img alt={`${review.customerName}'s testimonial photo`} className="size-10 shrink-0 rounded-full border border-border object-cover" loading="lazy" src={review.photoUrl} /> : <span aria-label="No testimonial photo" className="grid size-10 shrink-0 place-items-center rounded-full border border-dashed border-border bg-muted text-muted-foreground" role="img"><Image aria-hidden="true" size={15} /></span>}
     <div className="min-w-0 flex-1">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><h3 className="text-sm font-semibold text-foreground">{review.customerName}</h3><CustomerPortalRating rating={review.rating} /></div>
@@ -32,13 +32,13 @@ function SavedTestimonialRow({ review }: { review: CustomerReview }) {
 function WebsiteReviewRow({ entry }: { entry: WebsiteReviewEntry }) {
   const visibility = entry.visible ? "Visible on website" : entry.status === "rejected" ? "Rejected" : "Hidden";
   const name = entry.displayName?.trim() || "Visitor";
-  return <li className="flex min-w-0 flex-wrap items-start gap-3 px-4 py-3.5 sm:flex-nowrap sm:px-5">
+  return <li className="flex min-w-0 flex-wrap items-start gap-3 px-5 py-3.5 sm:flex-nowrap sm:px-6">
     <CustomerPortalAvatar name={name}/>
     <div className="min-w-0 flex-1 basis-[calc(100%-2.75rem)] sm:basis-auto">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1"><h3 className="text-sm font-semibold text-foreground">{name}</h3><CustomerPortalRating rating={entry.rating} /><span className="text-xs text-muted-foreground">{reviewTarget(entry)} · {entry.websiteName} · <time dateTime={entry.createdAt}>{reviewDate(entry.createdAt)}</time></span></div>
       <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-secondary-foreground">{entry.body}</p>
     </div>
-    <div className="flex shrink-0 items-center gap-2 max-sm:ml-11"><CustomerPortalStatusBadge dot tone={entry.visible ? "success" : entry.status === "rejected" ? "error" : "neutral"}>{visibility}</CustomerPortalStatusBadge><Link aria-label={`Manage reviews for ${entry.websiteName}`} className={buttonClassName({ variant: "ghost", size: "sm" })} to={`/customer/websites/${encodeURIComponent(entry.websiteId)}/reviews`}>Manage<ArrowRight aria-hidden="true" size={13}/></Link></div>
+    <div className="flex shrink-0 items-center gap-2 max-sm:ml-11"><CustomerPortalStatusBadge tone={entry.visible ? "success" : entry.status === "rejected" ? "error" : "neutral"}>{visibility}</CustomerPortalStatusBadge><Link aria-label={`Manage reviews for ${entry.websiteName}`} className={buttonClassName({ variant: "ghost", size: "sm" })} to={`/customer/websites/${encodeURIComponent(entry.websiteId)}/reviews`}>Manage<ArrowRight aria-hidden="true" size={13}/></Link></div>
   </li>;
 }
 
@@ -134,7 +134,7 @@ export function CustomerReviewsPage() {
       {tab === "visitor" ? <section aria-labelledby="reviews-tab-visitor" className="space-y-3" id="visitor-reviews-panel" role="tabpanel" tabIndex={0}>
         <p className="text-[13px] leading-5 text-muted-foreground">Visitor reviews are grouped with their website and existing product or menu-item association. Visibility changes are managed from each website.</p>
         <CustomerPortalCard padding="none">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3 sm:px-6">
             <CustomerPortalSegmented label="Filter reviews by visibility" onChange={setVisibilityFilter} options={[{ value: "all", label: `All ${siteReviews.length}` }, { value: "visible", label: `Visible ${visibleReviews.length}` }, { value: "hidden", label: `Hidden ${siteReviews.length - visibleReviews.length}` }]} value={visibilityFilter}/>
             {visibleReviews.length > 0 && <p className="inline-flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground"><CustomerPortalRating rating={Number(averageRating.toFixed(1))}/><strong className="font-semibold tabular-nums text-foreground">{averageRating.toFixed(1)}</strong>average from {visibleReviews.length} visible {visibleReviews.length === 1 ? "review" : "reviews"}</p>}
           </div>

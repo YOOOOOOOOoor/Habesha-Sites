@@ -84,11 +84,10 @@ export function HomePricing({ content, information, loading, error, onRetry, acc
   const hasPrices = Boolean(shown?.pricing?.length);
   const yearlySaving = bestYearlySaving(shown?.pricing ?? [], plans.map((plan) => plan.planKey));
   const typeLabel = selectedType ? ACCOUNT_CATEGORY_LABELS[selectedType.categoryKey] : undefined;
-  return <section aria-labelledby="price-title" className="lp-pricing lp-on-dark" id="pricing" tabIndex={-1}>
-    <div className="lp-wrap">
+  return <section aria-labelledby="price-title" className="lp-wrap lp-sec lp-pricing" id="pricing" tabIndex={-1}>
+    <div>
       <div className="lp-head">
-        <span className="lp-kicker">{content.kicker}</span>
-        <h2 className="lp-h-lg" id="price-title"><Accented accent={content.headingAccent} text={content.heading} /></h2>
+        <h2 id="price-title"><Accented accent={content.headingAccent} text={content.heading} /></h2>
         <p className="lp-lead">{content.description}</p>
         {websiteTypes && websiteTypes.length > 0 && plans.length > 0 && <div className="lp-types">
           <p className="lp-types-label" id="price-type-label">What are you building?</p>
@@ -101,7 +100,7 @@ export function HomePricing({ content, information, loading, error, onRetry, acc
         {typeLabel && plans.length > 0 && <div className="lp-type-note"><p>Prices depend on the type of website you build. Showing prices for <b>{typeLabel}</b>.</p><p>You choose one category when you create your account.</p></div>}
       </div>
       {loading && <p className="lp-price-state" role="status">Loading current plan features…</p>}
-      {!loading && error && <div className="lp-price-state" role="alert"><p>{error}</p><button className="lp-btn lp-btn-ghost-dark" onClick={onRetry} type="button">Try again</button></div>}
+      {!loading && error && <div className="lp-price-state" role="alert"><p>{error}</p><button className="lp-btn lp-btn-outline" onClick={onRetry} type="button">Try again</button></div>}
       {!loading && !error && information && plans.length === 0 && <p className="lp-price-state" role="status">Plans are temporarily unavailable. Please check again soon.</p>}
       {plans.length > 0 && <div className="lp-plans">
         {plans.map((plan, index) => {
@@ -118,8 +117,8 @@ export function HomePricing({ content, information, loading, error, onRetry, acc
               : accountStatus === "authenticated"
                 ? <p className="lp-plan-status" role="status">You are signed in. Use Dashboard to manage your website.</p>
                 : accountStatus === "loading"
-                  ? <span aria-hidden="true" className="lp-btn lp-btn-lg lp-btn-placeholder" />
-                  : <><Link className={`lp-btn lp-btn-lg ${highlighted ? "lp-btn-ink" : "lp-btn-ghost-dark"}`} state={selectedType ? { websiteType: selectedType.categoryKey } : undefined} to="/register">Get started</Link>{typeLabel && <p className="lp-plan-next">Next: create your account and confirm {typeLabel} as your website type.</p>}</>}
+                  ? <span aria-hidden="true" className="lp-btn lp-btn-placeholder" />
+                  : <><Link className={`lp-btn ${highlighted ? "lp-btn-ink" : "lp-btn-outline"}`} state={selectedType ? { websiteType: selectedType.categoryKey } : undefined} to="/register">Get started</Link>{typeLabel && <p className="lp-plan-next">Next: create your account and confirm {typeLabel} as your website type.</p>}</>}
             <ul>{plan.features.map((entry) => {
               const definition = information!.features.find((feature) => feature.key === entry.key);
               if (!definition) return null;

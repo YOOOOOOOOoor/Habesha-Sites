@@ -3,7 +3,7 @@
 .eb-store :focus-visible{outline:3px solid #111;outline-offset:4px}
 .eb-store button:disabled{cursor:not-allowed;opacity:.55}
 .eb-cart-count{align-items:center;background:#111;border:1px solid #111;color:#fff;display:inline-flex;font-size:.68rem;height:1.5rem;justify-content:center;min-width:1.5rem;padding:0 .25rem}
-.eb-catalog-tools{align-items:end;display:flex;flex-wrap:wrap;gap:1rem;margin:0 clamp(1rem,7vw,7rem) 2rem}
+.eb-catalog-tools{align-items:end;display:flex;flex-wrap:wrap;gap:1rem;margin:2rem 0}
 .eb-catalog-tools label,.eb-add-controls label,.eb-cart-controls label{display:flex;flex-direction:column;font-size:.72rem;font-weight:900;gap:.45rem;text-transform:uppercase}
 .eb-catalog-tools select,.eb-add-controls input,.eb-cart-controls input{background:#fff;border:3px solid #111;min-height:2.8rem;padding:.6rem .75rem}
 .eb-catalog-tools select{min-width:12rem}
@@ -34,7 +34,21 @@
 .eb-cart-summary>div{align-items:center;border-bottom:3px solid #111;display:flex;font-size:1.05rem;font-weight:900;justify-content:space-between;padding:1rem 0}
 .eb-cart-summary>div strong{font-family:"Space Grotesk",sans-serif;font-size:1.25rem}
 .eb-cart-summary>p:not(.eb-kicker){font-size:.8rem;line-height:1.6}
-.eb-cart-summary .eb-primary-button{cursor:not-allowed;margin:1rem 0;width:100%}
+.eb-cart-summary .eb-primary-button.is-disabled{cursor:not-allowed;opacity:.55}
+.eb-cart-summary .eb-primary-button{margin:1rem 0;width:100%}
 .eb-cart-summary .eb-text-link{display:block;text-align:center}
 @media(max-width:850px){.eb-cart-layout{grid-template-columns:1fr}.eb-cart-summary{position:static}}
 @media(max-width:600px){.eb-catalog-tools{align-items:stretch;flex-direction:column}.eb-catalog-tools label,.eb-catalog-tools select{width:100%}.eb-cart-page{padding:2rem 1rem}.eb-cart-line{align-items:start;grid-template-columns:4.5rem minmax(0,1fr)}.eb-cart-line>img{width:4.5rem}.eb-cart-line-subtotal{grid-column:2;justify-self:start}.eb-cart-line-main h2{font-size:1rem}.eb-cart-controls{gap:.7rem}.eb-cart-controls input{max-width:5rem}}
+/* Room between big headings and the line below, and a few controls the shared resets had flattened. */
+.eb-store .eb-catalog-heading h1{margin-bottom:1.6rem}
+.eb-store .eb-hero h1{margin-bottom:1.6rem}
+.eb-store .eb-detail-copy h1{line-height:.92;margin-bottom:1.4rem}
+.eb-store button.eb-primary-button{cursor:pointer;font-size:.75rem;font-weight:900}
+.eb-store button.eb-primary-button:disabled{cursor:not-allowed}
+.eb-store .eb-availability{margin-bottom:1.4rem}
+.eb-store .eb-detail-option{font-size:.9rem;line-height:1.6;margin:0 0 .9rem}
+.eb-store .eb-footer-brand{align-self:start}
+.eb-store .eb-category-nav a{scroll-margin-top:6rem}
+.eb-store .eb-category-nav a[aria-current="true"]{background:var(--eb-black);color:var(--eb-white)}
+.eb-store .eb-category-nav a[aria-current="true"] span{color:var(--eb-black)}
+.eb-store .eb-product-bottom del{font-size:.75rem;font-weight:500;margin-left:.35rem;opacity:.65}

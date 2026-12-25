@@ -11,8 +11,8 @@
 .template-defaults-workspace input:not([type="checkbox"]):not([type="color"]):focus,
 .template-defaults-workspace textarea:focus,
 .template-defaults-workspace select:focus {
-  border-color: var(--primary);
-  outline-color: color-mix(in srgb, var(--primary) 25%, transparent);
+  border-color: var(--brass);
+  outline-color: color-mix(in srgb, var(--brass) 25%, transparent);
 }
 
 .template-defaults-workspace [role="alert"] {

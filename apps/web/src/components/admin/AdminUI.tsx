@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { Search, TrendingDown, TrendingUp, Minus, X } from "lucide-react";
+import { ArrowUpRight, Search, TrendingDown, TrendingUp, Minus, X } from "lucide-react";
+import { Link } from "react-router";
 import { badgeClassName, type BadgeTone } from "@/components/ui/badge";
 import { buttonClassName } from "@/components/ui/button";
 import { cardClassName } from "@/components/ui/card";
@@ -31,30 +32,33 @@ export type AdminDeltaDirection = "up" | "down" | "flat";
 /** Small change pill (for example “12% increase”). Only for figures the API actually returns. */
 export function AdminDelta({ direction, children }: { direction: AdminDeltaDirection; children: ReactNode }) {
   const Icon = direction === "up" ? TrendingUp : direction === "down" ? TrendingDown : Minus;
-  return <span className={cx("inline-flex w-fit items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-bold tabular-nums", direction === "up" ? "bg-success-soft text-success" : direction === "down" ? "bg-danger-soft text-danger" : "bg-muted text-secondary-foreground")}>
+  return <span className={cx("inline-flex w-fit items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold tabular-nums", direction === "up" ? "bg-success-soft text-success" : direction === "down" ? "bg-danger-soft text-danger" : "bg-muted text-secondary-foreground")}>
     <Icon aria-hidden="true" size={13}/>{children}
   </span>;
 }
 
-/** KPI card: label, large value, one muted line of context and an optional sparkline. */
-export function AdminKpiCard({ label, value, suffix, meta, spark, loading = false }: {
+/** KPI card: optional symbol, label, large value, one muted line of context and an optional sparkline. With `to` the whole card is a link. */
+export function AdminKpiCard({ label, icon, to, value, suffix, meta, spark, loading = false }: {
   label: string;
+  icon?: ReactNode;
+  to?: string;
   value?: ReactNode;
   suffix?: ReactNode;
   meta?: ReactNode;
   spark?: number[];
   loading?: boolean;
 }) {
-  return <article className={cardClassName({ padding: "none", className: "flex min-w-0 flex-col px-4 py-4 sm:px-[18px]" })}>
-    <p className="truncate text-[13px] font-semibold leading-5 text-muted-foreground">{label}</p>
+  const content = <>
+    <p className="metric-top">{icon && <span aria-hidden="true" className="metric-symbol">{icon}</span>}{label}{to && <ArrowUpRight aria-hidden="true" size={16}/>}</p>
     {loading
-      ? <span aria-label={"Loading " + label.toLowerCase()} className="mt-2.5 h-[30px] w-24 animate-pulse rounded-md bg-muted motion-reduce:animate-none" role="status"/>
-      : <p className="mt-2.5 text-2xl font-bold leading-[1.1] tracking-[-0.03em] tabular-nums text-foreground sm:text-[28px]">{value ?? "—"}{suffix && <small className="ml-1 text-[15px] font-semibold tracking-normal text-muted-foreground">{suffix}</small>}</p>}
-    <div className="mt-2.5 flex min-w-0 items-center gap-2 text-xs text-muted-foreground sm:text-[13px]">
+      ? <span aria-label={"Loading " + label.toLowerCase()} className="mb-2 mt-4 h-[36px] w-24 animate-pulse rounded-md bg-muted motion-reduce:animate-none" role="status"/>
+      : <p className="metric-number">{value ?? "—"}{suffix && <small>{suffix}</small>}</p>}
+    <div className="metric-meta">
       {meta && <span className="min-w-0 truncate">{meta}</span>}
       {!loading && spark && <Sparkline className="ml-auto max-sm:hidden" values={spark}/>}
     </div>
-  </article>;
+  </>;
+  return to ? <Link className="metric" to={to}>{content}</Link> : <article className="metric">{content}</article>;
 }
 
 /** A card holding several figures side by side, separated by hairlines (prototype “kpi-strip”). */
@@ -64,9 +68,9 @@ export function AdminKpiStrip({ label, children, className }: { label?: string; 
 
 /** One figure inside an AdminKpiStrip. */
 export function AdminKpiCell({ label, value, meta, spark }: { label: string; value: ReactNode; meta?: ReactNode; spark?: number[] }) {
-  return <article className="min-w-0 bg-card px-4 py-4 sm:px-5">
+  return <article className="min-w-0 bg-card px-5 py-5 sm:px-6">
     <p className="truncate text-[13px] font-semibold leading-5 text-muted-foreground">{label}</p>
-    <p className="mt-2 break-words text-xl font-bold leading-tight tracking-[-0.03em] tabular-nums text-foreground sm:text-2xl">{value}</p>
+    <p className="mt-2 break-words text-2xl font-semibold leading-tight tracking-[-0.05em] tabular-nums text-foreground sm:text-[32px]">{value}</p>
     {(meta || spark) && <div className="mt-2 flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground sm:text-[13px]">{meta}{spark && <Sparkline className="ml-auto max-sm:hidden" values={spark}/>}</div>}
   </article>;
 }
@@ -81,19 +85,19 @@ export function AdminSegmented<T extends string>({ label, options, value, onChan
   onChange: (value: T) => void;
   className?: string;
 }) {
-  return <div aria-label={label} className={cx("inline-flex max-w-full gap-0.5 overflow-x-auto rounded-control border border-border bg-muted p-[3px]", className)} role="group">
-    {options.map((option) => <button aria-label={option.ariaLabel} aria-pressed={option.value === value} className="h-7 shrink-0 whitespace-nowrap rounded-[6px] px-2.5 text-[13px] font-semibold text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-raised sm:px-3 pointer-coarse:h-9 motion-reduce:transition-none" key={option.value} onClick={() => onChange(option.value)} type="button">{option.label}</button>)}
+  return <div aria-label={label} className={cx("inline-flex max-w-full gap-0.5 overflow-x-auto rounded-full border border-border bg-muted p-[3px]", className)} role="group">
+    {options.map((option) => <button aria-label={option.ariaLabel} aria-pressed={option.value === value} className="h-8 shrink-0 whitespace-nowrap rounded-full px-2.5 text-[13px] font-semibold text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring aria-pressed:bg-foreground aria-pressed:text-background sm:px-3.5 pointer-coarse:h-9 motion-reduce:transition-none" key={option.value} onClick={() => onChange(option.value)} type="button">{option.label}</button>)}
   </div>;
 }
 
-/** Status label with a leading dot, as in the prototype tables. */
-export function AdminStatusBadge({ tone = "neutral", dot = true, children, className }: { tone?: BadgeTone; dot?: boolean; children: ReactNode; className?: string }) {
-  return <span className={badgeClassName({ tone, className: cx("gap-1.5", className) })}>{dot && <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-current opacity-90"/>}{children}</span>;
+/** Status label, as in the prototype tables. */
+export function AdminStatusBadge({ tone = "neutral", children, className }: { tone?: BadgeTone; children: ReactNode; className?: string }) {
+  return <span className={badgeClassName({ tone, className: cx("gap-1.5", className) })}>{children}</span>;
 }
 
 /** Filter row at the top of a list card. */
 export function AdminToolbar({ label, children, className }: { label?: string; children: ReactNode; className?: string }) {
-  return <div aria-label={label} className={cx("flex min-w-0 flex-wrap items-center gap-2 border-b border-border px-4 py-3", className)} role={label ? "group" : undefined}>{children}</div>;
+  return <div aria-label={label} className={cx("flex min-w-0 flex-wrap items-center gap-2 px-5 pb-3 pt-5 sm:px-6", className)} role={label ? "group" : undefined}>{children}</div>;
 }
 
 /** Search box with a leading icon. `label` is the accessible name. */
@@ -108,22 +112,22 @@ export function AdminSearchField({ label, value, onChange, placeholder, maxLengt
   return <label className={cx("relative block w-full min-w-0 sm:w-72", className)}>
     <span className="sr-only">{label}</span>
     <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={15}/>
-    <input aria-label={label} className={cx(controlClassName, "h-9 min-h-9 pl-9! font-normal pointer-coarse:min-h-11")} maxLength={maxLength} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} type="search" value={value}/>
+    <input aria-label={label} className={cx(controlClassName, "h-10 min-h-10 rounded-full! pl-9! font-normal pointer-coarse:min-h-11")} maxLength={maxLength} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} type="search" value={value}/>
   </label>;
 }
 
-/** Toggle-style filter chip: dashed when off, solid when on. */
+/** Toggle-style filter chip: outlined when off, filled when on. */
 export function AdminFilterChip({ pressed, onClick, children }: { pressed: boolean; onClick: () => void; children: ReactNode }) {
-  return <button aria-pressed={pressed} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-control border border-dashed border-border-strong px-2.5 text-[13px] font-semibold text-secondary-foreground transition-colors hover:border-faint-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-pressed:border-solid aria-pressed:bg-muted aria-pressed:text-foreground pointer-coarse:h-11 motion-reduce:transition-none" onClick={onClick} type="button">{children}</button>;
+  return <button aria-pressed={pressed} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-border-strong px-3.5 text-[13px] font-semibold text-secondary-foreground transition-colors hover:bg-brass-soft hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-pressed:border-transparent aria-pressed:bg-foreground aria-pressed:text-background pointer-coarse:h-11 motion-reduce:transition-none" onClick={onClick} type="button">{children}</button>;
 }
 
 /** Column header row for list-tables (prototype “table th”). */
-export const adminTableHeadClassName = "border-b border-border bg-surface-secondary px-4 py-2.5 text-xs font-semibold text-muted-foreground sm:px-5";
+export const adminTableHeadClassName = "bg-background px-4 py-3 text-xs font-semibold text-muted-foreground sm:px-6";
 
 /** Centered empty state with an icon tile, title, text and optional action. */
 export function AdminEmptyState({ icon, title, description, action, className }: { icon?: ReactNode; title: string; description?: ReactNode; action?: ReactNode; className?: string }) {
   return <div className={cx("grid justify-items-center gap-2 px-6 py-10 text-center", className)}>
-    {icon && <span aria-hidden="true" className="mb-1.5 grid size-11 place-items-center rounded-control border border-border bg-muted text-secondary-foreground">{icon}</span>}
+    {icon && <span aria-hidden="true" className="mb-1.5 grid size-12 place-items-center rounded-2xl bg-brass-soft text-brass">{icon}</span>}
     <h3 className="text-base font-semibold text-foreground">{title}</h3>
     {description && <p className="max-w-[380px] text-sm leading-6 text-muted-foreground">{description}</p>}
     {action && <div className="mt-2">{action}</div>}
@@ -138,7 +142,7 @@ export function AdminPagination({ summary, onPrevious, onNext, previousDisabled,
   previousDisabled: boolean;
   nextDisabled: boolean;
 }) {
-  return <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-surface-secondary px-4 py-3 text-[13px] text-muted-foreground sm:px-5">
+  return <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-5 py-3.5 text-[13px] text-muted-foreground sm:px-6">
     <span>{summary}</span>
     <div className="flex gap-2">
       <button className={buttonClassName({ variant: "secondary", size: "sm" })} disabled={previousDisabled} onClick={onPrevious} type="button">Previous</button>
@@ -149,7 +153,7 @@ export function AdminPagination({ summary, onPrevious, onNext, previousDisabled,
 
 /** Footer note inside a card (prototype “card-foot”). */
 export function AdminCardFoot({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cx("flex min-w-0 flex-wrap items-center justify-between gap-3 border-t border-border bg-surface-secondary px-4 py-3 text-xs leading-5 text-muted-foreground sm:px-5", className)}>{children}</div>;
+  return <div className={cx("flex min-w-0 flex-wrap items-center justify-between gap-3 border-t border-border px-5 py-3.5 text-xs leading-5 text-muted-foreground sm:px-6", className)}>{children}</div>;
 }
 
 /**
@@ -166,18 +170,18 @@ export function AdminSheet({ label, eyebrow, title, description, onClose, closeD
   footer?: ReactNode;
   children: ReactNode;
 }) {
-  return <div className="fixed inset-0 z-50 flex justify-end bg-black/45">
-    <section aria-label={label} aria-modal="true" className="flex h-dvh w-full max-w-[560px] flex-col border-l border-border bg-card text-foreground shadow-overlay" role="dialog">
+  return <div className="fixed inset-0 z-50 flex justify-end bg-[#0c1918]/45 backdrop-blur-[7px] sm:p-3">
+    <section aria-label={label} aria-modal="true" className="flex h-full w-full max-w-[560px] flex-col overflow-hidden border border-border bg-card sm:rounded-sheet text-foreground shadow-overlay" role="dialog">
       <header className="flex shrink-0 items-start justify-between gap-3 border-b border-border px-5 py-4 sm:px-6">
         <div className="min-w-0">
           {eyebrow && <p className="text-xs font-semibold uppercase tracking-[0.06em] text-brass">{eyebrow}</p>}
-          <h2 className="mt-0.5 break-words text-lg font-semibold tracking-[-0.01em]">{title}</h2>
+          <h2 className="mt-0.5 break-words text-[23px] font-semibold tracking-[-0.045em]">{title}</h2>
           {description && <div className="mt-0.5 text-sm text-muted-foreground">{description}</div>}
         </div>
         <button aria-label="Close" className={buttonClassName({ variant: "ghost", size: "sm", className: "shrink-0 px-2" })} disabled={closeDisabled} onClick={onClose} type="button"><X aria-hidden="true" size={18}/></button>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6">{children}</div>
-      {footer && <footer className="shrink-0 border-t border-border bg-surface-secondary px-5 py-3.5 sm:px-6">{footer}</footer>}
+      {footer && <footer className="shrink-0 border-t border-border px-5 py-3.5 sm:px-6">{footer}</footer>}
     </section>
   </div>;
 }

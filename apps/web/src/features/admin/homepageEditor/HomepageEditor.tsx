@@ -239,10 +239,10 @@ export function HomepageEditor() {
   const visibility = working.sections.visibility;
   const featuredCount = working.featuredTemplates?.length ?? templates.libraryFeatured?.length ?? 0;
   const status = dirty
-    ? { tone: "bg-warning", text: "Unsaved changes" }
+    ? "Unsaved changes"
     : server.hasDraft
-      ? { tone: "bg-info", text: `Draft saved ${relativeTime(server.draftSavedAt)} · not published` }
-      : { tone: "bg-success", text: server.publishedAt ? `Published ${relativeTime(server.publishedAt)} · no unpublished changes` : "Published · no unpublished changes" };
+      ? `Draft saved ${relativeTime(server.draftSavedAt)} · not published`
+      : server.publishedAt ? `Published ${relativeTime(server.publishedAt)} · no unpublished changes` : "Published · no unpublished changes";
   const canPublish = (dirty || server.hasDraft) && valid && !busy;
   const featuredProblem = visibility.templates && working.featuredTemplates !== undefined && working.featuredTemplates.length === 0;
   const savedDraftSources = new Set(server.hasDraft ? homepageMediaSources(server.draft) : []);
@@ -271,7 +271,7 @@ export function HomepageEditor() {
         <Link className="inline-flex min-h-9 items-center gap-1.5 rounded-control px-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground" to="/admin"><ArrowLeft size={16} /><span className="hidden sm:inline">Back to admin</span></Link>
         <div className="min-w-0 border-l border-border pl-3">
           <h1 className="truncate text-sm font-semibold leading-5">Home page</h1>
-          <p className="flex items-center gap-1.5 truncate text-xs text-muted-foreground" role="status"><span aria-hidden="true" className={`size-1.5 shrink-0 rounded-full ${status.tone}`} />{status.text}</p>
+          <p className="flex items-center gap-1.5 truncate text-xs text-muted-foreground" role="status">{status}</p>
         </div>
         <div aria-label="Preview size" className="mx-auto hidden items-center rounded-control border border-border bg-surface-secondary p-0.5 md:inline-flex" role="group">
           {DEVICES.map((item) => <button aria-pressed={device === item.id} className={`inline-flex min-h-8 items-center gap-1.5 rounded-[6px] px-3 text-sm font-medium transition-colors ${device === item.id ? "bg-card text-foreground shadow-raised" : "text-muted-foreground hover:text-foreground"}`} key={item.id} onClick={() => setDevice(item.id)} type="button"><item.icon size={15} />{item.label}</button>)}

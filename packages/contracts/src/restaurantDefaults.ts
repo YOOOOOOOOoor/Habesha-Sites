@@ -1,16 +1,36 @@
 ﻿import { SharedWebsiteContentV1Schema } from "./templateCatalog.js";
 
 const restaurantImages = {
-  diningRoom: { url: "https://images.unsplash.com/photo-1414235077428-338989a2e8c0?auto=format&fit=crop&w=1800&q=85", alt: "Warmly lit restaurant dining room set for dinner" },
-  platedDish: { url: "https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=1000&q=85", alt: "Seasonal ingredients arranged for a composed dish" },
-  tastingCourse: { url: "https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=1000&q=85", alt: "Carefully plated main course" },
-  chef: { url: "https://images.unsplash.com/photo-1577219491135-ce391730fb2c?auto=format&fit=crop&w=1000&q=85", alt: "Chef preparing a meal in a restaurant kitchen" },
-  table: { url: "https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=1400&q=85", alt: "Contemporary restaurant interior with intimate tables" },
-  ingredients: { url: "https://images.unsplash.com/photo-1498837167922-ddd27525d352?auto=format&fit=crop&w=1000&q=85", alt: "Fresh vegetables and herbs ready for cooking" },
-  pasta: { url: "https://images.unsplash.com/photo-1473093295043-cdd812d0e601?auto=format&fit=crop&w=1000&q=85", alt: "Fresh pasta with herbs and seasonal vegetables" },
-  dessert: { url: "https://images.unsplash.com/photo-1488477181946-6428a0291777?auto=format&fit=crop&w=1000&q=85", alt: "Dessert finished with fresh fruit" },
-  roomDetail: { url: "https://images.unsplash.com/photo-1559339352-11d035aa65de?auto=format&fit=crop&w=1400&q=85", alt: "Restaurant table and candlelit dining details" },
+  diningRoom: { url: "/assets/templates/restaurant/dining-room.webp", alt: "Warmly lit restaurant dining room set for dinner" },
+  platedDish: { url: "/assets/templates/restaurant/plated-dish.webp", alt: "Seasonal ingredients arranged for a composed dish" },
+  tastingCourse: { url: "/assets/templates/restaurant/main-course.webp", alt: "Carefully plated main course" },
+  chef: { url: "/assets/templates/restaurant/chef-at-work.webp", alt: "Chef preparing a meal in a restaurant kitchen" },
+  table: { url: "/assets/templates/restaurant/intimate-tables.webp", alt: "Contemporary restaurant interior with intimate tables" },
+  ingredients: { url: "/assets/templates/restaurant/ingredients.webp", alt: "Fresh vegetables and herbs ready for cooking" },
+  pasta: { url: "/assets/templates/restaurant/fresh-pasta.webp", alt: "Fresh pasta with herbs and seasonal vegetables" },
+  dessert: { url: "/assets/templates/restaurant/dessert.webp", alt: "Dessert finished with fresh fruit" },
+  roomDetail: { url: "/assets/templates/restaurant/candlelit-table.webp", alt: "Restaurant table and candlelit dining details" },
 };
+
+/** Earlier versions linked these sample photos on Unsplash, and saved content can still hold those links. */
+const bundledRestaurantPhotos: Record<string, string> = {
+  "1414235077428-338989a2e8c0": "dining-room",
+  "1547592180-85f173990554": "plated-dish",
+  "1544025162-d76694265947": "main-course",
+  "1577219491135-ce391730fb2c": "chef-at-work",
+  "1517248135467-4c7edcad34c4": "intimate-tables",
+  "1498837167922-ddd27525d352": "ingredients",
+  "1473093295043-cdd812d0e601": "fresh-pasta",
+  "1488477181946-6428a0291777": "dessert",
+  "1559339352-11d035aa65de": "candlelit-table",
+};
+
+/** The bundled copy of a sample photo that saved content still links on Unsplash; any other URL is returned as it is. */
+export function bundledRestaurantPhotoUrl(url: string): string {
+  const id = /^https:\/\/images\.unsplash\.com\/photo-([0-9a-z-]+)(?:\?|$)/u.exec(url)?.[1];
+  const file = id ? bundledRestaurantPhotos[id] : undefined;
+  return file ? `/assets/templates/restaurant/${file}.webp` : url;
+}
 
 export const restaurantRendererCopyDefaults = {
   "restaurant-heritage": {

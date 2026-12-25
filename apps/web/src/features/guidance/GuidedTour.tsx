@@ -17,6 +17,8 @@ export type InteractiveTourStep = TourStep & {
   /** A second forward button, such as "Skip" on optional fields. */
   skip?: { label: string; onClick: () => void };
   /** Replaces moving to the next step, e.g. to change the wizard's page first. */
+  /** The target stays in a fixed bar, so there is nothing to scroll into view. */
+  pinned?: boolean;
   onNext?: () => void;
   onBack?: () => void;
 };
@@ -153,7 +155,7 @@ export function GuidedTour({ steps, narrow, onClose, prefix = "gt", className = 
     // Give a step's prepare() (switching section, view or wizard page) a moment to render, then bring the target into view.
     const timer = window.setTimeout(() => {
       const element = findTarget(selector, scope);
-      if (element) scrollIntoViewFor(element, cardRef.current?.scrollHeight ?? 240, interactive, reduce, interactive && window.innerWidth >= 1024 && sideRoom(element.getBoundingClientRect(), visibleArea()) >= SIDE_CARD_WIDTH + SPOT_PADDING);
+      if (element && !step.pinned) scrollIntoViewFor(element, cardRef.current?.scrollHeight ?? 240, interactive, reduce, interactive && window.innerWidth >= 1024 && sideRoom(element.getBoundingClientRect(), visibleArea()) >= SIDE_CARD_WIDTH + SPOT_PADDING);
       measure();
     }, 90);
     // A phone keyboard opening shrinks the visible area: keep the field being typed in on screen (the page's
@@ -183,7 +185,7 @@ export function GuidedTour({ steps, narrow, onClose, prefix = "gt", className = 
       window.removeEventListener("resize", measure); window.removeEventListener("scroll", measure, true);
       window.visualViewport?.removeEventListener("resize", keepFieldVisible); window.visualViewport?.removeEventListener("scroll", measure);
     };
-  }, [index, selector, scope, reduce, interactive]);
+  }, [index, selector, scope, reduce, interactive, step.pinned]);
 
   // The page stays put while a step is shown: wheel, touch and keyboard scrolling are blocked, except inside the
   // bubble and, for a highlighted area too tall to show beside the bubble, within that area's own extent.

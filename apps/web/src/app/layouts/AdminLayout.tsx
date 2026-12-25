@@ -3,11 +3,12 @@ import { Activity, BadgeDollarSign, Building2, ChartNoAxesCombined, ClipboardChe
 import { Link, Outlet, useLocation, useNavigate } from "react-router";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { getAdminDestination, isWebsiteEditorRoute } from "./adminNavigation";
+import { GlowToggle } from "@/components/GlowToggle";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { PortalHeaderFrame, PortalSidebarBrand, portalInitials } from "@/components/PortalHeaderFrame";
 import { portalNavigationCountClassName, portalNavigationItemClassName, portalNavigationSectionHeadingClassName, portalSidebarClassName } from "@/components/PortalNavigation";
 import { PortalSidebarToggle, PortalSidebarTooltips, usePortalSidebarCollapsed } from "@/components/PortalSidebar";
-import { buttonClassName } from "@/components/ui/button";
+import { PortalPageSearch, type PortalSearchItem } from "@/components/PortalPageSearch";
 import { fetchAdminOverview } from "@/features/admin/adminApi";
 import { fetchAdminSupportUnreadCount } from "@/features/admin/adminSupportApi";
 
@@ -39,6 +40,8 @@ const adminSections: { title: string; items: AdminNavItem[] }[] = [
     { to: "/admin/email-deliveries", label: "Email Delivery", icon: Mail },
   ] },
 ];
+
+const adminSearchItems: PortalSearchItem[] = adminSections.flatMap((section) => section.items.map((item) => ({ ...item, section: section.title })));
 
 export function AdminSidebarNavigation({ pathname, collapsed = false, onNavigate, counts }: { pathname: string; collapsed?: boolean; onNavigate?: () => void; counts?: Partial<AdminSidebarCounts> }) {
   return <nav aria-label="Admin navigation" className="portal-nav">
@@ -164,36 +167,35 @@ export function AdminLayout() {
     else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
   };
 
-  return <div className={`admin-portal min-h-screen w-full min-w-0 overflow-x-clip bg-background text-foreground ${isEditorRoute ? "customer-editor-portal h-dvh overflow-hidden" : ""}`} data-editor-sidebar={isEditorRoute ? mainSidebarCollapsed ? "collapsed" : "expanded" : undefined}>
+  return <div className={`admin-portal min-h-screen w-full min-w-0 overflow-x-clip text-foreground ${isEditorRoute ? "customer-editor-portal h-dvh overflow-hidden" : ""}`} data-editor-sidebar={isEditorRoute ? mainSidebarCollapsed ? "collapsed" : "expanded" : undefined}>
     {isEditorRoute ? <>
       {mobileOpen && <button aria-label="Close navigation backdrop" className="fixed inset-0 z-30 bg-black/45 lg:hidden" onClick={closeMobile} type="button"/>}
-      <aside aria-label={mobileOpen ? "Admin navigation menu" : undefined} aria-modal={mobileOpen ? true : undefined} className={`fixed inset-y-0 left-0 z-40 flex w-[min(20rem,88vw)] flex-col border-r border-border bg-sidebar text-foreground transition-[width,transform] duration-200 ease-out lg:z-10 lg:visible lg:translate-x-0 ${mainSidebarCollapsed ? "lg:w-[4.25rem]" : "lg:w-[15.75rem]"} ${mainSidebarCollapsed && !mobileOpen ? "portal-sidebar--collapsed" : ""} ${mobileOpen ? "visible translate-x-0" : "invisible -translate-x-full"}`} id="admin-navigation-drawer" onKeyDown={focusDrawer} ref={editorDrawerRef} role={mobileOpen ? "dialog" : undefined} tabIndex={mobileOpen ? -1 : undefined}>
+      <aside aria-label={mobileOpen ? "Admin navigation menu" : undefined} aria-modal={mobileOpen ? true : undefined} className={`fixed inset-y-0 left-0 z-40 flex w-[min(20rem,88vw)] flex-col border-r border-border bg-sidebar p-3 text-foreground transition-[width,transform] duration-200 ease-out lg:z-10 lg:visible lg:translate-x-0 ${mainSidebarCollapsed ? "lg:w-[4.75rem]" : "lg:w-[15.75rem]"} ${mainSidebarCollapsed && !mobileOpen ? "portal-sidebar--collapsed" : ""} ${mobileOpen ? "visible translate-x-0" : "invisible -translate-x-full"}`} id="admin-navigation-drawer" onKeyDown={focusDrawer} ref={editorDrawerRef} role={mobileOpen ? "dialog" : undefined} tabIndex={mobileOpen ? -1 : undefined}>
         <div className="relative">
-          <PortalSidebarBrand caption="Platform administration" href="/admin" label="Ethio Sites"/>
+          <PortalSidebarBrand href="/admin" label="Ethio Sites"/>
           <button aria-label="Close navigation" className="absolute right-3 top-3 rounded-lg p-2 text-secondary-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring lg:hidden" onClick={closeMobile} ref={mobileDrawerCloseRef} type="button"><X size={18}/></button>
         </div>
         {sidebarNavigation(mainSidebarCollapsed && !mobileOpen)}
         <PortalSidebarTooltips collapsed={mainSidebarCollapsed && !mobileOpen} containerRef={editorDrawerRef}/>
       </aside>
-      <div className={`flex h-full min-h-0 min-w-0 flex-col overflow-hidden transition-[margin] duration-200 ease-out ${mainSidebarCollapsed ? "lg:ml-[4.25rem]" : "lg:ml-[15.75rem]"}`}>
+      <div className={`flex h-full min-h-0 min-w-0 flex-col overflow-hidden transition-[margin] duration-200 ease-out ${mainSidebarCollapsed ? "lg:ml-[4.75rem]" : "lg:ml-[15.75rem]"}`}>
         <header className="flex h-14 shrink-0 items-center gap-3 border-b border-border bg-card px-3 lg:hidden"><button aria-label="Open admin navigation" aria-expanded={mobileOpen} aria-haspopup="dialog" aria-controls="admin-navigation-drawer" className="rounded-lg p-2 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring" onClick={() => setMobileOpen(true)} ref={mobileTriggerRef} type="button"><Menu size={19}/></button><p className="text-sm font-semibold">{pageTitle(location.pathname)}</p></header>
         <main className="admin-editor-main w-full min-h-0 min-w-0 flex-1 overflow-hidden px-0 py-0"><Outlet /></main>
       </div>
     </> : <>
       <div className="portal-frame" data-collapsed={sidebarCollapsed} inert={mobileOpen}>
         <aside aria-label="Admin sidebar" className={portalSidebarClassName(sidebarCollapsed)} id="admin-sidebar" ref={desktopSidebarRef}>
-          <PortalSidebarBrand caption="Platform administration" href="/admin" label="Ethio Sites"/>
-          <PortalSidebarToggle aria-label={sidebarCollapsed ? "Expand admin navigation" : "Collapse admin navigation"} collapsed={sidebarCollapsed} controls="admin-sidebar" onToggle={toggleSidebar}/>
+          <PortalSidebarBrand href="/admin" label="Ethio Sites"/>
           {sidebarNavigation(sidebarCollapsed)}
           <PortalSidebarTooltips collapsed={sidebarCollapsed} containerRef={desktopSidebarRef}/>
         </aside>
         <div className="portal-content">
-          <PortalHeaderFrame brandHref="/admin" section="Admin" sectionHref="/admin" title={pageTitle(location.pathname)} leading={<button aria-controls="admin-navigation-drawer" aria-expanded={mobileOpen} aria-haspopup="dialog" aria-label="Open admin navigation" className="hidden size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" onClick={() => setMobileOpen(true)} ref={mobileTriggerRef} type="button"><Menu aria-hidden="true" size={18}/></button>} actions={<><ThemeToggle/>{/* The overview, websites and website creation pages already offer Create Website, so the top bar omits it there. */}{!["/admin", "/admin/websites", "/admin/websites/new"].includes(location.pathname.replace(/\/+$/u, "")) && <Link aria-label="Create website" className={buttonClassName({ className: "max-sm:w-10 max-sm:px-0" })} to="/admin/websites/new"><Plus aria-hidden="true" size={16}/><span className="max-sm:sr-only">Create website</span></Link>}</>} />
-          <main className="portal-main min-h-[calc(100dvh-4rem)] px-4 py-6 sm:px-7 sm:py-8 lg:px-9"><Outlet /></main>
+          <PortalHeaderFrame brandHref="/admin" section="Admin" sectionHref="/admin" title={pageTitle(location.pathname)} leading={<><PortalSidebarToggle aria-label={sidebarCollapsed ? "Expand admin navigation" : "Collapse admin navigation"} collapsed={sidebarCollapsed} controls="admin-sidebar" onToggle={toggleSidebar}/><button aria-controls="admin-navigation-drawer" aria-expanded={mobileOpen} aria-haspopup="dialog" aria-label="Open admin navigation" className="hidden size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" onClick={() => setMobileOpen(true)} ref={mobileTriggerRef} type="button"><Menu aria-hidden="true" size={18}/></button></>} actions={<><PortalPageSearch items={adminSearchItems}/><GlowToggle/><ThemeToggle/>{/* The websites and website creation pages already offer Create Website, so the top bar omits it there. */}{!["/admin/websites", "/admin/websites/new"].includes(location.pathname.replace(/\/+$/u, "")) && <Link aria-label="Create website" className="portal-create" to="/admin/websites/new"><Plus aria-hidden="true" size={18}/><span>Create website</span></Link>}</>} />
+          <main className="portal-main min-h-[calc(100dvh-6rem)] pb-10 pt-6 sm:pt-8"><Outlet /></main>
           <AdminTabBar counts={sidebarCounts} menuOpen={mobileOpen} menuRef={tabMenuRef} onOpenMenu={() => setMobileOpen(true)} pathname={location.pathname}/>
         </div>
       </div>
-      {mobileOpen && <div className="fixed inset-0 z-50 lg:hidden"><button aria-label="Close admin navigation backdrop" className="absolute inset-0 bg-black/45" onClick={closeMobile} type="button"/><div aria-label="Admin navigation menu" aria-modal="true" className="absolute inset-y-0 left-0 flex w-[min(20rem,88vw)] min-w-0 flex-col overflow-x-hidden overflow-y-auto border-r border-border bg-sidebar text-foreground shadow-overlay" id="admin-navigation-drawer" onKeyDown={focusDrawer} ref={mobileDrawerRef} role="dialog" tabIndex={-1}><div className="relative"><PortalSidebarBrand caption="Platform administration" href="/admin" label="Ethio Sites"/><button aria-label="Close admin navigation" className="absolute right-3 top-3 inline-flex size-10 items-center justify-center rounded-lg text-secondary-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" onClick={closeMobile} ref={mobileDrawerCloseRef} type="button"><X size={18}/></button></div><div className="flex min-h-0 flex-1 flex-col">{sidebarNavigation(false)}</div></div></div>}
+      {mobileOpen && <div className="fixed inset-0 z-50 lg:hidden"><button aria-label="Close admin navigation backdrop" className="absolute inset-0 bg-[#0c1918]/45 backdrop-blur-[4px]" onClick={closeMobile} type="button"/><div aria-label="Admin navigation menu" aria-modal="true" className="portal-drawer" id="admin-navigation-drawer" onKeyDown={focusDrawer} ref={mobileDrawerRef} role="dialog" tabIndex={-1}><div className="relative"><PortalSidebarBrand href="/admin" label="Ethio Sites"/><button aria-label="Close admin navigation" className="absolute right-0 top-0 inline-flex size-10 items-center justify-center rounded-full text-secondary-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" onClick={closeMobile} ref={mobileDrawerCloseRef} type="button"><X size={18}/></button></div><div className="flex min-h-0 flex-1 flex-col">{sidebarNavigation(false)}</div></div></div>}
     </>}
   </div>;
 }

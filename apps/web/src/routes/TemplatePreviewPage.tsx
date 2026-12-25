@@ -1,5 +1,5 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ErrorInfo, type MouseEvent, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, Check, Coffee, Eye, Palette, SwatchBook } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Eye, Palette, SwatchBook } from "lucide-react";
 import { Link, useLocation, useNavigate, useNavigationType, useParams } from "react-router";
 import {
   CafeWebsiteContentV3Schema,
@@ -24,6 +24,7 @@ import { TEMPLATE_PALETTE_PRESETS } from "@/templates/templatePalettePresets";
 import { resolveTemplatePreviewLink, templatePreviewHashTarget } from "@/templates/templatePreviewNavigation";
 import { PORTFOLIO_RENDERER_KEY, findPortfolioProject } from "@/templates/personal/portfolioProjectRoutes";
 import { TEMPLATES_SECTION_STATE } from "@/features/marketing/marketingNavigation";
+import { BrandPetals } from "@/components/PortalHeaderFrame";
 import "@/styles/templateGallery.css";
 
 type PreviewContent = CafeWebsiteContentV3 | SharedWebsiteContentV1 | PersonalWebsiteContentV1;
@@ -168,6 +169,8 @@ function isPortfolioProjectPreview(template: CatalogTemplate, previewBase: strin
 function templateSupportsPath(template: CatalogTemplate, path: string): boolean {
   // The Portfolio's project detail pages render in place inside the preview.
   if (template.rendererKey === PORTFOLIO_RENDERER_KEY && /^\/projects\/[^/]+\/?$/u.test(path)) return true;
+  // A storefront's cart and checkout can be tried in the preview too; no order is sent from there.
+  if (template.rendererKey === "ecommerce-brutalist" && /^\/(?:cart|checkout)\/?$/u.test(path)) return true;
   const section = path === "/" ? "hero"
     : path.startsWith("/menu") ? "menu"
       : path.startsWith("/about") ? "about"
@@ -525,7 +528,7 @@ function TemplatePreviewPageContent() {
 
   return <div className="template-gallery marketing-home template-preview-page">
     <header className="template-preview-site-header">
-      <Link className="template-gallery-brand" state={TEMPLATES_SECTION_STATE} to="/"><span className="template-gallery-brand__icon"><Coffee aria-hidden="true" size={18} /></span><span>Ethio Sites</span></Link>
+      <Link className="template-gallery-brand" state={TEMPLATES_SECTION_STATE} to="/"><BrandPetals /><span>Ethio Sites</span></Link>
       <Link className="template-preview-back" state={TEMPLATES_SECTION_STATE} to="/"><ArrowLeft aria-hidden="true" size={15} /> All templates</Link>
     </header>
     <TemplatePreviewToolbar template={activeTemplate} templates={switchTemplates} paletteId={paletteId} onTemplateChange={(target) => applyTemplate(target, true)} onPaletteChange={changePalette} showPalette={activeTemplate.category !== "e-commerce"} onGetTemplate={getThisTemplate} />

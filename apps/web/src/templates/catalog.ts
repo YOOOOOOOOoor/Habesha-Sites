@@ -15,6 +15,7 @@ import {
 import { z } from "zod";
 import { listCafePresentationTemplates } from "./cafePresentationCatalog";
 import { createRestaurantCatalogDefaults } from "@habesha/contracts";
+import { sampleStoreCategories, sampleStoreProducts } from "./ecommerce/sampleStoreCatalog";
 
 const placeholderDesign: SharedTemplateDesignConfig = {
   palette: {
@@ -78,14 +79,18 @@ function createEcommerceTemplateDefaults() {
   delete content.hero.imageAlt;
   delete content.hero.secondaryImageUrl;
   delete content.hero.secondaryImageAlt;
+  // The café starter's announcement and button words do not fit a shop; the storefront has its own.
+  delete content.hero.supportingNote;
+  delete content.hero.primaryActionLabel;
+  delete content.hero.secondaryActionLabel;
   content.productCatalog.title = "Shop the collection";
   content.productCatalog.description = "Thoughtful finds, selected for everyday life.";
   content.productCatalog.commerce = { fulfillment: "both" };
   content.productCatalog.showFeaturedOnHome = true;
-  content.productCatalog.products = [];
-  content.productCatalog.categories = [];
+  content.productCatalog.products = structuredClone(sampleStoreProducts);
+  content.productCatalog.categories = structuredClone(sampleStoreCategories);
   content.about = { title: "A little about us", story: "Tell people what you care about, what you make available, and what they can expect when they shop with you." };
-  content.contact = {};
+  content.contact = { email: "hello@example.com" };
   content.menu = undefined;
   content.gallery = undefined;
   content.faq = undefined;

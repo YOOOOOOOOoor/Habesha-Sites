@@ -1,10 +1,14 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { Coffee, Menu, X } from "lucide-react";
+import { ArrowUpRight, Menu, X } from "lucide-react";
 import { useCustomerAuth } from "@/app/providers/CustomerAuthContext";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer";
 import type { ResolvedHomepageContent } from "@habesha/contracts";
+import { BrandPetals } from "@/components/PortalHeaderFrame";
+import { GlowToggle } from "@/components/GlowToggle";
+import { ThemeToggle } from "@/components/ThemeToggle";
+import { useSlidingMarker } from "./useSlidingMarker";
 import { Icon, sectionHref, TemplatesSectionLink } from "./homeUi";
 import { TEMPLATES_SECTION_HASHES } from "@/features/marketing/marketingNavigation";
 
@@ -45,48 +49,60 @@ function useMarketingSessionCheck() {
 }
 
 /**
- * The public site header. On the homepage it sits on the hero and turns solid once the hero copy scrolls
- * away; elsewhere it is solid and its section links lead back to the homepage.
+ * The public site header: a rounded bar that narrows and turns to glass once the page scrolls. On the
+ * homepage a pill marks the section on screen; elsewhere the links lead back to the homepage.
  */
 export function MarketingSiteHeader({ onHomepage, visibility, solid = !onHomepage }: { onHomepage: boolean; visibility?: SectionVisibility; solid?: boolean }) {
   const { status, dashboardTo } = useMarketingAccountStatus();
   useMarketingSessionCheck();
   const [scrolled, setScrolled] = useState(solid);
   const [menuOpen, setMenuOpen] = useState(false);
-  const headerRef = useRef<HTMLElement>(null);
+  const [current, setCurrent] = useState("");
+  const navRef = useRef<HTMLElement>(null);
+  const markerRef = useRef<HTMLSpanElement>(null);
+  useSlidingMarker(navRef, markerRef, current);
 
   useEffect(() => {
-    if (solid) { setScrolled(true); return; }
-    const heroCopy = document.querySelector("[data-home-hero-copy]");
-    if (!heroCopy || !("IntersectionObserver" in window)) return;
-    const observer = new IntersectionObserver(([entry]) => setScrolled(!entry!.isIntersecting), { rootMargin: "-72px 0px 0px 0px", threshold: 0 });
-    observer.observe(heroCopy);
-    return () => observer.disconnect();
-  }, [solid]);
+    let frame = 0;
+    const follow = () => {
+      frame = 0;
+      setScrolled(solid || window.scrollY > 48);
+      if (!onHomepage) return;
+      const line = Math.min(window.innerHeight * 0.38, 330);
+      setCurrent(NAV_LINKS.filter((link) => (document.querySelector(link.hash)?.getBoundingClientRect().top ?? Infinity) <= line).at(-1)?.hash ?? "");
+    };
+    const queue = () => { if (!frame) frame = window.requestAnimationFrame(follow); };
+    queue();
+    window.addEventListener("scroll", queue, { passive: true });
+    window.addEventListener("resize", queue, { passive: true });
+    return () => { window.removeEventListener("scroll", queue); window.removeEventListener("resize", queue); if (frame) window.cancelAnimationFrame(frame); };
+  }, [onHomepage, solid]);
 
   const links = NAV_LINKS.filter((link) => !visibility || visibility[link.section]);
   const close = () => setMenuOpen(false);
   const account = status === "authenticated"
-    ? <Link className="lp-btn lp-btn-ink" to={dashboardTo}>Dashboard</Link>
+    ? <Link className="lp-btn lp-btn-ink" to={dashboardTo}>Dashboard<Icon icon={ArrowUpRight} /></Link>
     : <>
       <Link className="lp-btn lp-btn-ghost lp-hide-sm" to="/login">Sign in</Link>
-      <Link className="lp-btn lp-btn-ink" to="/register">Create your website</Link>
+      <Link className="lp-btn lp-btn-ink" to="/register">Create your website<Icon icon={ArrowUpRight} /></Link>
     </>;
 
-  return <header className={`lp-site-head${scrolled ? " lp-scrolled" : ""}`} ref={headerRef}>
-    <div className="lp-wrap">
-      <a className="lp-logo" href={onHomepage ? "#top" : "/"}><span className="lp-logo-mark"><Icon className="lp-i-18" icon={Coffee} /></span>Ethio Sites</a>
-      <nav aria-label="Main navigation" className="lp-site-nav">
-        {links.map((link) => TEMPLATES_SECTION_HASHES.includes(link.hash) ? <TemplatesSectionLink key={link.hash}>{link.label}</TemplatesSectionLink> : <a href={sectionHref(link.hash, onHomepage)} key={link.hash}>{link.label}</a>)}
+  return <header className={`lp-site-head${scrolled ? " lp-scrolled" : ""}`}>
+    <div className="lp-head-bar">
+      <a className="lp-logo" href={onHomepage ? "#top" : "/"}><BrandPetals className="lp-petals" />Ethio Sites</a>
+      <nav aria-label="Main navigation" className="lp-site-nav" ref={navRef}>
+        <span aria-hidden="true" className="lp-marker" ref={markerRef} />
+        {links.map((link) => TEMPLATES_SECTION_HASHES.includes(link.hash) ? <TemplatesSectionLink current={current === link.hash} key={link.hash}>{link.label}</TemplatesSectionLink> : <a aria-current={current === link.hash ? "location" : undefined} href={sectionHref(link.hash, onHomepage)} key={link.hash}>{link.label}</a>)}
       </nav>
-      <span className="lp-grow" />
+      <GlowToggle className="lp-theme" />
+      <ThemeToggle className="lp-theme" />
       {/* Kept invisible (not absent) while the session is checked, so the header does not shift. */}
       <span className="lp-account" data-pending={status === "loading" ? "true" : undefined}>{status !== "loading" && account}</span>
       <Drawer modal onOpenChange={setMenuOpen} open={menuOpen} swipeDirection="right">
         <DrawerTrigger render={<button aria-label="Open menu" className="lp-menu-btn" type="button"><Icon icon={Menu} /></button>} />
         <DrawerContent className="lp-sheet">
           <DrawerHeader>
-            <div><DrawerTitle><span aria-hidden="true" className="lp-logo-mark"><Icon className="lp-i-18" icon={Coffee} /></span>Ethio Sites</DrawerTitle><DrawerDescription className="lp-sr-only">Site navigation</DrawerDescription></div>
+            <div><DrawerTitle><BrandPetals className="lp-petals" />Ethio Sites</DrawerTitle><DrawerDescription className="lp-sr-only">Site navigation</DrawerDescription></div>
             <DrawerClose render={<button aria-label="Close menu" className="lp-drawer-close" type="button"><X aria-hidden="true" size={19} /></button>} />
           </DrawerHeader>
           <nav aria-label="Site navigation" className="lp-drawer-nav">

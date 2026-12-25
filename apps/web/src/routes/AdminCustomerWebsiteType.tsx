@@ -44,8 +44,8 @@ export function AdminCustomerWebsiteType({ customerId, className }: { customerId
   const options = [...reviewKeys, ...AccountCategoryKeySchema.options.filter((key) => !reviewKeys.includes(key))];
 
   return <section aria-labelledby="customer-website-type" className={cx("min-w-0 rounded-card border border-border bg-card shadow-raised", className)}>
-    <div className="border-b border-border px-4 py-3.5 sm:px-5"><h2 className="text-[15px] font-semibold" id="customer-website-type">Website type</h2><p className="mt-0.5 text-sm text-muted-foreground">One type per account. Prices and designs follow it.</p></div>
-    <div className="space-y-3 px-4 py-4 text-sm sm:px-5">
+    <div className="border-b border-border px-5 py-3.5 sm:px-6"><h2 className="text-[15px] font-semibold" id="customer-website-type">Website type</h2><p className="mt-0.5 text-sm text-muted-foreground">One type per account. Prices and designs follow it.</p></div>
+    <div className="space-y-3 px-5 py-4 text-sm sm:px-6">
       {error && <p className="rounded-control border border-danger/30 bg-danger-soft p-3 text-danger" role="alert">{error} <button className="underline" onClick={() => void load()} type="button">Retry</button></p>}
       {notice && <p className="rounded-control border border-success/30 bg-success-soft p-3 text-success" role="status">{notice}</p>}
       {!data && !error && <p className="text-muted-foreground" role="status">Loading website type…</p>}

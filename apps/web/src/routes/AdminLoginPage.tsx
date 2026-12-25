@@ -5,6 +5,8 @@ import { ApiError } from "@/lib/apiClient";
 import { notify, reportFormErrors } from "@/lib/notify";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { FormAlert, PasswordField, SubmitButton, TextField } from "@/features/auth/authUi";
+import { BrandPetals } from "@/components/PortalHeaderFrame";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import "@/styles/authPages.css";
 
 /** Administrator sign-in at /gentesyor/login: email and password only, nothing public links here. */
@@ -65,16 +67,19 @@ export function AdminLoginPage() {
     <div className="au-page au-admin">
       <title>Sign in — Administration</title>
       <meta content="noindex, nofollow" name="robots" />
+      <ThemeToggle className="au-theme" />
       <section aria-labelledby="admin-login-heading" className="au-panel">
-        <p className="au-admin-name">Ethio Sites administration</p>
-        <h1 className="au-title" id="admin-login-heading">Sign in</h1>
-        <div className="au-card">
+        <div className="au-wrap">
+          <p className="au-admin-name"><BrandPetals className="au-petals" />Ethio Sites administration</p>
+          <h1 className="au-title" id="admin-login-heading">Sign in.</h1>
+          <div className="au-stack">
           <form aria-busy={busy} className="au-form" noValidate onSubmit={(event) => void onSubmit(event)}>
             <TextField autoComplete="username" error={fieldErrors.email} id="admin-email" inputMode="email" inputRef={(element) => { emailInput.current = element; }} label="Email address" maxLength={254} onChange={(value) => { setEmail(value); setFieldErrors(({ email: _cleared, ...rest }) => rest); }} type="email" value={email} />
             <PasswordField autoComplete="current-password" error={fieldErrors.password} id="admin-password" inputRef={(element) => { passwordInput.current = element; }} label="Password" maxLength={256} onChange={(value) => { setPassword(value); setFieldErrors(({ password: _cleared, ...rest }) => rest); }} value={password} />
             {auth.status === "error" && <FormAlert tone="info">{auth.error}</FormAlert>}
             <SubmitButton busy={busy || auth.status === "loading"} busyLabel={busy ? "Signing in…" : "Checking your session…"}>Sign in</SubmitButton>
           </form>
+          </div>
         </div>
       </section>
     </div>

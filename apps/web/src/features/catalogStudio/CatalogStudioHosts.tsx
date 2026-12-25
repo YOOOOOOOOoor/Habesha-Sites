@@ -3,9 +3,10 @@ import { Link, useLocation } from "react-router";
 import {
   FREE_DRAFT_MEDIA_LIMITS,
   CafeWebsiteContentV3Schema, CafeWebsiteEditorContentV3Schema, PersonalWebsiteContentV1Schema, SharedWebsiteContentV1Schema, UpdateWebsiteEditorInputSchema,
-  createRestaurantAppearanceDefaults, createRestaurantRendererCopyDefaults,
+  bundledRestaurantPhotoUrl, createRestaurantAppearanceDefaults, createRestaurantRendererCopyDefaults,
   type CafeWebsiteContentV3, type CustomerDashboard, type PersonalWebsiteContentV1, type Product, type ProductCategory, type SharedWebsiteContentV1,
   type WebsiteEditorAccess, type WebsiteEditorData, type WebsiteMediaAsset, type WebsitePublication,
+
 } from "@habesha/contracts";
 import { builtInTemplateCatalog } from "@/templates/catalog";
 import { resolvePublicRenderer, type PublicRendererContext } from "@/templates/rendererRegistry";
@@ -225,7 +226,7 @@ export function AdminCatalogStudio({ templateId }: { templateId: CatalogTemplate
   const storeUpdate = useCallback((mutate: (draft: CafeWebsiteContentV3) => void) => update((draft) => mutate(draft as CafeWebsiteContentV3)), [update]);
   const contentProducts = useContentProducts(familyOf(templateId) === "store" ? content as CafeWebsiteContentV3 | undefined : undefined, storeUpdate);
 
-  const resolve = useCallback((url: string) => { const id = mediaId(url); return id ? `/api/v1/admin/template-defaults/${encodeURIComponent(templateId)}/media/${id}` : url; }, [templateId]);
+  const resolve = useCallback((url: string) => { const id = mediaId(url); return id ? `/api/v1/admin/template-defaults/${encodeURIComponent(templateId)}/media/${id}` : bundledRestaurantPhotoUrl(url); }, [templateId]);
   const save = async () => {
     if (!content || revision === undefined || saving) return;
     const checked = validate(content, templateId);
@@ -410,7 +411,7 @@ export function CustomerCatalogStudio({ initial, initialPublication, websiteId }
     finally { setPublishing(false); }
   };
 
-  const resolve = useCallback((url: string) => { const id = mediaId(url); return id ? `/api/v1/websites/${encodeURIComponent(websiteId)}/media/${id}` : url; }, [websiteId]);
+  const resolve = useCallback((url: string) => { const id = mediaId(url); return id ? `/api/v1/websites/${encodeURIComponent(websiteId)}/media/${id}` : bundledRestaurantPhotoUrl(url); }, [websiteId]);
   const basePath = `/site/${record.slug}`;
   const isStore = familyOf(templateId) === "store";
   const buildContext = useMemo(() => contextBuilder(templateId, resolve, `/api/v1/websites/${encodeURIComponent(websiteId)}/media`, basePath, isStore ? { products: live.products, categories: live.categories } : undefined),

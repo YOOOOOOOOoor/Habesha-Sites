@@ -121,7 +121,7 @@ export function HomePage({ previewContent }: { previewContent?: HomepageContent 
     <a className="lp-sr-only lp-skip" href="#main">Skip to content</a>
     <MarketingSiteHeader onHomepage solid={!visibility.hero} visibility={visibility} />
     <main id="main" tabIndex={-1}>
-      {visibility.hero && <HomeHero demoSlug={content.steps.demo.business.slug} hero={content.hero} isShown={heroDestinationShown} visibleIds={visibleIds} />}
+      {visibility.hero && <HomeHero hero={content.hero} isShown={heroDestinationShown} visibleIds={visibleIds} />}
       {visibility.categories && <HomeCategoryBand band={content.categoryBand} />}
       {visibility.templates && <HomeTemplates cards={cards ?? []} content={content.examples} error={cardsError} loading={cards === undefined} />}
       {visibility.steps && <HomeStory steps={content.steps} visibleIds={visibleIds} />}

@@ -1,7 +1,7 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { BaseSelect } from "@/components/ui/select";
-import { ArrowLeft, ArrowRight, Check, Coffee, Compass, LifeBuoy, LogOut, MoveUpRight } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Compass, Globe, LifeBuoy, LogOut, MoveUpRight, PanelsTopLeft, Store } from "lucide-react";
 import {
   CustomerOnboardingDataSchema,
   PersonalBuiltInTemplateIdSchema,
@@ -27,6 +27,9 @@ import {
   type CustomerSlugAvailability,
 } from "@/features/customer/customerOnboardingFlow";
 import { TemplatePicker } from "@/features/websites/TemplatePicker";
+import { AuthAside } from "@/features/auth/AuthFrame";
+import { BrandPetals } from "@/components/PortalHeaderFrame";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { useCustomerPortal } from "@/app/providers/CustomerPortalContext";
 import { parsePublicTemplateSelection } from "@/templates/templatePreviewCatalog";
 import { fetchPublicTemplateVisibility } from "@/features/admin/templateVisibilityApi";
@@ -40,7 +43,7 @@ import { RECOMMENDED_DESIGN, nextWizardGuideStep, previousWizardGuideStep, useWi
 
 const copy = guidance.wizard;
 const guideCopy = guidance.wizardGuide;
-const inputClass = "w-full rounded-xl border border-border bg-card px-4 py-3 text-base font-normal outline-none focus:border-ring focus:ring-4 focus:ring-ring/15 aria-[invalid=true]:border-danger aria-[invalid=true]:ring-4 aria-[invalid=true]:ring-danger/15";
+const inputClass = "w-full rounded-[17px] border border-border bg-background px-4 py-3.5 text-base font-normal outline-none focus:border-ring focus:ring-4 focus:ring-ring/15 aria-[invalid=true]:border-danger aria-[invalid=true]:ring-4 aria-[invalid=true]:ring-danger/15";
 type FieldErrorKey = keyof typeof guidance.wizard.fieldErrors;
 import { AccountCategoryKeySchema, type CustomerWebsiteTypes } from "@habesha/contracts";
 
@@ -68,7 +71,7 @@ class CustomerOnboardingErrorBoundary extends Component<{ children: ReactNode },
   static getDerivedStateFromError() { return { failed: true }; }
   componentDidCatch(_error: Error, _info: ErrorInfo) { /* Keep the customer portal available after an unexpected wizard render failure. */ }
   render() {
-    if (this.state.failed) return <main className="platform-auth flex min-h-screen items-center justify-center bg-background px-5 text-foreground"><section className="max-w-lg rounded-card border border-border bg-card p-7" role="alert"><h1 className="text-xl font-semibold">Your setup could not be displayed</h1><p className="mt-2 text-sm text-muted-foreground">Your saved progress is still available. Reload this page to try again, or return to your dashboard.</p><div className="mt-5 flex gap-3"><button className="min-h-10 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground" onClick={() => window.location.reload()} type="button">Reload setup</button><Link className="inline-flex min-h-10 items-center rounded-lg border border-border px-4 text-sm font-semibold" to="/customer/dashboard">Return to dashboard</Link></div></section></main>;
+    if (this.state.failed) return <main className="flex min-h-screen items-center justify-center bg-background px-5 text-foreground"><section className="max-w-lg rounded-card border border-border bg-card p-7" role="alert"><h1 className="text-xl font-semibold">Your setup could not be displayed</h1><p className="mt-2 text-sm text-muted-foreground">Your saved progress is still available. Reload this page to try again, or return to your dashboard.</p><div className="mt-5 flex gap-3"><button className="min-h-10 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground" onClick={() => window.location.reload()} type="button">Reload setup</button><Link className="inline-flex min-h-10 items-center rounded-lg border border-border px-4 text-sm font-semibold" to="/customer/dashboard">Return to dashboard</Link></div></section></main>;
     return this.props.children;
   }
 }
@@ -365,7 +368,7 @@ function CustomerOnboardingWizard() {
   const labels = copy.progress;
   const chosenTypeLabel = websiteTypeLabel(categoryForBusinessType(data.businessType));
   const header = copy.header;
-  const brand = <><span className="flex size-10 items-center justify-center rounded-xl bg-muted text-primary"><Coffee size={20} /></span>Ethio Sites</>;
+  const brand = <><BrandPetals className="au-petals" />Ethio Sites</>;
   const suggestedSlug = normalizeWebsiteSlug(data.businessName || "");
   const recommendedId = RECOMMENDED_DESIGN[typeKey];
   const recommended = publicTemplateIds?.has(recommendedId) ? { id: recommendedId, label: guideCopy.recommended[typeKey] } : undefined;
@@ -413,14 +416,15 @@ function CustomerOnboardingWizard() {
   });
 
   return (
-    <div className="platform-auth min-h-screen bg-background px-5 pb-14 text-foreground sm:px-8">
-      <header className="mx-auto flex h-[76px] max-w-4xl items-center justify-between">
-        {createAnother ? <Link className="inline-flex items-center gap-3 font-semibold" to="/customer/dashboard">{brand}</Link> : <span className="inline-flex items-center gap-2 whitespace-nowrap font-semibold sm:gap-3">{brand}</span>}
-        <div className="relative flex items-center gap-0.5 sm:gap-1">
-          <button aria-controls="wizard-help" aria-expanded={helpOpen} className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-control px-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground sm:px-3" onClick={() => setHelpOpen((open) => !open)} type="button"><LifeBuoy aria-hidden="true" size={16}/>{header.needHelp}</button>
+    <div className="au-page au-wizard pb-6">
+      <header className="au-top">
+        {createAnother ? <Link className="au-logo" to="/customer/dashboard">{brand}</Link> : <span className="au-logo">{brand}</span>}
+        <div className="au-actions">
+          <button aria-controls="wizard-help" aria-expanded={helpOpen} className="au-link" onClick={() => setHelpOpen((open) => !open)} type="button"><LifeBuoy aria-hidden="true" className="hidden sm:block" size={16}/>{header.needHelp}</button>
           {createAnother
-            ? <Link className="inline-flex min-h-11 items-center rounded-control px-3 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground" to="/customer/dashboard">{header.cancel}</Link>
-            : <button className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-control px-2 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground sm:px-3 disabled:opacity-50" disabled={busy} onClick={() => void saveAndSignOut()} type="button"><LogOut aria-hidden="true" size={16}/>{header.signOut}</button>}
+            ? <Link className="au-link" to="/customer/dashboard">{header.cancel}</Link>
+            : <button className="au-link disabled:opacity-50" disabled={busy} onClick={() => void saveAndSignOut()} type="button"><LogOut aria-hidden="true" className="hidden sm:block" size={16}/>{header.signOut}</button>}
+          <ThemeToggle className="au-theme" />
           {helpOpen && <div aria-labelledby="wizard-help-title" className="absolute right-0 top-full z-30 mt-2 w-[min(20rem,calc(100vw-2.5rem))] rounded-card border border-border bg-card p-4 text-sm shadow-overlay" id="wizard-help" onKeyDown={(event) => { if (event.key === "Escape") setHelpOpen(false); }} role="region">
             <h2 className="font-semibold" id="wizard-help-title">{header.helpTitle}</h2>
             <p className="mt-1 leading-5 text-muted-foreground">{header.helpSaved}</p>
@@ -431,26 +435,28 @@ function CustomerOnboardingWizard() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-3xl pt-7 sm:pt-12">
-        <ol aria-label={copy.progressLabel} className="mb-8 grid grid-cols-4 gap-2 sm:mb-10">
+      <main className={`au-split${step === 4 ? " au-split--wide" : ""}`}>
+        <section className="au-panel"><div className="au-wrap" key={step}>
+        <ol aria-label={copy.progressLabel} className="au-progress">
           {labels.map((label, index) => {
             const number = index + 1;
-            return <li aria-current={number === step ? "step" : undefined} className="min-w-0" key={label}><div className={`mb-2 h-1.5 rounded-full ${number <= step ? "bg-primary" : "bg-muted"}`} /><span className={`block truncate text-xs font-semibold ${number === step ? "text-primary" : "text-muted-foreground"}`}>{label}</span></li>;
+            return <li aria-current={number === step ? "step" : undefined} data-filled={number <= step || undefined} key={label}><span className="block truncate">{label}</span></li>;
           })}
         </ol>
 
-        <section className="rounded-sheet border border-border bg-card p-6 shadow-overlay sm:p-10">
-          {selectionNotice && <p className="mb-6 rounded-xl border border-info/30 bg-info-soft px-4 py-3 text-sm text-info" role="status">{selectionNotice}</p>}
-          {guide.available && !guide.open && <button className="mb-5 inline-flex min-h-10 items-center gap-1.5 rounded-full border border-primary/30 bg-primary/5 px-3 text-sm font-semibold text-primary hover:bg-primary/10" onClick={guide.show} type="button"><Compass aria-hidden="true" size={15}/>{guideCopy.show}</button>}
+          {selectionNotice && <p className="mb-6 rounded-[17px] bg-info-soft px-4 py-3 text-sm text-info" role="status">{selectionNotice}</p>}
+          {guide.available && !guide.open && <button className="mb-5 inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border px-3.5 text-sm font-semibold text-primary hover:bg-muted" onClick={guide.show} type="button"><Compass aria-hidden="true" size={15}/>{guideCopy.show}</button>}
           {step === 1 && <>
-            <p className="text-sm font-semibold text-primary">A warm welcome</p>
-            <h1 className="mt-3 text-3xl font-semibold tracking-[-0.04em] sm:text-4xl">Let’s bring your business online.</h1>
-            <p className="mt-5 max-w-xl text-base leading-7 text-muted-foreground">{copy.welcomeLead}</p>
+            <h1 className="au-title">Let’s build your site.</h1>
+            <p className="au-lead">{copy.welcomeLead}</p>
+            <ol className="au-steps">
+              {([[Store, "Introduce your business"], [Globe, "Choose a website address"], [PanelsTopLeft, "Select a design and review"]] as const).map(([Icon, label]) => <li key={label}><span aria-hidden="true"><Icon size={21}/></span>{label}</li>)}
+            </ol>
           </>}
 
           {step === 2 && <>
-            <h1 className="text-3xl font-semibold tracking-[-0.04em]">Tell us about your business</h1>
-            <p className="mt-2 text-sm leading-6 text-muted-foreground">{copy.businessIntro}</p>
+            <h1 className="au-title">Tell us about your business.</h1>
+            <p className="au-lead">{copy.businessIntro}</p>
             <div className="mt-7 grid gap-5 sm:grid-cols-2">
               {typeState.locked ? <LockedWebsiteType category={typeState.locked}/> : <div className={`sm:col-span-2 rounded-card ${typeFlash ? "wizard-flash" : ""}`} data-guide="website-type" ref={typeRef}>
                 <WebsiteTypeChooser allowed={typeState.allowed} designCounts={designCounts} onChange={(category) => { update({ businessType: businessTypeForCategory(category) }); setCatalogTemplateId(undefined); setGeneratedTemplateId(undefined); setTemplateId(undefined); setTypeConfirmed(false); guide.complete("website-type"); }} types={websiteTypes} value={data.businessType ? categoryForBusinessType(data.businessType) : undefined}/>
@@ -473,10 +479,10 @@ function CustomerOnboardingWizard() {
           </>}
 
           {step === 3 && <>
-            <h1 className="text-3xl font-semibold tracking-[-0.04em]">Choose your website address</h1>
-            <p className="mt-2 text-sm leading-6 text-muted-foreground">Your business name is shown on the website. Choose a short address customers can remember.</p>
+            <h1 className="au-title">Pick your web address.</h1>
+            <p className="au-lead">Your business name is shown on the website. Choose a short address customers can remember.</p>
             <div className="mt-7" data-guide="address">
-              <GuidedField error={fieldErrors.slug} guide={copy.fields.slug} label="Website address">{(field) => <div className={`flex items-center rounded-xl border bg-card focus-within:ring-4 ${fieldErrors.slug ? "border-danger ring-4 ring-danger/15" : "border-border focus-within:border-ring focus-within:ring-ring/15"}`}><span className="pl-4 text-sm text-muted-foreground">/site/</span><input {...field} autoCapitalize="none" autoCorrect="off" className="min-w-0 flex-1 rounded-r-xl bg-transparent px-2 py-3 text-base font-normal outline-none" inputMode="url" maxLength={63} ref={slugRef} onChange={(event) => { setSlugEdited(true); update({ slug: normalizeWebsiteSlug(event.target.value) }); }} onKeyDown={enterAdvances("address", slugState === "available")} spellCheck={false} value={data.slug || ""} /></div>}</GuidedField>
+              <GuidedField error={fieldErrors.slug} guide={copy.fields.slug} label="Website address">{(field) => <div className={`au-slug flex items-center rounded-[17px] border focus-within:ring-4 ${fieldErrors.slug ? "border-danger ring-4 ring-danger/15" : "border-border focus-within:border-ring focus-within:ring-ring/15"}`}><span className="pl-4 text-base text-muted-foreground">/site/</span><input {...field} autoCapitalize="none" autoCorrect="off" className="min-w-0 flex-1 rounded-r-[17px] bg-transparent py-3.5 pl-0.5 pr-4 text-base font-normal outline-none" inputMode="url" maxLength={63} ref={slugRef} onChange={(event) => { setSlugEdited(true); update({ slug: normalizeWebsiteSlug(event.target.value) }); }} onKeyDown={enterAdvances("address", slugState === "available")} spellCheck={false} value={data.slug || ""} /></div>}</GuidedField>
               <p aria-live="polite" className={`mt-3 text-sm ${slugState === "available" ? "text-success" : slugState === "taken" || slugState === "error" ? "text-danger" : "text-muted-foreground"}`}>
                 {slugState === "available" && <Check className="mr-1 inline" size={15} />}{customerSlugMessage(data.slug, slugState)}
               </p>
@@ -484,24 +490,25 @@ function CustomerOnboardingWizard() {
           </>}
 
           {step === 4 && <>
-            <h1 className="text-3xl font-semibold tracking-[-0.04em]">Review your website details</h1>
-            <p className="mt-2 text-sm leading-6 text-muted-foreground">{copy.review.intro}</p>
-            <section aria-labelledby="wizard-designs-heading" className="mt-7 rounded-card border border-border bg-muted/30 p-4 text-sm leading-6"><h2 className="font-semibold text-foreground" id="wizard-designs-heading">{copy.designs.title}</h2><p className="mt-1 text-muted-foreground">{copy.designs.intro}</p><p className="mt-1 text-muted-foreground">{copy.designs.later}</p></section>
+            <h1 className="au-title">Choose a design.</h1>
+            <p className="au-lead">{copy.review.intro}</p>
+            <section aria-labelledby="wizard-designs-heading" className="mt-7 rounded-[18px] bg-background p-4 text-sm leading-6"><h2 className="font-semibold text-foreground" id="wizard-designs-heading">{copy.designs.title}</h2><p className="mt-1 text-muted-foreground">{copy.designs.intro}</p><p className="mt-1 text-muted-foreground">{copy.designs.later}</p></section>
             <div className="mt-5" data-guide="design"><TemplatePickerErrorBoundary><TemplatePicker value={templateId} categoryFilter={data.businessType === "restaurant" ? "restaurant" : data.businessType === "personal" ? "personal" : data.businessType === "e-commerce" ? "e-commerce" : "cafe-bakery"} description="Choose a design" catalogValue={catalogTemplateId} onSelectCatalog={(id) => { setCatalogTemplateId(id); setGeneratedTemplateId(undefined); guide.complete("design"); }} onChange={(id) => { setTemplateId(id); setCatalogTemplateId(undefined); setGeneratedTemplateId(undefined); guide.complete("design"); }} selectedGeneratedTemplateId={generatedTemplateId} onSelectGenerated={(id) => { setGeneratedTemplateId(id); setCatalogTemplateId(undefined); guide.complete("design"); }} generatedTemplates={generatedTemplates} recommended={recommended}/></TemplatePickerErrorBoundary></div>
-            <dl className="mt-7 divide-y divide-border rounded-card border border-border bg-card px-5">
+            <dl className="mt-7 divide-y divide-border rounded-[18px] border border-border px-5">
               {[["Business", data.businessName], ["Website type", websiteTypeLabel(categoryForBusinessType(data.businessType))], ["Description", data.description], ["Phone", data.phone || "Not added"], ["Email", data.email || "Not added"], ["Address", data.address || "Not added"], ["Website address", `/site/${data.slug}`]].map(([label, value]) => <div className="grid gap-1 py-4 sm:grid-cols-[130px_1fr] sm:gap-4" key={label}><dt className="text-sm font-medium text-muted-foreground">{label}</dt><dd className="break-words text-sm font-medium text-foreground">{value}</dd></div>)}
             </dl>
             {typeState.needsConfirmation && <div data-guide="confirm"><WebsiteTypeConfirmation category={categoryForBusinessType(data.businessType)} checked={typeConfirmed} onChange={(checked) => { setTypeConfirmed(checked); if (checked) guide.complete("confirm"); }}/></div>}
             {typeDialogOpen && initialType && <ConfirmationDialog title={copy.confirmDialog.title(chosenTypeLabel)} description={copy.confirmDialog.body(websiteTypeLabel(initialType), chosenTypeLabel)} confirmLabel={copy.confirmDialog.confirm(chosenTypeLabel)} cancelLabel={copy.confirmDialog.cancel} busy={busy} onCancel={() => setTypeDialogOpen(false)} onConfirm={() => submit(true)}/>}
           </>}
 
-          {error && <p className="mt-5 rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-danger" role="alert">{error}</p>}
+          {error && <p className="mt-5 rounded-[17px] bg-danger-soft px-4 py-3 text-sm text-danger" role="alert">{error}</p>}
 
-          <div className="mt-8 flex flex-col-reverse gap-3 border-t border-border pt-6 sm:flex-row sm:justify-between">
-            {step > (createAnother ? 2 : 1) ? <button aria-hidden={guideControls || undefined} className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-control border border-border px-5 text-sm font-semibold text-muted-foreground hover:bg-muted disabled:opacity-60 ${guideControls ? "invisible" : ""}`} disabled={busy} onClick={() => void goBack()} type="button"><ArrowLeft size={16} /> Back</button> : <span />}
-            {step < 4 ? <button aria-hidden={(guideControls && step > 1) || undefined} className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-control bg-primary px-6 text-sm font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-60 ${guideControls && step > 1 ? "invisible" : ""}`} data-guide={step === 1 ? "welcome" : undefined} disabled={busy} onClick={() => void continueStep()} type="button">{busy ? "Saving…" : step === 1 ? "Begin setup" : "Continue"}<ArrowRight size={16} /></button> : <button className="inline-flex min-h-12 items-center justify-center gap-2 rounded-control bg-primary px-6 text-sm font-semibold text-primary-foreground hover:bg-primary-hover disabled:opacity-60" data-guide="create" disabled={busy} onClick={() => submit()} type="button">{busy ? copy.creating : copy.create}<Check size={16} /></button>}
+          <div className="au-nav">
+            {step > (createAnother ? 2 : 1) ? <button aria-hidden={guideControls || undefined} className={`au-submit au-submit-secondary ${guideControls ? "invisible" : ""}`} disabled={busy} onClick={() => void goBack()} type="button"><ArrowLeft size={16} /> Back</button> : null}
+            {step < 4 ? <button aria-hidden={(guideControls && step > 1) || undefined} className={`au-submit ${guideControls && step > 1 ? "invisible" : ""}`} data-guide={step === 1 ? "welcome" : undefined} disabled={busy} onClick={() => void continueStep()} type="button">{busy ? "Saving…" : step === 1 ? "Begin setup" : "Continue"}<ArrowRight size={16} /></button> : <button className="au-submit" data-guide="create" disabled={busy} onClick={() => submit()} type="button">{busy ? copy.creating : copy.create}<Check size={16} /></button>}
           </div>
-        </section>
+        </div></section>
+        <AuthAside line="Your website." templateId={catalogTemplateId ?? recommendedId} title={data.businessName?.trim() || "Your business."} />
       </main>
       {guide.open && guide.step && <GuidedTour closeLabel={guideCopy.hide} countLabel={guideCopy.count} index={Math.max(0, guideSteps.indexOf(guide.step))} interactive label={guideCopy.label} narrow={narrow} onClose={(outcome) => (outcome === "completed" ? guide.finish() : guide.hide())} onIndexChange={(index) => guide.goTo(guideSteps[index])} showBar={false} steps={tourSteps} />}
     </div>

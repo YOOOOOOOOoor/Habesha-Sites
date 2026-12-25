@@ -62,7 +62,7 @@ test("approved and cancelled plan-change badges use neutral theme tokens", () =>
   const approved = html.match(/<li[^>]*>[\s\S]*?Approved[\s\S]*?<\/li>/u)?.[0] ?? "";
   const cancelled = html.match(/<li[^>]*>[\s\S]*?Cancelled[\s\S]*?<\/li>/u)?.[0] ?? "";
   for (const badge of [approved, cancelled]) {
-    assert.ok(badge.includes("border-border bg-muted"));
+    assert.ok(badge.includes("border-transparent bg-muted"));
     assert.ok(badge.includes("text-secondary-foreground"));
     assert.doesNotMatch(badge, /bg-emerald|text-emerald/u);
   }

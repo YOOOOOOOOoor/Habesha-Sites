@@ -111,3 +111,92 @@
 
 .restaurant-modern .rm-button--dark { background: var(--restaurant-ink); }
 .restaurant-modern .rm-header-cta { background: var(--restaurant-primary, var(--restaurant-ink)); }
+
+/* Good Company: spacing, readable accents and the parts that had no styles.
+   The shared `.restaurant-shell` resets outrank the plain `.rm-*` rules above, so these carry both shell classes. */
+.restaurant-shell.restaurant-modern {
+  /* The accent (lime by default) is a surface colour; words and small marks on light surfaces use this one. */
+  --rm-pop: color-mix(in srgb, var(--restaurant-primary, var(--restaurant-accent)) 78%, var(--restaurant-ink));
+  --rm-on-accent: color-mix(in srgb, var(--restaurant-ink) 82%, var(--restaurant-accent));
+}
+.restaurant-shell.restaurant-modern :is(.rm-eyebrow, .restaurant-rating) { color: var(--rm-pop); }
+.restaurant-shell.restaurant-modern :is(.rm-inline-link, .rm-menu-jump, .rm-menu-callout) span { color: var(--rm-pop); }
+.restaurant-shell.restaurant-modern .rm-dish-copy > div > p { color: var(--rm-pop); }
+.restaurant-shell.restaurant-modern .rm-header nav a:is(:hover, [aria-current="page"]) { color: var(--rm-pop); }
+.restaurant-shell.restaurant-modern .rm-splash .rm-eyebrow { color: color-mix(in srgb, var(--restaurant-accent) 75%, white); }
+.restaurant-shell.restaurant-modern .rm-page-banner :is(.rm-eyebrow, p) { color: var(--rm-on-accent); }
+.restaurant-shell.restaurant-modern .rm-page-banner h1 { color: var(--restaurant-ink); }
+.restaurant-shell.restaurant-modern .rm-intro-shape { background: none; color: var(--restaurant-accent); line-height: 1; }
+
+.restaurant-shell.restaurant-modern .rm-hero h1 { max-width: 13ch; margin: 1.1rem 0 1.4rem; font-size: clamp(3.5rem, 6vw, 6.5rem); }
+.restaurant-shell.restaurant-modern :is(.rm-intro, .rm-chef, .rm-gallery-preview) h2 { margin: .8rem 0 1.1rem; }
+.restaurant-shell.restaurant-modern .rm-intro h2 { margin-inline: auto; }
+.restaurant-shell.restaurant-modern .rm-intro > p:not(.rm-eyebrow) { margin-inline: auto; }
+.restaurant-shell.restaurant-modern .rm-section-heading h2 { margin: .8rem 0 0; }
+.restaurant-shell.restaurant-modern .rm-splash h2 { margin: 1rem 0; }
+.restaurant-shell.restaurant-modern .rm-dish-copy h3 { margin-top: .3rem; line-height: 1.12; }
+.restaurant-shell.restaurant-modern .rm-footer h2 { margin-left: .7rem; }
+.restaurant-shell.restaurant-modern .rm-footer .rm-brand-symbol { display: inline-grid; vertical-align: middle; }
+.restaurant-shell.restaurant-modern .rm-footer p { margin-top: .8rem; }
+.restaurant-shell.restaurant-modern :is(.rm-page-banner, .rm-page-heading, .rm-about-hero, .rm-item-info, .rm-contact-copy) h1 { margin: 1rem 0 1.25rem; }
+.restaurant-shell.restaurant-modern .rm-item-info h1 { font-size: clamp(3rem, 5.2vw, 5.25rem); }
+.restaurant-shell.restaurant-modern .rm-menu-category-heading h2 { margin: .4rem 0 .6rem; }
+.restaurant-shell.restaurant-modern .rm-about-grid h2 { margin: 1rem 0; }
+.restaurant-shell.restaurant-modern .rm-team-card h2 { margin: .5rem 0 .6rem; }
+.restaurant-shell.restaurant-modern .rm-item-reviews > p { margin: .6rem 0 1.5rem; font-size: .95rem; }
+.restaurant-modern .rm-contact-art > span { right: auto; left: 1rem; }
+@media (min-width: 901px) {
+  /* Rows of two that fill the width, then one wide photo. */
+  .restaurant-modern .rm-gallery-tile { height: 25rem; }
+  .restaurant-modern .rm-gallery-tile--2 { grid-column: span 5; }
+  .restaurant-modern .rm-gallery-tile--4 { grid-column: 1 / -1; }
+}
+.restaurant-shell.restaurant-modern .rm-empty { padding: 1.5rem; border: 1px dashed var(--restaurant-rule); border-radius: 1rem; background: var(--restaurant-panel); color: var(--restaurant-muted); }
+
+/* Reviews on a dish page (the shared widget is styled only for cafés elsewhere). */
+.restaurant-modern .restaurant-reviews .public-review-panel { width: auto; margin: 0; padding: clamp(1.25rem, 3vw, 2.25rem); border: 1px solid var(--restaurant-rule); border-radius: 1.4rem; background: var(--restaurant-panel); color: var(--restaurant-ink); }
+.restaurant-modern .restaurant-reviews .public-review-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.25rem; }
+.restaurant-shell.restaurant-modern .restaurant-reviews .public-review-heading h2 { font-size: clamp(1.4rem, 2.4vw, 1.8rem); letter-spacing: -.04em; line-height: 1.1; }
+.restaurant-shell.restaurant-modern .restaurant-reviews .public-review-eyebrow { margin-bottom: .4rem; color: var(--rm-pop); font-size: .8rem; font-weight: 700; }
+.restaurant-shell.restaurant-modern .restaurant-reviews .public-review-summary { margin: .5rem 0 1rem; color: var(--restaurant-muted); font-size: .95rem; }
+.restaurant-modern .restaurant-reviews .public-review-summary strong { color: var(--restaurant-ink); font-size: 1.3rem; }
+.restaurant-modern .restaurant-reviews :is(.public-review-add, .public-review-submit) { min-height: 46px; padding: 0 1.35rem; border: 0; border-radius: 999px; background: var(--restaurant-ink); color: var(--restaurant-paper); font: 700 .85rem/1 var(--restaurant-body-font, "DM Sans", sans-serif); cursor: pointer; transition: transform .2s, box-shadow .2s; }
+.restaurant-modern .restaurant-reviews :is(.public-review-add, .public-review-submit):hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 10px 20px color-mix(in srgb, var(--restaurant-ink) 18%, transparent); }
+.restaurant-modern .restaurant-reviews .public-review-add[aria-expanded="true"] { background: transparent; color: var(--restaurant-ink); box-shadow: inset 0 0 0 1.5px var(--restaurant-ink); }
+.restaurant-modern .restaurant-reviews .public-review-card { margin-top: .75rem; padding: 1.2rem 1.35rem; border: 1px solid var(--restaurant-rule); border-radius: 1rem; background: var(--restaurant-paper); color: var(--restaurant-ink); }
+.restaurant-modern .restaurant-reviews .public-review-card-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+.restaurant-modern .restaurant-reviews .public-review-stars { color: var(--rm-pop); letter-spacing: .1em; }
+.restaurant-modern .restaurant-reviews time { font-size: .82rem; }
+.restaurant-shell.restaurant-modern .restaurant-reviews .public-review-body { margin: .7rem 0; color: var(--restaurant-ink); line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.restaurant-modern .restaurant-reviews .public-review-name { font-size: .88rem; font-weight: 700; }
+.restaurant-modern .restaurant-reviews .public-review-empty { padding: 1.35rem; border: 1px dashed color-mix(in srgb, var(--restaurant-muted) 45%, var(--restaurant-rule)); border-radius: 1rem; background: var(--restaurant-paper); color: var(--restaurant-muted); }
+.restaurant-modern .restaurant-reviews .public-review-form { display: grid; max-width: 44rem; gap: .5rem; margin-top: 1.25rem; padding: clamp(1.1rem, 3vw, 1.6rem); border: 1px solid var(--restaurant-rule); border-radius: 1rem; background: var(--restaurant-paper); }
+.restaurant-modern .restaurant-reviews .public-review-form h3 { font-size: 1.25rem; letter-spacing: -.03em; line-height: 1.15; }
+.restaurant-shell.restaurant-modern .restaurant-reviews .public-review-form > div > p { margin: .35rem 0 .4rem; color: var(--restaurant-muted); font-size: .9rem; }
+.restaurant-modern .restaurant-reviews .public-review-form label { margin-top: .5rem; font-size: .9rem; font-weight: 700; }
+.restaurant-modern .restaurant-reviews .public-review-form label span { color: var(--restaurant-muted); font-weight: 400; }
+.restaurant-modern .restaurant-reviews .public-review-form :is(input, select, textarea) { width: 100%; min-height: 46px; padding: .7rem .9rem; border: 1px solid color-mix(in srgb, var(--restaurant-muted) 45%, var(--restaurant-rule)); border-radius: .75rem; background: var(--restaurant-panel); color: var(--restaurant-ink); font: 400 1rem/1.5 var(--restaurant-body-font, "DM Sans", sans-serif); }
+.restaurant-modern .restaurant-reviews .public-review-form textarea { min-height: 8rem; resize: vertical; }
+.restaurant-modern .restaurant-reviews .public-review-form :is(input, select, textarea):focus { outline: 2px solid var(--rm-pop); outline-offset: 1px; }
+.restaurant-modern .restaurant-reviews .public-review-submit { justify-self: start; margin-top: .75rem; }
+.restaurant-modern .restaurant-reviews .public-review-submit:disabled { cursor: wait; opacity: .7; }
+.restaurant-shell.restaurant-modern .restaurant-reviews :is(.public-review-success, .public-review-alert) { margin-top: 1rem; padding: .85rem 1.1rem; border: 1px solid var(--restaurant-rule); border-radius: .75rem; background: var(--restaurant-paper); font-size: .92rem; }
+
+/* Questions and guests' words on the homepage. */
+.restaurant-shell.restaurant-modern .rm-home-copy h2 { margin: .6rem 0 1.75rem; font-size: clamp(2.2rem, 4.4vw, 4rem); }
+.restaurant-modern .rm-home-copy details { max-width: 58rem; border-top: 1px solid var(--restaurant-rule); }
+.restaurant-modern .rm-home-copy details:last-of-type { border-bottom: 1px solid var(--restaurant-rule); }
+.restaurant-modern .rm-home-copy summary { padding: 1.1rem 0; font-weight: 700; cursor: pointer; }
+.restaurant-shell.restaurant-modern .rm-home-copy details p { max-width: 44rem; padding-bottom: 1.2rem; color: var(--restaurant-muted); }
+.restaurant-modern #rm-testimonials { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 1rem; }
+.restaurant-modern #rm-testimonials h2 { grid-column: 1 / -1; margin-bottom: .75rem; }
+.restaurant-modern #rm-testimonials blockquote { display: flex; flex-direction: column; justify-content: space-between; gap: 1.25rem; margin: 0; padding: 1.5rem; border-radius: 1rem; background: var(--restaurant-panel); }
+.restaurant-shell.restaurant-modern #rm-testimonials blockquote p { font-size: 1.1rem; line-height: 1.55; }
+.restaurant-modern #rm-testimonials blockquote footer { color: var(--restaurant-muted); font-size: .85rem; font-weight: 700; }
+
+@media (max-width: 600px) {
+  .restaurant-shell.restaurant-modern .rm-hero h1 { max-width: 9ch; font-size: clamp(3.4rem, 16vw, 5.6rem); }
+  .restaurant-shell.restaurant-modern .rm-item-info h1 { font-size: clamp(2.6rem, 12vw, 4rem); }
+  .restaurant-shell.restaurant-modern .restaurant-reviews .public-review-heading { flex-direction: column; align-items: stretch; }
+  .restaurant-shell.restaurant-modern .restaurant-reviews .public-review-card-heading { flex-direction: row; align-items: center; }
+}

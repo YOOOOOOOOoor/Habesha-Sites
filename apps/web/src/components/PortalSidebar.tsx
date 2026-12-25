@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { PanelLeft } from "lucide-react";
 
 /** Shared by the admin and customer portals; read before first paint by public/theme-init.js. */
 export const PORTAL_SIDEBAR_STORAGE_KEY = "ethio-sidebar";
@@ -15,7 +15,7 @@ function isTypingTarget(target: EventTarget | null) {
 }
 
 /**
- * Desktop sidebar state: remembered across visits and pages, toggled by the edge
+ * Desktop sidebar state: remembered across visits and pages, toggled by the header
  * button or the "[" key (ignored while typing or with a modifier key held).
  */
 export function usePortalSidebarCollapsed(): [boolean, () => void] {
@@ -38,10 +38,10 @@ export function usePortalSidebarCollapsed(): [boolean, () => void] {
   return [collapsed, toggle];
 }
 
-/** Small round control on the sidebar's right edge. */
+/** Round control at the start of the header; hidden below 1024px, where the drawer replaces the sidebar. */
 export function PortalSidebarToggle({ collapsed, onToggle, controls, "aria-label": ariaLabel }: { collapsed: boolean; onToggle: () => void; controls: string; "aria-label": string }) {
-  return <button aria-controls={controls} aria-expanded={!collapsed} aria-label={ariaLabel} className="portal-sidebar-toggle" data-kbd="[" data-tip={collapsed ? "Expand sidebar" : "Collapse sidebar"} data-tip-always="" onClick={onToggle} type="button">
-    {collapsed ? <ChevronRight aria-hidden="true" size={14} strokeWidth={2.2}/> : <ChevronLeft aria-hidden="true" size={14} strokeWidth={2.2}/>}
+  return <button aria-controls={controls} aria-expanded={!collapsed} aria-label={ariaLabel} className="portal-circle portal-toggle" onClick={onToggle} title={collapsed ? "Expand sidebar ([)" : "Collapse sidebar ([)"} type="button">
+    <PanelLeft aria-hidden="true" size={19} strokeWidth={1.8}/>
   </button>;
 }
 

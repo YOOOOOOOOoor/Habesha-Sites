@@ -1,10 +1,26 @@
 import { useState, type FormEvent } from "react";
 import { apiClient } from "@/lib/apiClient";
-import { buttonClassName } from "@/components/ui/button";
+import { AuthFrame } from "@/features/auth/AuthFrame";
+import { FormAlert, PasswordField, SubmitButton } from "@/features/auth/authUi";
 
 export function CustomerActivationPage() {
   const [token, setToken] = useState(() => typeof window === "undefined" ? "" : new URLSearchParams(window.location.hash.slice(1)).get("token") ?? ""); const [password, setPassword] = useState(""); const [confirm, setConfirm] = useState("");
   const [status, setStatus] = useState<"ready" | "busy" | "success" | "error">("ready"); const [message, setMessage] = useState("");
   const submit = async (e: FormEvent) => { e.preventDefault(); if (password !== confirm) { setMessage("Passwords do not match."); return; } if (password.length < 12) { setMessage("Use at least 12 characters for your password."); return; } setStatus("busy"); try { await apiClient.post("/customer/activate", { token, password }); if (window.location.hash) window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}`); setStatus("success"); setMessage("Your account is activated. You can now sign in."); } catch (err) { setStatus("error"); setMessage(err instanceof Error ? err.message : "This link is invalid, expired, or already used. Ask your administrator for a replacement."); } };
-  return <main className="platform-auth flex min-h-screen items-center justify-center bg-background px-5 py-12 text-foreground sm:px-8"><section className="w-full max-w-md rounded-card border border-border bg-card p-6 shadow-raised sm:p-8"><p className="text-[13px] font-medium text-brass-strong">Customer account</p><h1 className="mt-1.5 text-2xl font-semibold tracking-[-0.02em]">Set your password</h1>{status === "success" ? <div className="mt-5"><p className="rounded-control border border-success/30 bg-success-soft p-3 text-sm leading-6 text-foreground" role="status">{message}</p><a className={buttonClassName({ size: "lg", className: "mt-4 w-full" })} href="/login">Sign in</a></div> : !token ? <p role="alert" className="mt-5 rounded-control border border-danger/30 bg-danger-soft p-3 text-sm text-danger">Activation link is missing. Ask your administrator to send a replacement.</p> : <form className="mt-6 grid gap-4" onSubmit={submit}><label className="block text-[13px] font-medium text-foreground">New password<input required minLength={12} type="password" autoComplete="new-password" className="mt-1.5 block min-h-11 w-full rounded-control border border-border-strong bg-card px-3 text-sm font-normal text-foreground shadow-raised outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25" value={password} onChange={e => setPassword(e.target.value)} /></label><label className="block text-[13px] font-medium text-foreground">Confirm password<input required minLength={12} type="password" autoComplete="new-password" className="mt-1.5 block min-h-11 w-full rounded-control border border-border-strong bg-card px-3 text-sm font-normal text-foreground shadow-raised outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25" value={confirm} onChange={e => setConfirm(e.target.value)} /></label>{message && <p className="rounded-control border border-danger/30 bg-danger-soft px-3 py-2.5 text-sm text-danger" role={status === "error" ? "alert" : "status"}>{message}</p>}<button disabled={status === "busy"} className={buttonClassName({ size: "lg", className: "w-full" })}>{status === "busy" ? "Activating?" : "Set password"}</button></form>}</section></main>;
+  return (
+    <AuthFrame labelledBy="activation-heading">
+      <h1 className="au-title" id="activation-heading">{status === "success" ? "You’re all set." : "Choose a password."}</h1>
+      <p className="au-lead" role="status">{status === "success" ? message : "This activates your customer account."}</p>
+      <div className="au-stack">
+        {status === "success" ? <a className="au-submit" href="/login">Sign in</a>
+          : !token ? <FormAlert>Activation link is missing. Ask your administrator to send a replacement.</FormAlert>
+          : <form className="au-form" onSubmit={submit}>
+            <PasswordField autoComplete="new-password" hint="Use 12–128 characters." id="activation-password" label="New password" maxLength={128} minLength={12} onChange={setPassword} value={password} />
+            <PasswordField autoComplete="new-password" id="activation-confirm" label="Confirm password" maxLength={128} minLength={12} onChange={setConfirm} value={confirm} />
+            {message && <FormAlert>{message}</FormAlert>}
+            <SubmitButton busy={status === "busy"} busyLabel="Activating…">Set password</SubmitButton>
+          </form>}
+      </div>
+    </AuthFrame>
+  );
 }

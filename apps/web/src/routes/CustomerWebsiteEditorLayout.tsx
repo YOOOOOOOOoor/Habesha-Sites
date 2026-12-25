@@ -40,7 +40,7 @@ export function CustomerWebsiteEditorLayout() {
   />;
 
   return <div className="customer-editor-portal flex h-dvh min-h-0 min-w-0 overflow-hidden bg-background text-foreground">
-    <aside aria-label="Customer workspace navigation" className="hidden w-[4.5rem] shrink-0 flex-col border-r border-border bg-card lg:flex">
+    <aside aria-label="Customer workspace navigation" className="portal-sidebar--collapsed hidden w-[4.5rem] shrink-0 flex-col border-r border-border bg-sidebar p-2.5 lg:flex">
       <div className="flex min-h-12 items-center justify-center"><Link aria-label="Ethio Sites home" className="rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" to="/"><PortalBrandMark brand /></Link></div>
       <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">{navigation(true)}</div>
     </aside>
@@ -51,9 +51,9 @@ export function CustomerWebsiteEditorLayout() {
       </header>
       <main className="min-h-0 min-w-0 flex-1 overflow-hidden"><Outlet /></main>
     </div>
-    {mobileNavigationOpen && <div className="fixed inset-0 z-[70] lg:hidden"><button aria-label="Close customer navigation" className="absolute inset-0 bg-black/45" onClick={() => setMobileNavigationOpen(false)} type="button"/><div aria-label="Customer navigation menu" aria-modal="true" className="absolute inset-y-0 left-0 flex w-[min(20rem,88vw)] min-w-0 flex-col overflow-x-hidden overflow-y-auto border-r border-border bg-card shadow-overlay" id="customer-editor-navigation-drawer" role="dialog">
+    {mobileNavigationOpen && <div className="fixed inset-0 z-[70] lg:hidden"><button aria-label="Close customer navigation" className="absolute inset-0 bg-black/45" onClick={() => setMobileNavigationOpen(false)} type="button"/><div aria-label="Customer navigation menu" aria-modal="true" className="absolute inset-y-0 left-0 flex w-[min(20rem,88vw)] min-w-0 flex-col overflow-x-hidden overflow-y-auto border-r border-border bg-sidebar shadow-overlay" id="customer-editor-navigation-drawer" role="dialog">
       <div className="flex min-h-14 items-center justify-between border-b border-border px-5"><p className="text-sm font-semibold">Customer menu</p><button aria-label="Close customer navigation" className="inline-flex size-10 items-center justify-center rounded-lg text-secondary-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" onClick={() => setMobileNavigationOpen(false)} type="button"><X aria-hidden="true" size={18}/></button></div>
-      <div className="min-h-0 flex-1">{navigation(false, () => setMobileNavigationOpen(false))}</div>
+      <div className="min-h-0 flex-1 p-3">{navigation(false, () => setMobileNavigationOpen(false))}</div>
     </div></div>}
   </div>;
 }
