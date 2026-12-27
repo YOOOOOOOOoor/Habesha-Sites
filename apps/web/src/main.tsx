@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import "@vitejs/plugin-react/preamble";
 import { createRoot, hydrateRoot } from "react-dom/client";
+import { inject } from "@vercel/analytics";
 import { AppProviders } from "@/app/providers/AppProviders";
 import { AppRouter } from "@/app/router/AppRouter";
 import "@/styles/global.css";
@@ -12,6 +13,9 @@ import "@/styles/publicEntranceReveal.css";
 import { revealWhenPublicStylesReady } from "@/publicSiteStyleReadiness";
 import { PublicWebsiteDataSchema } from "@habesha/contracts";
 import type { PublicWebsiteData } from "@/templates/cafe/publicWebsiteData";
+
+// Initialize Vercel Web Analytics
+inject();
 
 const rootElement = document.getElementById("root");
 
