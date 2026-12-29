@@ -59,7 +59,7 @@ export function bestYearlySaving(pricing: PublicPrice[], planKeys: PlanKey[]) {
 
 /** The type a payment was priced for. */
 export function paymentWebsiteType(payment: PaymentRequest): AccountCategoryKey | undefined {
-  return payment.accountCategoryKey ?? payment.pricingSnapshot?.accountCategoryKey ?? undefined;
+  return payment.accountCategoryKey ?? payment.pricingSnapshot?.websiteCategoryKey ?? payment.pricingSnapshot?.accountCategoryKey ?? undefined;
 }
 
 /** Admin review line: the website type a payment was priced for, and which price applied. */

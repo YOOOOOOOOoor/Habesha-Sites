@@ -17,7 +17,7 @@ export async function enforceCustomerLifecycle(customerId: string, tx: DatabaseQ
               ELSE lifecycle.subscription_expires_at+interval '168 hours'<=transaction_timestamp() END) AS subscription_grace_ended,
        (lifecycle.trial_expires_at IS NOT NULL AND lifecycle.trial_expires_at<=transaction_timestamp()) AS trial_expired
        FROM public.customer_lifecycles lifecycle JOIN public.users customer ON customer.id=lifecycle.customer_id
-       JOIN public.customer_subscriptions subscription ON subscription.customer_id=lifecycle.customer_id
+       JOIN public.customer_subscriptions subscription ON subscription.customer_id=lifecycle.customer_id AND subscription.website_id IS NULL
        WHERE lifecycle.customer_id=$1 FOR UPDATE OF lifecycle,subscription`,[customerId]);
   const row=result.rows[0];
   if(!row) throw new ApiError(503,"CUSTOMER_LIFECYCLE_UNAVAILABLE","Customer access status could not be loaded.");
@@ -28,7 +28,7 @@ export async function enforceCustomerLifecycle(customerId: string, tx: DatabaseQ
       `SELECT scheduled_downgrade_plan_key AS plan_key,scheduled_downgrade_effective_at AS effective_at,
         lifecycle.subscription_started_at AS started_at,lifecycle.subscription_expires_at AS expires_at
        FROM public.customer_subscriptions subscription JOIN public.customer_lifecycles lifecycle USING(customer_id)
-       WHERE subscription.customer_id=$1 AND subscription.scheduled_downgrade_plan_key IS NOT NULL
+       WHERE subscription.customer_id=$1 AND subscription.website_id IS NULL AND subscription.scheduled_downgrade_plan_key IS NOT NULL
          AND subscription.scheduled_downgrade_applied_at IS NULL
          AND subscription.scheduled_downgrade_effective_at<=transaction_timestamp()
          AND NOT EXISTS(SELECT 1 FROM public.customer_subscription_periods current_period
@@ -41,7 +41,7 @@ export async function enforceCustomerLifecycle(customerId: string, tx: DatabaseQ
     if(scheduled){
       await tx.query("UPDATE public.customer_plan_assignments SET plan_key=$2,assigned_at=$3,updated_at=clock_timestamp() WHERE user_id=$1",[customerId,scheduled.plan_key,scheduled.effective_at]);
       // Retain the schedule snapshot as historical state; the applied timestamp makes it non-pending.
-      await tx.query("UPDATE public.customer_subscriptions SET plan_key=$2,scheduled_downgrade_applied_at=clock_timestamp(),updated_at=clock_timestamp() WHERE customer_id=$1",[customerId,scheduled.plan_key]);
+      await tx.query("UPDATE public.customer_subscriptions SET plan_key=$2,scheduled_downgrade_applied_at=clock_timestamp(),updated_at=clock_timestamp() WHERE customer_id=$1 AND website_id IS NULL",[customerId,scheduled.plan_key]);
       const applied=await tx.query<{id:string}>("INSERT INTO public.customer_subscription_events(customer_id,plan_key,event_type,started_at,expires_at,actor_customer_user_id,reason) VALUES($1::uuid,$2::text,'downgraded',$3::timestamptz,$4::timestamptz,$1::uuid,'Scheduled downgrade became effective at paid period expiry.') RETURNING id",[customerId,scheduled.plan_key,scheduled.started_at,scheduled.expires_at]);
       if(applied.rows[0])await createCustomerNotificationOnce(tx,{userId:customerId,type:"subscription_downgrade_applied",title:"Scheduled downgrade applied",message:"Your scheduled plan change is now active.",targetPath:"/customer/subscription",sourceEventType:"subscription.downgrade_applied",sourceEventId:applied.rows[0].id});
     }
@@ -51,18 +51,18 @@ export async function enforceCustomerLifecycle(customerId: string, tx: DatabaseQ
       `UPDATE public.customer_lifecycles SET subscription_state='grace',updated_at=clock_timestamp()
        WHERE customer_id=$1 AND subscription_state='active' AND subscription_expires_at IS NOT NULL
          AND subscription_expires_at<=clock_timestamp() AND subscription_expires_at+interval '168 hours'>clock_timestamp()
-         AND EXISTS(SELECT 1 FROM public.customer_subscriptions WHERE customer_id=$1 AND plan_key<>'test_plan')
+         AND EXISTS(SELECT 1 FROM public.customer_subscriptions WHERE customer_id=$1 AND website_id IS NULL AND plan_key<>'test_plan')
        RETURNING subscription_started_at,subscription_expires_at`,[customerId]);
     if(transitioned.rows[0]){
       const event=await tx.query<{id:string}>(`INSERT INTO public.customer_subscription_events(customer_id,plan_key,event_type,started_at,expires_at)
         SELECT $1::uuid,period.plan_key,'grace_started',$2::timestamptz,$3::timestamptz FROM public.customer_subscriptions subscription
         JOIN public.customer_subscription_periods period ON period.id=subscription.current_period_id
-        WHERE subscription.customer_id=$1 RETURNING id`,[customerId,transitioned.rows[0].subscription_started_at,transitioned.rows[0].subscription_expires_at]);
-      await tx.query("UPDATE public.customer_subscriptions SET status='grace',updated_at=clock_timestamp() WHERE customer_id=$1",[customerId]);
+        WHERE subscription.customer_id=$1 AND subscription.website_id IS NULL RETURNING id`,[customerId,transitioned.rows[0].subscription_started_at,transitioned.rows[0].subscription_expires_at]);
+      await tx.query("UPDATE public.customer_subscriptions SET status='grace',updated_at=clock_timestamp() WHERE customer_id=$1 AND website_id IS NULL",[customerId]);
       if(event.rows[0]) await tx.query(`INSERT INTO public.customer_subscription_event_period_links(event_id,period_id,customer_id,plan_key)
         SELECT $1,period.id,$2,period.plan_key FROM public.customer_subscriptions subscription
         JOIN public.customer_subscription_periods period ON period.id=subscription.current_period_id
-        WHERE subscription.customer_id=$2 ON CONFLICT(event_id) DO NOTHING`,[event.rows[0].id,customerId]);
+        WHERE subscription.customer_id=$2 AND subscription.website_id IS NULL ON CONFLICT(event_id) DO NOTHING`,[event.rows[0].id,customerId]);
       const graceEndsAt = new Date(new Date(transitioned.rows[0].subscription_expires_at).getTime() + 168 * 60 * 60 * 1000);
       if(event.rows[0])await createCustomerNotificationOnce(tx,{userId:customerId,type:"subscription_grace_started",title:"Subscription grace period started",message:`Your paid period ended on ${formatCustomerUtcDate(transitioned.rows[0].subscription_expires_at)}. Your public website stays online until ${formatCustomerUtcDate(graceEndsAt)}, but editing and publishing are paused. Renew before then to restore paid access.`,targetPath:"/customer/subscription",sourceEventType:"subscription.grace_started",sourceEventId:event.rows[0].id});
       row.subscription_state="grace";
@@ -72,7 +72,7 @@ export async function enforceCustomerLifecycle(customerId: string, tx: DatabaseQ
     const transitioned=await tx.query<{subscription_started_at:Date|string|null;subscription_expires_at:Date|string}>(
       `UPDATE public.customer_lifecycles SET subscription_state='expired',updated_at=clock_timestamp()
        WHERE customer_id=$1 AND subscription_state IN ('active','grace') AND subscription_expires_at IS NOT NULL
-         AND EXISTS(SELECT 1 FROM public.customer_subscriptions subscription WHERE subscription.customer_id=$1
+         AND EXISTS(SELECT 1 FROM public.customer_subscriptions subscription WHERE subscription.customer_id=$1 AND subscription.website_id IS NULL
            AND ((subscription.plan_key='test_plan' AND subscription_expires_at<=clock_timestamp())
              OR (subscription.plan_key<>'test_plan' AND subscription_expires_at+interval '168 hours'<=clock_timestamp())))
        RETURNING subscription_started_at,subscription_expires_at`,[customerId]);
@@ -81,12 +81,12 @@ export async function enforceCustomerLifecycle(customerId: string, tx: DatabaseQ
       const event=await tx.query<{id:string}>(`INSERT INTO public.customer_subscription_events(customer_id,plan_key,event_type,started_at,expires_at)
         SELECT $1::uuid,period.plan_key,'expired',$2::timestamptz,$3::timestamptz FROM public.customer_subscriptions subscription
         JOIN public.customer_subscription_periods period ON period.id=subscription.current_period_id
-        WHERE subscription.customer_id=$1 RETURNING id`,[customerId,expired.subscription_started_at,expired.subscription_expires_at]);
-      await tx.query("UPDATE public.customer_subscriptions SET status='expired',updated_at=clock_timestamp() WHERE customer_id=$1",[customerId]);
+        WHERE subscription.customer_id=$1 AND subscription.website_id IS NULL RETURNING id`,[customerId,expired.subscription_started_at,expired.subscription_expires_at]);
+      await tx.query("UPDATE public.customer_subscriptions SET status='expired',updated_at=clock_timestamp() WHERE customer_id=$1 AND website_id IS NULL",[customerId]);
       if(event.rows[0]) await tx.query(`INSERT INTO public.customer_subscription_event_period_links(event_id,period_id,customer_id,plan_key)
         SELECT $1,period.id,$2,period.plan_key FROM public.customer_subscriptions subscription
         JOIN public.customer_subscription_periods period ON period.id=subscription.current_period_id
-        WHERE subscription.customer_id=$2
+        WHERE subscription.customer_id=$2 AND subscription.website_id IS NULL
         ON CONFLICT(event_id) DO NOTHING`,[event.rows[0].id,customerId]);
       const testPlan = row.subscription_plan_key === "test_plan";
       const graceEndedAt = new Date(new Date(expired.subscription_expires_at).getTime() + 168 * 60 * 60 * 1000);
@@ -135,7 +135,7 @@ export async function processDueCustomerLifecycles(
       WHERE (subscription_state='active' AND subscription_expires_at<=clock_timestamp())
          OR (subscription_state='grace' AND subscription_expires_at<=clock_timestamp()-interval '168 hours')
          OR (subscription_state='grace' AND subscription_expires_at<=clock_timestamp() AND EXISTS(
-           SELECT 1 FROM public.customer_subscriptions subscription WHERE subscription.customer_id=customer_lifecycles.customer_id AND subscription.plan_key='test_plan'))
+           SELECT 1 FROM public.customer_subscriptions subscription WHERE subscription.customer_id=customer_lifecycles.customer_id AND subscription.website_id IS NULL AND subscription.plan_key='test_plan'))
          OR (trial_state='active' AND trial_expires_at<=clock_timestamp())
       ORDER BY updated_at,customer_id LIMIT $1 FOR UPDATE SKIP LOCKED`, [batchSize]);
     for (const row of due.rows) await enforce(row.customer_id, tx);
@@ -146,7 +146,7 @@ export async function processDueCustomerLifecycles(
     // final cross-poll and cross-worker guard.
     const upcoming = await tx.query<{ customer_id: string; subscription_expires_at: Date | string }>(`SELECT lifecycle.customer_id,lifecycle.subscription_expires_at
       FROM public.customer_lifecycles lifecycle
-      JOIN public.customer_subscriptions subscription ON subscription.customer_id=lifecycle.customer_id
+      JOIN public.customer_subscriptions subscription ON subscription.customer_id=lifecycle.customer_id AND subscription.website_id IS NULL
       JOIN public.users customer ON customer.id=lifecycle.customer_id
       WHERE lifecycle.subscription_state='active' AND lifecycle.subscription_expires_at IS NOT NULL
         AND lifecycle.subscription_expires_at>clock_timestamp()
@@ -199,7 +199,7 @@ export async function grantCustomerTrial(customerId:string,adminId:string,input:
       "SELECT subscription_state,trial_state FROM public.customer_lifecycles WHERE customer_id=$1 FOR UPDATE",[customerId]);
     const lifecycle=customer.rows[0];
     if(!lifecycle)throw new ApiError(404,"CUSTOMER_NOT_FOUND","The customer lifecycle was not found.");
-    const paid=await tx.query<{status:string}>("SELECT status FROM public.customer_subscriptions WHERE customer_id=$1 FOR UPDATE",[customerId]);
+    const paid=await tx.query<{status:string}>("SELECT status FROM public.customer_subscriptions WHERE customer_id=$1 AND website_id IS NULL FOR UPDATE",[customerId]);
     const paidStatus=paid.rows[0]?.status;
     if(paidStatus==="active"||paidStatus==="grace")throw new ApiError(409,"TRIAL_SUBSCRIPTION_ACTIVE","An active or grace-period paid subscription blocks a trial.");
     // Resolve an elapsed active trial before deciding whether this is an allowed regrant.

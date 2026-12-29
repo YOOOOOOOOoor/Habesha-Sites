@@ -21,10 +21,10 @@ function fixture(options: { enabled?: boolean; owner?: boolean; ownerAccountActi
       if (sql.startsWith("INSERT INTO public.engagement_operation_limits")) rows = [{ attempt_count: 1 }];
       else if (sql.includes("SELECT site.id,owner.user_id owner_id")) rows = options.ownerAccountActive===false?[]:[{ id: websiteId, owner_id: ownerId }];
       else if (sql.startsWith("SELECT member.role,owner.user_id AS owner_id")) rows = options.ownerAccountActive===false?[]:[{role:"owner",owner_id:ownerId}];
-      else if (sql.includes("SELECT plan.plan_key, plan.display_name")) rows = [{ plan_key: "premium", display_name: "Premium" }];
-      else if (sql.startsWith("SELECT feature_key, value FROM public.customer_plan_entitlements")) {
-        rows = PLAN_ENTITLEMENT_FEATURES.map((feature) => ({ feature_key: feature.key, value: feature.key === "customer_reviews" ? options.enabled ?? true : feature.valueType === "boolean" ? false : null }));
-      } else if (sql.startsWith("SELECT DISTINCT ON (feature_key)")) rows = [];
+      else if (sql.startsWith("SELECT chosen.plan_key")) {
+        // Entitlements resolve per website: only this website and its owner match.
+        rows = values?.[0] === websiteId && values?.[1] === ownerId ? [{ plan_key: "premium", display_name: "Premium", customer_id: ownerId, feature_snapshot: Object.fromEntries(PLAN_ENTITLEMENT_FEATURES.map((feature) => [feature.key, feature.key === "customer_reviews" ? options.enabled ?? true : feature.valueType === "boolean" ? false : null])) }] : [];
+      } else if (sql.includes("FROM public.customer_plan_entitlement_overrides")) rows = [];
       else if (sql.includes("WITH published_menu AS")) rows = options.ratingRows ?? [];
       else if (sql.startsWith("SELECT id FROM public.website_products WHERE website_id=$1 AND id=$2")) rows = (options.productIds ?? []).includes(String(values?.[1])) ? [{ id: String(values?.[1]) }] : [];
       else if (sql.startsWith("SELECT menu_item->>'name' AS name")) rows = (options.menuItems ?? []).filter((item) => item.categoryId === values?.[1] && item.itemId === values?.[2]).map((item) => ({ name: item.name }));

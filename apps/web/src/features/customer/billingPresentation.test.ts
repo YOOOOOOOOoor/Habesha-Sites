@@ -49,6 +49,7 @@ test("renewal notice appears only when the next price differs from the price pai
   assert.equal(paymentPriceBasis({ accountCategoryKey: "restaurant", pricingSnapshot: { priceSource: "category" } } as PaymentRequest), "Restaurant · Restaurant price");
   assert.equal(paymentPriceBasis({ accountCategoryKey: "cafe-bakery", pricingSnapshot: { priceSource: "default" } } as PaymentRequest), "Café & Bakery · default price");
   assert.equal(paymentPriceBasis({ accountCategoryKey: "personal", pricingSnapshot: null } as PaymentRequest), "Personal");
+  assert.equal(paymentPriceBasis({ websiteId: "00000000-0000-4000-8000-000000000001", pricingSnapshot: { websiteCategoryKey:"e-commerce", priceSource:"category" } } as PaymentRequest), "E-commerce · E-commerce price");
   assert.equal(paymentPriceBasis({ accountCategoryKey: null, pricingSnapshot: null } as PaymentRequest), "Not recorded (default price)");
 });
 

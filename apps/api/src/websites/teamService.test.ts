@@ -9,7 +9,7 @@ import { acceptWebsiteInvitation, createWebsiteInvitation, getWebsiteInvitationL
 
 const websiteId="0e8bcedc-32eb-48d0-a8bb-5427c73acc0d",ownerId="b7d9e515-e03e-4eaf-a273-e29590a6fa91",memberId="f389cc64-fab3-4fb2-9774-cd34e3cb9554";
 const instant=new Date("2026-11-12T00:00:00Z");
-function featureRows(teamLimit:number|null){return PLAN_ENTITLEMENT_FEATURES.map((feature)=>({feature_key:feature.key,value:feature.key==="team_member_limit"?teamLimit:feature.valueType==="boolean"?false:null}));}
+function featureSnapshot(teamLimit:number|null){return Object.fromEntries(PLAN_ENTITLEMENT_FEATURES.map((feature)=>[feature.key,feature.key==="team_member_limit"?teamLimit:feature.valueType==="boolean"?false:null]));}
 function poolFor(options:{owner?:boolean;ownerActive?:boolean;limit?:number|null;override?:number|null;members?:number;pending?:number;userEmail?:string;invitee?:boolean;invitationStatus?:string;invitationUnexpired?:boolean;tokenStored?:boolean}={}){
   const calls:Array<{sql:string;values?:unknown[]}> = [];
   const invitation:{id:string;email_normalized:string;invited_role:string;status:string;created_at:Date;expires_at:Date;accepted_at:null;invited_user_id:null;token_hash?:string;token_ciphertext?:Buffer;token_iv?:Buffer;token_auth_tag?:Buffer}={id:"00000000-0000-4000-8000-000000000010",email_normalized:"editor@example.test",invited_role:"editor",status:options.invitationStatus??"pending",created_at:instant,expires_at:new Date(instant.getTime()+7*86400000),accepted_at:null,invited_user_id:null};
@@ -25,9 +25,8 @@ function poolFor(options:{owner?:boolean;ownerActive?:boolean;limit?:number|null
     else if(sql.includes("FROM public.website_memberships WHERE website_id=$1 AND role='owner' FOR UPDATE"))rows=[{user_id:ownerId}];
     else if(sql.includes("SELECT id FROM public.users WHERE id=$1 AND platform_role='client' AND is_active=true"))rows=options.ownerActive===false?[]:[{id:values?.[0]}];
     else if(sql.includes("SELECT id FROM public.users WHERE id=$1"))rows=[{id:values?.[0]}];
-    else if(sql.includes("SELECT plan.plan_key"))rows=[{plan_key:"free",display_name:"Free"}];
-    else if(sql.startsWith("SELECT feature_key, value FROM public.customer_plan_entitlements"))rows=featureRows(options.limit??null);
-    else if(sql.startsWith("SELECT DISTINCT ON (feature_key,"))rows=options.override===undefined?[]:[{feature_key:"team_member_limit",value:options.override}];
+    else if(sql.startsWith("SELECT chosen.plan_key"))rows=values?.[0]===websiteId&&values?.[1]===ownerId?[{plan_key:"free",display_name:"Free",customer_id:ownerId,feature_snapshot:featureSnapshot(options.limit??null)}]:[];
+    else if(sql.includes("FROM public.customer_plan_entitlement_overrides"))rows=options.override===undefined?[]:[{feature_key:"team_member_limit",value:options.override,customer_user_id:null}];
     else if(sql.includes("SELECT count(*)::int FROM public.website_memberships"))rows=[{members:options.members??0,pending:options.pending??0}];
     else if(sql.includes("SELECT id FROM public.users WHERE lower(btrim(email))"))rows=options.invitee?[{id:memberId}]:[];
     else if(sql.startsWith("INSERT INTO public.website_team_invitations")){Object.assign(invitation,{id:String(values?.[0]),email_normalized:String(values?.[2]),invited_role:values?.[3],token_hash:String(values?.[4]),...(options.tokenStored===false?{}:{token_ciphertext:values?.[5],token_iv:values?.[6],token_auth_tag:values?.[7]}),created_at:instant,expires_at:new Date(instant.getTime()+7*86400000)});rows=[{...invitation}];}

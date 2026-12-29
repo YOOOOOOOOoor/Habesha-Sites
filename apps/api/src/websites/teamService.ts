@@ -7,7 +7,7 @@ import { env } from "../config/env.js";
 import { decryptCustomerActivationToken, encryptCustomerActivationToken } from "../auth/customerActivationTokenCrypto.js";
 import { createCustomerNotificationOnce } from "../customers/createCustomerNotification.js";
 import type { CustomerNotification } from "@habesha/contracts";
-import { enforceAdditionalLimit, featureValue, resolveCustomerEntitlements } from "../entitlements/entitlementService.js";
+import { enforceAdditionalLimit, featureValue, resolveWebsiteEntitlements } from "../entitlements/entitlementService.js";
 import type { TeamInvitationMailer } from "./teamInvitationMailer.js";
 
 type GetPool = () => Pick<ManagedDatabasePool, "connect">;
@@ -105,7 +105,7 @@ async function capacity(tx: DatabaseQueryExecutor, websiteId: string, ownerId: s
           AND expires_at>clock_timestamp() AND ($2::uuid IS NULL OR id<>$2)) AS pending`, [websiteId,excludedInvitationId ?? null]);
   const members = Number(counts.rows[0]?.members ?? 0);
   const pendingInvitations = Number(counts.rows[0]?.pending ?? 0);
-  const entitlements = await resolveCustomerEntitlements(ownerId,tx);
+  const entitlements = await resolveWebsiteEntitlements(ownerId,websiteId,tx);
   const limitValue = featureValue(entitlements,"team_member_limit");
   const limit = limitValue === null ? null : Number(limitValue);
   return { members,pendingInvitations,used:members+pendingInvitations,limit,available:limit===null?null:Math.max(0,limit-members-pendingInvitations) };
@@ -118,7 +118,7 @@ export async function getWebsiteTeamCapacity(websiteId: string, ownerId: string,
 
 async function reserveTeamSlot(tx: DatabaseQueryExecutor, websiteId: string, ownerId: string, excludedInvitationId?: string) {
   const current = await capacity(tx,websiteId,ownerId,excludedInvitationId);
-  await enforceAdditionalLimit(tx,ownerId,"team_member_limit",current.used,current.used+1);
+  await enforceAdditionalLimit(tx,ownerId,"team_member_limit",current.used,current.used+1,websiteId);
   return current;
 }
 

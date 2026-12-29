@@ -21,11 +21,14 @@ function fixture(options: { revision?: number; templateRevision?: string; ownedM
       calls.push({ sql, values });
       events.push(sql);
       if (["BEGIN", "COMMIT", "ROLLBACK"].includes(sql)) return { rows: [], rowCount: 0 } as unknown as QueryResult<Row>;
-      if (sql.includes("customer_plan_assignments")) return { rows: [{ plan_key: "free", display_name: "Free" }], rowCount: 1 } as unknown as QueryResult<Row>;
+      if (sql.startsWith("SELECT chosen.plan_key")) {
+        // Entitlements resolve per website: only this website and its owner match.
+        const rows = values?.[0] === websiteId && values?.[1] === actorId ? [{ plan_key: "free", display_name: "Free", customer_id: actorId, feature_snapshot: Object.fromEntries(PLAN_ENTITLEMENT_FEATURES.map(({ key, valueType }) => [key, key === "menu_item_limit" ? options.menuItemLimit ?? null : valueType === "boolean" ? true : null])) }] : [];
+        return { rows, rowCount: rows.length } as unknown as QueryResult<Row>;
+      }
       if (sql.includes("FROM public.customer_subscriptions subscription")) return { rows: [], rowCount: 0 } as unknown as QueryResult<Row>;
       if (sql.includes("FROM public.customer_lifecycles lifecycle")) return { rows: [], rowCount: 0 } as unknown as QueryResult<Row>;
       if (sql.includes("customer_plan_entitlement_overrides")) return { rows: [], rowCount: 0 } as unknown as QueryResult<Row>;
-      if (sql.includes("customer_plan_entitlements")) return { rows: PLAN_ENTITLEMENT_FEATURES.map(({ key, valueType }) => ({ feature_key: key, value: key === "menu_item_limit" ? options.menuItemLimit ?? null : valueType === "boolean" ? true : null })), rowCount: PLAN_ENTITLEMENT_FEATURES.length } as unknown as QueryResult<Row>;
       if (sql.includes("SELECT (SELECT count(*) FROM public.website_products")) return { rows: [{ count: 0 }], rowCount: 1 } as unknown as QueryResult<Row>;
       if (sql.includes("SELECT draft.revision")) return { rows: [{ revision: options.revision ?? 7, template_revision: options.templateRevision ?? "3" }], rowCount: 1 } as unknown as QueryResult<Row>;
       if (sql.includes("FROM public.media_assets")) return { rows: options.ownedMedia === false ? [] : [{ id: mediaId }], rowCount: options.ownedMedia === false ? 0 : 1 } as unknown as QueryResult<Row>;
@@ -58,7 +61,7 @@ test("product creation validates website-owned media and advances the common dra
 test("customer product creation checks the central menu item entitlement before inserting", async () => {
   const allowed = fixture({ menuItemLimit: 1 });
   await createProduct(websiteId, productInput, 7, actorId, allowed.getPool, actorId);
-  assert.ok(allowed.calls.some(({ sql }) => sql.includes("customer_plan_entitlements")));
+  assert.ok(allowed.calls.some(({ sql }) => sql.startsWith("SELECT chosen.plan_key")));
   const blocked = fixture({ menuItemLimit: 0 });
   await assert.rejects(createProduct(websiteId, productInput, 7, actorId, blocked.getPool, actorId), (error) => error instanceof ApiError && error.code === "PLAN_LIMIT_REACHED");
   assert.equal(blocked.calls.some(({ sql }) => sql.includes("INSERT INTO public.website_products")), false);

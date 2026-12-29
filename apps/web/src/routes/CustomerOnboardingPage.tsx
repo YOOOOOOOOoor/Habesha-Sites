@@ -31,9 +31,8 @@ import { useCustomerPortal } from "@/app/providers/CustomerPortalContext";
 import { parsePublicTemplateSelection } from "@/templates/templatePreviewCatalog";
 import { fetchPublicTemplateVisibility } from "@/features/admin/templateVisibilityApi";
 import { businessTypeForCategory, categoryForBusinessType, designCountsByType, fetchCustomerWebsiteTypes, reconcileTemplateSelection, websiteTypeLabel, websiteTypeState } from "@/features/customer/websiteTypes";
-import { LockedWebsiteType, WebsiteTypeChooser, WebsiteTypeConfirmation } from "@/features/customer/WebsiteTypeChooser";
+import { WebsiteTypeChooser } from "@/features/customer/WebsiteTypeChooser";
 import { GuidedField } from "@/features/customer/GuidedField";
-import { ConfirmationDialog } from "@/components/ConfirmationDialog";
 import { guidance } from "@/content/guidance";
 import { GuidedTour, type InteractiveTourStep } from "@/features/guidance/GuidedTour";
 import { RECOMMENDED_DESIGN, nextWizardGuideStep, previousWizardGuideStep, useWizardGuide, wizardGuideSteps, type WizardGuideStepId } from "@/features/guidance/wizardGuide";
@@ -82,7 +81,7 @@ function CustomerOnboardingWizard() {
   const location = useLocation();
   const navigate = useNavigate();
   const templateSelection = parsePublicTemplateSelection(location.state);
-  // A website type picked in homepage pricing. It only preselects the card; the customer still confirms it.
+  // A website type picked in homepage pricing preselects this website's type.
   const requestedType = AccountCategoryKeySchema.safeParse((location.state as { websiteType?: unknown } | null)?.websiteType).data;
   const [searchParams] = useSearchParams();
   const createAnother = searchParams.get("create") === "1";
@@ -99,11 +98,6 @@ function CustomerOnboardingWizard() {
   const [generatedTemplateId, setGeneratedTemplateId] = useState<string>();
   const [generatedTemplates, setGeneratedTemplates] = useState<GeneratedTemplate[]>([]);
   const [websiteTypes, setWebsiteTypes] = useState<CustomerWebsiteTypes>();
-  const [typeConfirmed, setTypeConfirmed] = useState(false);
-  /** The website type the wizard opened with; changing away from it asks for one more confirmation. */
-  const [initialType, setInitialType] = useState<ReturnType<typeof categoryForBusinessType>>();
-  const [typeDialogOpen, setTypeDialogOpen] = useState(false);
-  const [selectionNotice, setSelectionNotice] = useState<string>();
   const [publicTemplateIds, setPublicTemplateIds] = useState<Set<string>>();
   const typeState = websiteTypeState(websiteTypes);
   const designCounts = useMemo(() => designCountsByType(publicTemplateIds, generatedTemplates), [publicTemplateIds, generatedTemplates]);
@@ -124,7 +118,7 @@ function CustomerOnboardingWizard() {
   useEffect(() => { const onResize = () => setNarrow(window.innerWidth < 768); window.addEventListener("resize", onResize); return () => window.removeEventListener("resize", onResize); }, []);
   const [helpOpen, setHelpOpen] = useState(false);
   const typeKey = categoryForBusinessType(data.businessType);
-  const guideSteps = useMemo(() => wizardGuideSteps({ typeChoosable: !typeState.locked, needsConfirmation: typeState.needsConfirmation }), [typeState.locked, typeState.needsConfirmation]);
+  const guideSteps = wizardGuideSteps({ typeChoosable: true, needsConfirmation: false });
   // The walkthrough is for a customer making their first website; adding another website skips it.
   const [loadFailed, setLoadFailed] = useState(false);
   const guide = useWizardGuide({ eligible: loaded && !createAnother && !loadFailed, page: step, steps: guideSteps });
@@ -153,24 +147,15 @@ function CustomerOnboardingWizard() {
       const selectedCategory = templateSelection ? categoryForBusinessType(templateSelection.category === "restaurant" || templateSelection.category === "personal" || templateSelection.category === "e-commerce" ? templateSelection.category : "cafe") : undefined;
       const selection = reconcileTemplateSelection(state, selectedCategory);
       const keepSelection = Boolean(templateSelection) && selection.keep;
-      // The account's website type decides the business type; a type the account can't use falls back to one it can.
-      // With one type to choose from (or none left) it is set for them; otherwise it stays unchosen until they pick.
-      const withAccountType = (value: Partial<CustomerOnboardingData>): Partial<CustomerOnboardingData> => {
-        if (state.locked) return { ...value, businessType: businessTypeForCategory(state.locked) };
-        if (!value.businessType) return state.allowed.length === 1 ? { ...value, businessType: businessTypeForCategory(state.allowed[0]!) } : value;
-        return state.allowed.length > 0 && !state.allowed.includes(categoryForBusinessType(value.businessType)) ? { ...value, businessType: businessTypeForCategory(state.allowed[0]!) } : value;
-      };
       setWebsiteTypes(types);
-      setSelectionNotice(selection.notice);
       const restoredData = { ...emptyData, ...onboarding.data };
-      if (!keepSelection && requestedType && state.needsConfirmation && state.allowed.includes(requestedType)) restoredData.businessType = businessTypeForCategory(requestedType);
+      if (!keepSelection && requestedType && state.allowed.includes(requestedType)) restoredData.businessType = businessTypeForCategory(requestedType);
       if (keepSelection && templateSelection) restoredData.businessType = templateSelection.category === "restaurant" ? "restaurant" : templateSelection.category === "personal" ? "personal" : templateSelection.category === "e-commerce" ? "e-commerce" : "cafe";
       const restoredSlug = onboarding.data.slug || normalizeWebsiteSlug(onboarding.data.businessName || "");
       if (restoredSlug) restoredData.slug = restoredSlug;
       else delete restoredData.slug;
-      const startingData = withAccountType(createAnother ? { ...emptyData, ...(keepSelection && templateSelection ? { businessType: templateSelection.category === "restaurant" ? "restaurant" as const : templateSelection.category === "personal" ? "personal" as const : templateSelection.category === "e-commerce" ? "e-commerce" as const : "cafe" as const } : {}) } : restoredData);
+      const startingData = createAnother ? { ...emptyData, ...(keepSelection && templateSelection ? { businessType: templateSelection.category === "restaurant" ? "restaurant" as const : templateSelection.category === "personal" ? "personal" as const : templateSelection.category === "e-commerce" ? "e-commerce" as const : "cafe" as const } : requestedType ? { businessType: businessTypeForCategory(requestedType) } : {}) } : restoredData;
       setData(startingData);
-      setInitialType(categoryForBusinessType(startingData.businessType));
       if (keepSelection && templateSelection) {
         setCatalogTemplateId(templateSelection.catalogTemplateId);
         setTemplateId(undefined);
@@ -262,7 +247,7 @@ function CustomerOnboardingWizard() {
     section?.scrollIntoView({ block: "center", behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     section?.querySelector<HTMLElement>("[role=radio]")?.focus({ preventScroll: true });
   };
-  const typeMissing = !typeState.locked && !data.businessType;
+  const typeMissing = !data.businessType;
   // The guide can't suggest names or descriptions without a type (a resumed guide, or Back from a later page).
   useEffect(() => {
     if (!guide.open || !typeMissing || !loaded) return;
@@ -317,17 +302,7 @@ function CustomerOnboardingWizard() {
   /** Enter in a guided field does what the bubble's Next would. */
   const enterAdvances = (id: WizardGuideStepId, ready: boolean) => (event: { key: string; preventDefault: () => void }) => { if (event.key === "Enter" && guide.open && guide.step === id && ready) { event.preventDefault(); guideNext(id); } };
 
-  const submit = (typeChangeConfirmed = false) => {
-    const websiteType = categoryForBusinessType(data.businessType);
-    if (typeState.needsConfirmation && !typeConfirmed) {
-      notify.error(copy.review.confirmRequired(websiteTypeLabel(websiteType)), { id: "wizard-create" });
-      return;
-    }
-    if (typeState.needsConfirmation && initialType && websiteType !== initialType && !typeChangeConfirmed) {
-      setTypeDialogOpen(true);
-      return;
-    }
-    setTypeDialogOpen(false);
+  const submit = () => {
     if (!generatedTemplateId && !catalogTemplateId && !templateId) {
       notify.error(copy.designs.required, { id: "wizard-create" });
       return;
@@ -341,7 +316,6 @@ function CustomerOnboardingWizard() {
       templateId: generatedTemplateId || catalogTemplateId ? undefined : templateId,
       catalogTemplateId: generatedTemplateId ? undefined : catalogTemplateId,
       generatedTemplateId,
-      ...(typeState.needsConfirmation ? { accountCategory: websiteType } : {}),
       slug: data.slug,
       availability: slugAvailability,
       lock: submitLock,
@@ -376,7 +350,7 @@ function CustomerOnboardingWizard() {
   const contactReady = contactShape.phone.safeParse(data.phone || "").success && contactShape.email.safeParse(data.email || "").success;
   const designChosen = Boolean(generatedTemplateId || catalogTemplateId || templateId);
   const steps = guideCopy.steps;
-  const ready: Partial<Record<WizardGuideStepId, boolean>> = { "website-type": Boolean(data.businessType), "business-name": nameReady, description: Boolean(data.description?.trim()), contact: contactReady, address: slugState === "available", design: designChosen, confirm: typeConfirmed };
+  const ready: Partial<Record<WizardGuideStepId, boolean>> = { "website-type": Boolean(data.businessType), "business-name": nameReady, description: Boolean(data.description?.trim()), contact: contactReady, address: slugState === "available", design: designChosen };
   const extras: Partial<Record<WizardGuideStepId, ReactNode>> = {
     "business-name": <div className="gt-chips">{steps["business-name"].suggestions[typeKey].map((name) => <button className="gt-chip" key={name} onClick={() => pickBusinessName(name)} type="button">{name}</button>)}</div>,
     "website-type": <ul className="gt-list">{typeState.allowed.map((category) => <li key={category}>{steps["website-type"].questions[category]}</li>)}</ul>,
@@ -440,7 +414,6 @@ function CustomerOnboardingWizard() {
         </ol>
 
         <section className="rounded-sheet border border-border bg-card p-6 shadow-overlay sm:p-10">
-          {selectionNotice && <p className="mb-6 rounded-xl border border-info/30 bg-info-soft px-4 py-3 text-sm text-info" role="status">{selectionNotice}</p>}
           {guide.available && !guide.open && <button className="mb-5 inline-flex min-h-10 items-center gap-1.5 rounded-full border border-primary/30 bg-primary/5 px-3 text-sm font-semibold text-primary hover:bg-primary/10" onClick={guide.show} type="button"><Compass aria-hidden="true" size={15}/>{guideCopy.show}</button>}
           {step === 1 && <>
             <p className="text-sm font-semibold text-primary">A warm welcome</p>
@@ -452,10 +425,10 @@ function CustomerOnboardingWizard() {
             <h1 className="text-3xl font-semibold tracking-[-0.04em]">Tell us about your business</h1>
             <p className="mt-2 text-sm leading-6 text-muted-foreground">{copy.businessIntro}</p>
             <div className="mt-7 grid gap-5 sm:grid-cols-2">
-              {typeState.locked ? <LockedWebsiteType category={typeState.locked}/> : <div className={`sm:col-span-2 rounded-card ${typeFlash ? "wizard-flash" : ""}`} data-guide="website-type" ref={typeRef}>
-                <WebsiteTypeChooser allowed={typeState.allowed} designCounts={designCounts} onChange={(category) => { update({ businessType: businessTypeForCategory(category) }); setCatalogTemplateId(undefined); setGeneratedTemplateId(undefined); setTemplateId(undefined); setTypeConfirmed(false); guide.complete("website-type"); }} types={websiteTypes} value={data.businessType ? categoryForBusinessType(data.businessType) : undefined}/>
+              <div className={`sm:col-span-2 rounded-card ${typeFlash ? "wizard-flash" : ""}`} data-guide="website-type" ref={typeRef}>
+                <WebsiteTypeChooser allowed={typeState.allowed} designCounts={designCounts} onChange={(category) => { update({ businessType: businessTypeForCategory(category) }); setCatalogTemplateId(undefined); setGeneratedTemplateId(undefined); setTemplateId(undefined); guide.complete("website-type"); }} types={websiteTypes} value={data.businessType ? categoryForBusinessType(data.businessType) : undefined}/>
                 {fieldErrors.websiteType && <p className="mt-2 text-sm font-medium text-danger">{fieldErrors.websiteType}</p>}
-              </div>}
+              </div>
               <div className="sm:col-span-2" data-guide="business-name"><GuidedField error={fieldErrors.businessName} guide={copy.fields.businessName} label="Business name" onHelpOpen={typeMissing ? needType : undefined}>{(field) => <input {...field} autoComplete="organization" className={inputClass} enterKeyHint="next" maxLength={200} onChange={(event) => {
                 const businessName = event.target.value;
                 update({ businessName, ...(!slugEdited ? { slug: normalizeWebsiteSlug(businessName) } : {}) });
@@ -491,8 +464,7 @@ function CustomerOnboardingWizard() {
             <dl className="mt-7 divide-y divide-border rounded-card border border-border bg-card px-5">
               {[["Business", data.businessName], ["Website type", websiteTypeLabel(categoryForBusinessType(data.businessType))], ["Description", data.description], ["Phone", data.phone || "Not added"], ["Email", data.email || "Not added"], ["Address", data.address || "Not added"], ["Website address", `/site/${data.slug}`]].map(([label, value]) => <div className="grid gap-1 py-4 sm:grid-cols-[130px_1fr] sm:gap-4" key={label}><dt className="text-sm font-medium text-muted-foreground">{label}</dt><dd className="break-words text-sm font-medium text-foreground">{value}</dd></div>)}
             </dl>
-            {typeState.needsConfirmation && <div data-guide="confirm"><WebsiteTypeConfirmation category={categoryForBusinessType(data.businessType)} checked={typeConfirmed} onChange={(checked) => { setTypeConfirmed(checked); if (checked) guide.complete("confirm"); }}/></div>}
-            {typeDialogOpen && initialType && <ConfirmationDialog title={copy.confirmDialog.title(chosenTypeLabel)} description={copy.confirmDialog.body(websiteTypeLabel(initialType), chosenTypeLabel)} confirmLabel={copy.confirmDialog.confirm(chosenTypeLabel)} cancelLabel={copy.confirmDialog.cancel} busy={busy} onCancel={() => setTypeDialogOpen(false)} onConfirm={() => submit(true)}/>}
+
           </>}
 
           {error && <p className="mt-5 rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-danger" role="alert">{error}</p>}

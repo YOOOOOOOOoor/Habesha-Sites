@@ -437,7 +437,7 @@ test("payment approval during trial starts paid access at approval time and reco
   const result = await reviewPaymentRequest(paymentId, adminId, "approve", "Verified against bank statement", mock.getPool);
   assert.equal(result.status, "approved");
   assert.ok(calls.findIndex((sql) => sql.includes("FOR UPDATE")) < calls.findIndex((sql) => sql.startsWith("INSERT INTO public.customer_plan_assignments")));
-  assert.equal(calls.filter((sql) => sql.startsWith("SELECT id,plan_change_request_id")).every((sql) => /,customer_id FROM public\.customer_payment_requests/u.test(sql)), true);
+  assert.equal(calls.filter((sql) => sql.startsWith("SELECT id,plan_change_request_id")).every((sql) => /^SELECT id,plan_change_request_id,website_id,[\s\S]*,customer_id FROM public\.customer_payment_requests/u.test(sql)), true);
   assert.ok(calls.some((sql) => sql.startsWith("INSERT INTO public.customer_plan_assignment_events")));
   assert.ok(calls.some((sql) => sql.startsWith("INSERT INTO public.payment_audit_events")));
   assert.ok(calls.some((sql) => sql.startsWith("INSERT INTO public.customer_trial_audit_events")), "trial conversion history is preserved");
@@ -512,7 +512,7 @@ test("payment rejection remains available when the associated plan request is st
   assert.equal(statements.some((sql) => sql.startsWith("INSERT INTO public.customer_notifications")), true);
   const notificationIndex = statements.findIndex((sql) => sql.startsWith("INSERT INTO public.customer_notifications"));
   assert.equal(mock.parameters[notificationIndex]?.[0], customerId);
-  assert.equal(statements.filter((sql) => sql.startsWith("SELECT id,plan_change_request_id")).every((sql) => /,customer_id FROM public\.customer_payment_requests/u.test(sql)), true);
+  assert.equal(statements.filter((sql) => sql.startsWith("SELECT id,plan_change_request_id")).every((sql) => /^SELECT id,plan_change_request_id,website_id,[\s\S]*,customer_id FROM public\.customer_payment_requests/u.test(sql)), true);
   assert.equal(statements.at(-1), "COMMIT");
   await assert.rejects(reviewPaymentRequest(paymentId, adminId, "reject", "Duplicate rejection", mock.getPool), (error: unknown) => error instanceof ApiError && error.code === "PAYMENT_REQUEST_ALREADY_REVIEWED");
 });

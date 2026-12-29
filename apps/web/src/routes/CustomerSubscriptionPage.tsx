@@ -36,6 +36,7 @@ function notifyPlanFailure(cause: unknown, fallback: string, retry?: () => void)
 }
 import { buttonClassName } from "@/components/ui/button";
 import { useCustomerPortal } from "@/app/providers/CustomerPortalContext";
+import { WebsiteBillingPanel } from "@/features/customer/WebsiteBillingPanel";
 
 type BillingPeriodSelection = "monthly" | "yearly";
 const planNames: Record<PlanKey, string> = { legacy_free: "Unpaid draft", free: "Essential", basic: "Professional", premium: "Business Plus", test_plan: "Test Plan" };
@@ -717,42 +718,6 @@ export function CustomerSubscriptionPage() {
     <CustomerPortalPageHeader title="Plans & Billing" description="Your plan, payments and renewal preferences." actions={<>{typeBadge && <CustomerPortalStatusBadge tone={account?.categoryKey ? "accent" : "neutral"}>{typeBadge}</CustomerPortalStatusBadge>}<Link className={buttonClassName({ variant: "ghost" })} to="?view=details">Billing details<ArrowRight aria-hidden="true" size={15}/></Link><Link className={buttonClassName({ variant: "secondary" })} to="/customer/support"><LifeBuoy aria-hidden="true" size={15}/>Billing help</Link></>} />
     {feedback}
 
-    <CurrentPlanCard controls={lifecycleControls} information={renewalPlans} payments={payments} summary={summary} temporaryLimits={temporaryLimits}/>
-
-    {awaitingPaymentRequests.length > 0 && <section aria-labelledby="complete-payment-heading" className="space-y-3">
-      <div><h2 className="text-[17px] font-semibold text-foreground" id="complete-payment-heading">Complete your payment</h2><p className="mt-0.5 text-[13px] text-muted-foreground">Transfer with CBE or telebirr, then submit the reference and receipt. An administrator verifies it before your plan changes.</p></div>
-      {awaitingPaymentRequests.map((request) => <section aria-label={`Payment submission for ${planNames[request.requestedPlanKey]}`} className="space-y-3" key={request.id}>
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-card px-4 py-3 sm:px-5"><p className="text-sm"><span className="font-semibold text-foreground">{request.requestType === "renewal" ? `${planNames[request.requestedPlanKey]} renewal` : `${planNames[request.currentPlanKey]} → ${planNames[request.requestedPlanKey]}`}</span><span className="text-muted-foreground"> · requested {dateLabel(request.createdAt)}</span></p><CustomerPortalButton disabled={Boolean(busy)} onClick={() => void cancelRequest(request.id)} type="button" variant="outline">{busy === request.id ? "Cancelling…" : "Cancel request"}</CustomerPortalButton></div>
-        {payments.filter((payment) => payment.planChangeRequestId === request.id && payment.status === "pending").map((payment) => <CustomerPaymentConfirmation key={payment.id} payment={payment} requestType={request.requestType} subscription={summary.subscription} />)}
-        {!paymentHistoryAvailable && !payments.some((payment) => payment.planChangeRequestId === request.id && payment.status === "pending") && <CustomerPortalState kind="empty" title="Payment submission temporarily unavailable">Payment history could not be loaded, so we cannot confirm whether a payment is already pending. Refresh before submitting.</CustomerPortalState>}
-        {paymentHistoryAvailable && !payments.some((payment) => payment.planChangeRequestId === request.id && payment.status === "pending") && !paymentOptionsAvailable && <CustomerPortalState kind="empty" title="Payment options are unavailable">Your request is still awaiting payment. Try refreshing in a moment.</CustomerPortalState>}
-        {paymentHistoryAvailable && paymentOptionsAvailable && !payments.some((payment) => payment.planChangeRequestId === request.id && payment.status === "pending") && <CustomerPaymentSubmission methods={paymentMethods} onSubmitted={async (payment) => { setMessage("Payment submitted for verification. Your plan has not changed yet."); setPayments((current) => [payment, ...current.filter((item) => item.id !== payment.id)]); await load(); }} prices={paymentPrices} preferredBillingPeriod={period === "yearly" ? "annual" : "monthly"} request={request} subscription={summary.subscription} />}
-      </section>)}
-    </section>}
-
-    <section aria-labelledby="choose-plan-heading" className="space-y-4">
-      <div><h2 className="text-[17px] font-semibold text-foreground" id="choose-plan-heading">Choose your plan</h2><p className="mt-0.5 text-[13px] text-muted-foreground">Prices are confirmed when you submit payment. Plan changes take effect after an administrator approves the payment.</p></div>
-      {!(summary.currentPlan.planKey === "test_plan" && summary.subscription?.status === "active") && <PlanComparison information={comparisonPlans} currentPlanKey={summary.currentPlan.planKey} currentEntitlements={summary.entitlements} period={period} onPeriodChange={setPeriod} activeRequest={activeRequest} busy={Boolean(busy)} onChangePlan={(key, requestType) => void changePlan(key, requestType)}
-        isClosed={previewing ? undefined : ownPricing?.isClosed}
-        previewNote={previewing ? `Preview of ${ACCOUNT_CATEGORY_LABELS[previewing.categoryKey]} prices. You choose your website type when you set up your first website.` : undefined}
-        header={typeLabel ? <div><h3 className="text-sm font-semibold text-foreground">Prices for {typeLabel} websites</h3><p className="mt-0.5 text-[13px] text-muted-foreground">Your account builds {typeLabel} websites, so these are your prices.</p></div>
-          : account?.needsReview ? <div><h3 className="text-sm font-semibold text-foreground">Your current prices</h3><p className="mt-0.5 max-w-2xl text-[13px] text-muted-foreground">Your account has websites of more than one type, so we’re reviewing it. Your prices stay the same until then.</p></div>
-          : account === null && websiteTypes ? <div><h3 className="text-sm font-semibold text-foreground">Preview prices by website type</h3><p className="mt-0.5 max-w-2xl text-[13px] text-muted-foreground">You choose your website type when you set up your first website. Prices can differ by type.</p>
-            <div aria-label="Preview prices for a website type" className="mt-2 flex flex-wrap gap-1.5" role="group">{[undefined, ...AccountCategoryKeySchema.options].map((key) => <button aria-pressed={previewType === key} className={`min-h-8 rounded-full border px-3 text-[13px] font-medium transition-colors pointer-coarse:min-h-10 ${previewType === key ? "border-brass bg-brass-soft text-foreground" : "border-border text-secondary-foreground hover:text-foreground"}`} key={key ?? "current"} onClick={() => setPreviewType(key)} type="button">{key ? ACCOUNT_CATEGORY_LABELS[key] : "Current prices"}</button>)}</div></div>
-          : undefined} />}
-      <p className="text-xs leading-5 text-muted-foreground">New prices apply to new requests and renewals. A price you’ve paid stays locked until your renewal date.</p>
-      <CustomerPortalCard aria-label="Free one-time Test Plan" className="border-dashed" padding="sm">
-        <div className="flex flex-wrap items-center justify-between gap-3"><div className="min-w-0"><h3 className="text-sm font-semibold text-foreground">Test Plan <span className="font-normal text-muted-foreground">· Free · 10 minutes · once per account</span></h3><p className="mt-0.5 max-w-3xl text-[13px] leading-5 text-muted-foreground">Business Plus features and limits, starting immediately. No payment or approval.</p></div>
-          {summary.testPlanGrant ? <CustomerPortalStatusBadge tone="neutral">Already used</CustomerPortalStatusBadge> : <CustomerPortalButton disabled={Boolean(busy) || activeRequest || summary.subscription?.status === "active" || summary.subscription?.status === "grace" || summary.trial.state === "active"} onClick={() => void activateTestPlan()} type="button" variant="outline">{busy === "test-plan" ? "Activating…" : "Activate Test Plan"}</CustomerPortalButton>}
-        </div>
-        {summary.testPlanGrant && summary.currentPlan.planKey !== "test_plan" && <div className="mt-3"><TestPlanStatus startedAt={summary.testPlanGrant.grantedAt} expiresAt={summary.testPlanGrant.expiresAt}/></div>}
-        {!summary.testPlanGrant && (summary.subscription?.status === "active" || summary.subscription?.status === "grace") && <p className="mt-2 text-[13px] text-muted-foreground">Unavailable while your subscription is active. Your current plan and access will remain unchanged.</p>}
-        {!summary.testPlanGrant && summary.trial.state === "active" && <p className="mt-2 text-[13px] text-muted-foreground">Unavailable while your {summary.trial.durationDays ? `${summary.trial.durationDays}-day ` : ""}{activeTrialPlanName} trial is active{trialExpiryLabel ? ` through ${trialExpiryLabel}` : ""}. The trial currently provides {effectiveAccessPlanName} access.</p>}
-        {!summary.testPlanGrant && activeRequest && <p className="mt-2 text-[13px] text-muted-foreground">Complete or cancel your outstanding payment request before activating Test Plan.</p>}
-      </CustomerPortalCard>
-    </section>
-
-    {!paymentHistoryAvailable ? <CustomerPortalCard aria-label="Payment history unavailable"><h2 className="text-[15px] font-semibold text-foreground">Payment requests</h2><p className="mt-2 text-sm text-muted-foreground" role="status">Payment history is temporarily unavailable. Your plan and request data are still shown above.</p><CustomerPortalButton className="mt-3" onClick={() => void load()} type="button" variant="outline">Refresh payment history</CustomerPortalButton></CustomerPortalCard>
-      : <PaymentRequestsTable activeRequest={activeRequest} onRecover={recover} payments={payments} recoveringId={busy} requests={requests}/>}
+    <WebsiteBillingPanel />
   </div>;
 }

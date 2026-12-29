@@ -8,6 +8,7 @@ import { getPublishedProductCatalog } from "../products/productService.js";
 import type { MediaStorage } from "../media/mediaStorage.js";
 import { enforceCustomerLifecycle } from "../customers/customerLifecycleService.js";
 import { customerCanWriteWebsite } from "../customers/customerAccessPolicy.js";
+import { getWebsiteSubscriptionAccess } from "../entitlements/entitlementService.js";
 
 type GetPool = () => Pick<ManagedDatabasePool, "connect">;
 const MEDIA_URL_PATTERN = /^\/media\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/u;
@@ -109,7 +110,8 @@ export async function publishWebsite(
     const ownerMembership = await transaction.query<{user_id:string}>("SELECT user_id FROM public.website_memberships WHERE website_id=$1 AND role='owner' FOR SHARE",[websiteId]);
     if (!ownerMembership.rows[0]) throw new ApiError(409,"WEBSITE_OWNER_REQUIRED","The website owner could not be verified.");
     const lifecycle=await enforceCustomerLifecycle(ownerMembership.rows[0].user_id,transaction);
-    if(lifecycle.accountActive===false || !customerCanWriteWebsite(lifecycle,"publish"))
+    const siteSubscription=await getWebsiteSubscriptionAccess(ownerMembership.rows[0].user_id,websiteId,transaction);
+    if(lifecycle.accountActive===false || (!siteSubscription.active && !customerCanWriteWebsite(lifecycle,"publish")))
       throw new ApiError(403,"PUBLICATION_SUBSCRIPTION_REQUIRED","An active subscription or administrator-granted trial is required to publish this website.");
 
     const draftResult = await transaction.query<DraftRow>(
@@ -268,7 +270,8 @@ export async function reviewPublicationApproval(requestId: string, adminId: stri
       const owner=await tx.query<{user_id:string}>("SELECT user_id FROM public.website_memberships WHERE website_id=$1 AND role='owner' FOR SHARE",[reference.rows[0].website_id]);
       if(!owner.rows[0])throw new ApiError(409,"WEBSITE_OWNER_REQUIRED","The website owner could not be verified.");
       const lifecycle=await enforceCustomerLifecycle(owner.rows[0].user_id,tx);
-      if(lifecycle.accountActive===false || !customerCanWriteWebsite(lifecycle,"publish"))
+      const siteSubscription=await getWebsiteSubscriptionAccess(owner.rows[0].user_id,reference.rows[0].website_id,tx);
+      if(lifecycle.accountActive===false || (!siteSubscription.active && !customerCanWriteWebsite(lifecycle,"publish")))
         throw new ApiError(403,"PUBLICATION_SUBSCRIPTION_REQUIRED","An active subscription or administrator-granted trial is required to approve publication.");
     }
     const result = await tx.query<Record<string, unknown>>("SELECT * FROM public.website_publication_approval_requests WHERE id=$1 AND website_id=$2 FOR UPDATE",[requestId,reference.rows[0].website_id]);

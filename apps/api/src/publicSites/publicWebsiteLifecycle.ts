@@ -19,6 +19,12 @@ export const PUBLIC_WEBSITE_LIFECYCLE_ACCESS_SQL = `(
     (${PUBLIC_PAID_GRACE_ACCESS_SQL})
     OR
     (${PUBLIC_ADMIN_TRIAL_ACCESS_SQL})
+    OR EXISTS (SELECT 1 FROM public.customer_subscriptions website_subscription
+      JOIN public.customer_subscription_periods website_period
+        ON website_period.id=website_subscription.current_period_id AND website_period.subscription_id=website_subscription.id
+      WHERE website_subscription.website_id=site.id AND website_subscription.customer_id=lifecycle.customer_id
+        AND website_subscription.status IN ('active','grace')
+        AND (website_period.ends_at IS NULL OR website_period.ends_at>transaction_timestamp()))
   )
 )`;
 

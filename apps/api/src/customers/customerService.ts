@@ -207,7 +207,7 @@ export async function getCustomerDashboard(customerId: string, getPool: GetPool)
        FROM public.website_memberships AS membership
        JOIN public.websites AS site ON site.id = membership.website_id
        LEFT JOIN public.website_memberships AS owner ON owner.website_id=site.id AND owner.role='owner'
-       LEFT JOIN public.customer_lifecycles AS lifecycle ON lifecycle.customer_id=owner.user_id\n       LEFT JOIN public.customer_subscriptions AS subscription ON subscription.customer_id=owner.user_id
+       LEFT JOIN public.customer_lifecycles AS lifecycle ON lifecycle.customer_id=owner.user_id\n       LEFT JOIN public.customer_subscriptions AS subscription ON subscription.customer_id=owner.user_id AND subscription.website_id IS NULL
        LEFT JOIN public.users AS owner_account ON owner_account.id=owner.user_id
        LEFT JOIN public.website_drafts AS draft ON draft.website_id = site.id
        LEFT JOIN public.website_versions AS version ON version.id = site.published_version_id AND version.website_id = site.id
@@ -244,14 +244,11 @@ export async function getCustomerDashboard(customerId: string, getPool: GetPool)
 }
 
 export async function assertCustomerWebsiteEntitlement(transaction: DatabaseQueryExecutor, customerId: string): Promise<void> {
-  const entitlements = await resolveCustomerEntitlements(customerId, transaction);
-  const limit = featureValue(entitlements, "website_limit");
+  // Website count is no longer an account-level entitlement. Each website is
+  // subscribed and limited independently after it is created.
   const owned = await transaction.query<{ owned_count: number | string }>(
     "SELECT count(*)::int AS owned_count FROM public.website_memberships WHERE user_id = $1 AND role = 'owner'", [customerId]);
   if (!owned.rows[0]) throw new ApiError(503, "ENTITLEMENT_UNAVAILABLE", "The customer's website usage could not be loaded.");
-  if (limit !== null && Number(owned.rows[0].owned_count) >= Number(limit)) {
-    throw new ApiError(403, "WEBSITE_LIMIT_REACHED", "This account has reached its current plan website limit.");
-  }
 }
 
 export async function assertCustomerWebsiteCreationAllowed(transaction: DatabaseQueryExecutor, customerId: string): Promise<void> {

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { PLAN_ENTITLEMENT_FEATURES, type PlanEntitlementFeatureKey } from "@habesha/contracts";
 import type { DatabaseQueryExecutor } from "../database/pool.js";
 import { ApiError } from "../errors/apiError.js";
-import { cancelCustomerEntitlementOverride, createCustomerEntitlementOverride, enforceAdditionalLimit, getWebsiteEditorAccess, processExpiredEntitlementOverrides, requireEnabledFeature, resolveCustomerEntitlements, updateCustomerEntitlementOverride, updatePlanEntitlement, updatePlanEntitlements } from "./entitlementService.js";
+import { cancelCustomerEntitlementOverride, createCustomerEntitlementOverride, enforceAdditionalLimit, getWebsiteEditorAccess, processExpiredEntitlementOverrides, requireEnabledFeature, resolveCustomerEntitlements, resolveWebsiteEntitlements, updateCustomerEntitlementOverride, updatePlanEntitlement, updatePlanEntitlements } from "./entitlementService.js";
 
 function executor(options: { planKey?: string; values?: Partial<Record<PlanEntitlementFeatureKey, unknown>>; overrides?: Array<{ feature_key: string; value: unknown; customer_user_id?: string | null }>; canonicalSnapshot?: Record<string, unknown>; missingAssignment?: boolean } = {}) {
   const values = PLAN_ENTITLEMENT_FEATURES.map(({ key, valueType }) => ({ feature_key: key, value: options.values?.[key] ?? (valueType === "boolean" ? true : null) }));
@@ -16,6 +16,15 @@ function executor(options: { planKey?: string; values?: Partial<Record<PlanEntit
     },
   } as DatabaseQueryExecutor;
 }
+
+test("website entitlement resolution grants grandfathered legacy snapshot only to an eligible existing website",async()=>{
+  const snapshot=Object.fromEntries(PLAN_ENTITLEMENT_FEATURES.map(({key,valueType})=>[key,valueType==="boolean"?true:null]));
+  let legacyCovered=true;const calls:string[]=[];
+  const db={async query<Row extends Record<string,unknown>=Record<string,unknown>>(sql:string,values?:unknown[]){calls.push(sql);if(sql.includes("SELECT chosen.plan_key"))return{rows:[{plan_key:legacyCovered?"basic":"free",display_name:legacyCovered?"Professional":"Essential",feature_snapshot:snapshot,website_created_at:new Date("2026-01-01T00:00:00Z"),customer_id:String(values?.[1])}],rowCount:1} as never;if(sql.includes("customer_plan_entitlement_overrides"))return{rows:[],rowCount:0} as never;return{rows:[],rowCount:0} as never;}};
+  const active=await resolveWebsiteEntitlements("customer-id","website-a",db);assert.equal(active.planKey,"basic");assert.equal(active.planName,"Professional");
+    assert.match(calls[0]!,/customer_legacy_subscription_websites/u);assert.match(calls[0]!,/period\.ends_at>transaction_timestamp\(\)/u);
+  legacyCovered=false;const expired=await resolveWebsiteEntitlements("customer-id","website-b",db);assert.equal(expired.planKey,"free");assert.equal(expired.planName,"Essential");
+});
 
 test("resolves every registered feature and applies only active override values", async () => {
   const resolved = await resolveCustomerEntitlements("customer-id", executor({
@@ -187,14 +196,15 @@ test("Editor receives the website owner's plan entitlements rather than their ow
   const query = db.query.bind(db);
   db.query = async (sql, values) => {
     if (sql.includes("website_memberships AS member")) return { rows: [{ role: "editor", owner_id: "website-owner" }], rowCount: 1 } as never;
+    if (sql.startsWith("SELECT chosen.plan_key")) return { rows: [{ plan_key: "free", display_name: "Essential", feature_snapshot: Object.fromEntries(PLAN_ENTITLEMENT_FEATURES.map(({key,valueType})=>[key,valueType==="boolean"?true:null])), customer_id: values?.[1] }], rowCount: 1 } as never;
     if (sql.includes("customer_plan_assignments")) { queriedUsers.push(values?.[0]); return { rows: [{ plan_key: "premium", display_name: "Premium" }], rowCount: 1 } as never; }
     return query(sql, values);
   };
   const pool = { async connect() { return { ...db, release() {} }; }, async end() {} };
   const access = await getWebsiteEditorAccess("website-id", "editor-user", "client", () => pool);
   assert.equal(access.role, "editor");
-  assert.equal(access.entitlements?.planKey, "premium");
-  assert.deepEqual(queriedUsers, ["website-owner"]);
+  assert.equal(access.entitlements?.planKey, "free");
+  assert.deepEqual(queriedUsers, []);
 });
 
 test("plan configuration changes mirror website limits and append audit records in one transaction", async () => {

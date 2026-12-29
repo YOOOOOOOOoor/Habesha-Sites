@@ -1,7 +1,6 @@
 import {
   ACCOUNT_CATEGORY_LABELS,
   CustomerWebsiteTypesSchema,
-  allowedWebsiteTypes,
   type AccountCategoryKey,
   type CustomerOnboardingData,
   type CustomerWebsiteTypes,
@@ -19,7 +18,7 @@ export async function fetchCustomerWebsiteTypes(): Promise<CustomerWebsiteTypes>
   return CustomerWebsiteTypesSchema.parse(apiSuccessDataOf(response.data));
 }
 
-/** The onboarding form calls Café & Bakery "cafe"; everything else uses the account category key. */
+/** The onboarding form calls Café & Bakery "cafe"; the other values map directly to website types. */
 export function categoryForBusinessType(businessType: BusinessType | undefined): AccountCategoryKey {
   return businessType === "restaurant" || businessType === "personal" || businessType === "e-commerce" ? businessType : "cafe-bakery";
 }
@@ -29,23 +28,13 @@ export function businessTypeForCategory(category: AccountCategoryKey): BusinessT
 export const websiteTypeLabel = (category: AccountCategoryKey) => ACCOUNT_CATEGORY_LABELS[category];
 
 export type WebsiteTypeState = {
-  /** The account's settled type, if any. New websites must use it. */
-  locked: AccountCategoryKey | null;
-  /** Types the customer can choose from now. */
+  /** Every website chooses its own type independently. */
   allowed: AccountCategoryKey[];
-  /** The first website sets the account's type, so the customer must confirm it. */
-  needsConfirmation: boolean;
-  underReview: boolean;
 };
 
-export function websiteTypeState(types: CustomerWebsiteTypes | undefined): WebsiteTypeState {
-  const account = types?.accountCategory ?? null;
-  return {
-    locked: account?.categoryKey ?? null,
-    allowed: allowedWebsiteTypes(account),
-    needsConfirmation: !account?.categoryKey && !account?.needsReview,
-    underReview: account?.needsReview === true,
-  };
+const WEBSITE_TYPES: AccountCategoryKey[] = ["restaurant", "cafe-bakery", "personal", "e-commerce"];
+export function websiteTypeState(_types: CustomerWebsiteTypes | undefined): WebsiteTypeState {
+  return { allowed: WEBSITE_TYPES };
 }
 
 /** Lowest monthly price for a website type, used as "From ETB … / month". Undefined when nothing is for sale. */
@@ -72,14 +61,8 @@ export function designCountsByType(publicTemplateIds: ReadonlySet<string> | unde
 
 /**
  * What to do with a design the customer arrived with (for example from the public template gallery):
- * keep it when its type is allowed, otherwise drop it and explain why.
+ * keep a selected design because each website independently chooses its type.
  */
 export function reconcileTemplateSelection(state: WebsiteTypeState, selectedCategory: AccountCategoryKey | undefined): { keep: boolean; notice?: string } {
-  if (!selectedCategory || state.allowed.includes(selectedCategory)) return { keep: true };
-  const allowed = state.allowed.map(websiteTypeLabel).join(" or ");
-  if (!allowed) return { keep: false, notice: "Your account's website type is being reviewed, so new websites can't be created yet. Contact support for help." };
-  return {
-    keep: false,
-    notice: `That design is for ${websiteTypeLabel(selectedCategory)} websites. Your account is set up for ${allowed} websites, so choose one of those designs instead. To build a ${websiteTypeLabel(selectedCategory)} website, create a separate account.`,
-  };
+  return { keep: !selectedCategory || state.allowed.includes(selectedCategory) };
 }

@@ -186,3 +186,21 @@ test("phones get an admin tab bar whose More button opens the full navigation dr
   assert.doesNotMatch(elsewhere, /aria-current="page"/u);
   assert.match(elsewhere, /data-active="true"/u);
 });
+
+test("customer More drawer animates both directions and all close paths share the same accessible close flow", async () => {
+  const source = await readFile(new URL("./CustomerPortalLayout.tsx", import.meta.url), "utf8");
+  const css = await readFile(new URL("../../styles/global.css", import.meta.url), "utf8");
+  assert.match(source, /aria-hidden="true" className="customer-mobile-drawer-backdrop[^]*onClick=\{closeDrawer\} tabIndex=\{-1\}/u, "backdrop click uses the animated close flow and stays out of the tab order");
+  assert.match(source, /onClick=\{closeDrawer\} ref=\{drawerCloseRef\}/u, "the close button uses the same flow");
+  assert.match(source, /event\.key === "Escape"[^\n]+closeDrawer\(\)/u, "Escape closes the modal drawer");
+  assert.match(source, /onNavigate=\{closeDrawer\}/u, "navigation from the drawer closes it");
+  assert.match(source, /clearTimeout\(drawerCloseTimer\.current\)/u, "rapid reopen cancels a pending close");
+  assert.match(source, /drawerPath\.current = location\.pathname;[^]*if \(mobileOpen && !mobileClosing\) closeDrawer\(\)/u, "route changes close the drawer without closing it during initial open");
+  assert.match(source, /role="dialog" tabIndex=\{-1\}/u);
+  assert.match(source, /event\.key !== "Tab"/u, "focus remains trapped while the drawer is open or closing");
+  assert.match(source, /getClientRects\(\)\.length/u, "focus returns to the visible opener even when it is fixed to the viewport");
+  assert.match(css, /\.customer-mobile-drawer-panel\[data-state="closing"\] \{ transform: translateX\(-1\.25rem\); \}/u);
+  assert.match(css, /\.customer-mobile-drawer-backdrop\[data-state="closing"\] \{ opacity: 0/u);
+  assert.match(css, /prefers-reduced-motion: reduce\) \{\s*\.customer-mobile-drawer-backdrop, \.customer-mobile-drawer-panel \{ transition: none/u);
+  assert.match(css, /overflow-y: auto; overscroll-behavior: contain/u, "drawer contents remain scrollable on short screens");
+});

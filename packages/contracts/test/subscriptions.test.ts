@@ -87,6 +87,8 @@ test("admin payment details identify renewal versus plan-change purpose", () => 
  const id="00000000-0000-4000-8000-000000000001";
  const payment={id,planChangeRequestId:id,planKey:"basic",priceId:id,billingPeriod:"monthly",amount:100,currency:"ETB",method:"cbe",transactionReference:"TRX-1234",receiptId:id,status:"pending",submittedAt:"2026-01-01T00:00:00.000Z",reviewedBy:null,reviewedAt:null,rejectionReason:null,customerId:id,customerName:"Customer",customerEmail:"customer@example.test",requestType:"renewal"};
  assert.equal(AdminPaymentRequestSchema.safeParse(payment).success,true);
+ assert.equal(AdminPaymentRequestSchema.safeParse({...payment,websiteId:id,websiteName:"restaurant-site"}).success,true);
+ assert.equal(AdminPaymentRequestSchema.safeParse({...payment,websiteId:null,websiteName:null}).success,true);
  assert.equal(AdminPaymentRequestSchema.safeParse({...payment,requestType:undefined}).success,false);
  assert.equal(AdminPaymentRequestSchema.safeParse({...payment,requestType:"other"}).success,false);
 });

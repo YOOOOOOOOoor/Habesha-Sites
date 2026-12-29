@@ -1,4 +1,4 @@
-import type { ComponentType, CSSProperties } from "react";
+import { useState, type ComponentType, type CSSProperties } from "react";
 import { Link } from "react-router";
 import type { LucideProps } from "lucide-react";
 import { ArrowRight, Banknote, Briefcase, Camera, Coffee, Eye, MapPin, Monitor, MonitorSmartphone, Plus, ShieldCheck, ShoppingBag, Smartphone, Sofa, Sparkles, Store, User, Utensils } from "lucide-react";
@@ -87,8 +87,15 @@ export function HomeTrust({ trust }: { trust: ResolvedHomepageContent["trust"] }
   </section>;
 }
 
+export function toggleFaqItem(openItems: ReadonlySet<string>, id: string): Set<string> {
+  const next = new Set(openItems);
+  if (next.has(id)) next.delete(id); else next.add(id);
+  return next;
+}
+
 export function HomeFaq({ faq, showSupportLink }: { faq: ResolvedHomepageContent["faq"]; showSupportLink: boolean }) {
   const items = faq.items.filter((item) => item.enabled);
+  const [openItems, setOpenItems] = useState<Set<string>>(() => new Set(items.slice(0, 1).map((item) => item.id)));
   // "Support" in the intro links to the customer support page, as before.
   const supportIndex = faq.intro.lastIndexOf("Support");
   const intro = showSupportLink && supportIndex >= 0
@@ -98,10 +105,15 @@ export function HomeFaq({ faq, showSupportLink }: { faq: ResolvedHomepageContent
     <div className="lp-wrap lp-faq-grid">
       <div className="lp-faq-aside"><span className="lp-kicker">{faq.kicker}</span><h2 className="lp-h-lg" id="faq-title"><Accented accent={faq.headingAccent} text={faq.heading} /></h2><p className="lp-lead" style={{ fontSize: 16 }}>{intro}</p></div>
       <div className="lp-faq-list">
-        {items.map((item, index) => <details id={`faq-${item.id}`} key={item.id} open={index === 0}>
-          <summary>{item.question}<span aria-hidden="true" className="lp-pm"><Icon icon={Plus} /></span></summary>
-          <p>{item.answer}</p>
-        </details>)}
+        {items.map((item) => {
+          const open = openItems.has(item.id);
+          const triggerId = `faq-${item.id}-trigger`;
+          const answerId = `faq-${item.id}-answer`;
+          return <div className="lp-faq-item" data-open={open ? "true" : "false"} key={item.id}>
+            <button aria-controls={answerId} aria-expanded={open} className="lp-faq-question" id={triggerId} onClick={() => setOpenItems((current) => toggleFaqItem(current, item.id))} type="button"><span className="lp-faq-question-text">{item.question}</span><span aria-hidden="true" className="lp-pm"><Icon icon={Plus} /></span></button>
+            <div aria-hidden={!open} className="lp-faq-answer" id={answerId} inert={!open} role="region" aria-labelledby={triggerId}><div className="lp-faq-answer-inner"><p>{item.answer}</p></div></div>
+          </div>;
+        })}
       </div>
     </div>
   </section>;

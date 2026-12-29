@@ -19,7 +19,7 @@ import {
 } from "./wizardGuide";
 
 const source = (path: string) => readFile(new URL(path, import.meta.url), "utf8");
-const all = wizardGuideSteps({ typeChoosable: true, needsConfirmation: true });
+const all = wizardGuideSteps({ typeChoosable: true, needsConfirmation: false });
 const g = guidance.wizardGuide;
 type Box = { top: number; left: number; width: number; height: number };
 const overlaps = (a: Box, b: Box) => Math.min(a.top + a.height, b.top + b.height) - Math.max(a.top, b.top) > 0 && Math.min(a.left + a.width, b.left + b.width) - Math.max(a.left, b.left) > 0;
@@ -27,9 +27,9 @@ const phone = { top: 0, left: 0, width: 390, height: 844 };
 const desktop = { top: 0, left: 0, width: 1440, height: 900 };
 
 test("the guide starts on the welcome page, then the website type, and covers every field in the order the customer meets them", () => {
-  assert.deepEqual(all, ["welcome", "website-type", "business-name", "description", "contact", "address", "design", "confirm", "create"]);
-  assert.deepEqual(all.map((step) => WIZARD_GUIDE_PAGE[step]), [1, 2, 2, 2, 2, 3, 4, 4, 4], "steps follow the wizard's pages, never jumping back");
-  assert.deepEqual(wizardGuideSteps({ typeChoosable: false, needsConfirmation: false }), ["welcome", "business-name", "description", "contact", "address", "design", "create"], "no type or confirmation step once the account's type is set");
+  assert.deepEqual(all, ["welcome", "website-type", "business-name", "description", "contact", "address", "design", "create"]);
+  assert.deepEqual(all.map((step) => WIZARD_GUIDE_PAGE[step]), [1, 2, 2, 2, 2, 3, 4, 4], "steps follow the wizard's pages, never jumping back");
+  assert.deepEqual(wizardGuideSteps({ typeChoosable: false, needsConfirmation: false }), ["welcome", "business-name", "description", "contact", "address", "design", "create"], "first-website setup can skip type when type is preselected");
 });
 
 test("it starts by itself only for a customer creating their first website who has not hidden or finished it", () => {
@@ -54,7 +54,7 @@ test("doing the highlighted thing moves the guide on, within the page only", () 
   assert.deepEqual(completeWizardGuideStep(open, all, "website-type"), { open: true, step: "business-name" }, "picking a type moves on to the name");
   assert.equal(completeWizardGuideStep({ open: true, step: "description" }, all, "website-type").step, "description", "changing the type later doesn't pull the guide back");
   assert.equal(completeWizardGuideStep({ open: true, step: "address" }, all, "design").step, "address", "a field on another page changes nothing");
-  assert.deepEqual(completeWizardGuideStep({ open: true, step: "design" }, all, "design"), { open: true, step: "confirm" }, "choosing a design advances");
+  assert.deepEqual(completeWizardGuideStep({ open: true, step: "design" }, all, "design"), { open: true, step: "create" }, "choosing a design advances directly to create");
   assert.deepEqual(nextWizardGuideStep(all, "contact"), { step: "address", changesPage: true });
   assert.deepEqual(previousWizardGuideStep(all, "business-name"), { step: "website-type", changesPage: false });
   assert.deepEqual(previousWizardGuideStep(all, "website-type"), { step: "welcome", changesPage: true });
@@ -72,9 +72,9 @@ test("the wizard uses the editor tour's component, in its interactive mode, with
 
 test("required steps can't be skipped: Next stays disabled until the field is done, and says what is missing", async () => {
   const wizard = await source("../../routes/CustomerOnboardingPage.tsx");
-  assert.match(wizard, /"website-type": Boolean\(data\.businessType\), "business-name": nameReady, description: Boolean\(data\.description\?\.trim\(\)\), contact: contactReady, address: slugState === "available", design: designChosen, confirm: typeConfirmed/u);
+  assert.match(wizard, /"website-type": Boolean\(data\.businessType\), "business-name": nameReady, description: Boolean\(data\.description\?\.trim\(\)\), contact: contactReady, address: slugState === "available", design: designChosen/u);
   assert.match(wizard, /canAdvance: ready\[id\],\s*blockedMessage: copyFor\.blocked/u);
-  for (const step of ["website-type", "business-name", "description", "address", "design", "confirm"] as const) assert.ok((g.steps[step] as { blocked?: string }).blocked, `${step} explains what is missing`);
+  for (const step of ["website-type", "business-name", "description", "address", "design"] as const) assert.ok((g.steps[step] as { blocked?: string }).blocked, `${step} explains what is missing`);
   const tour = await source("./GuidedTour.tsx");
   assert.match(tour, /if \(step\.canAdvance === false\) \{ setBlocked\(true\); setNudge\(\(value\) => value \+ 1\); return; \}/u, "a blocked Next shakes and explains instead of moving on");
   assert.match(tour, /aria-disabled=\{step\.canAdvance === false \|\| undefined\}/u);

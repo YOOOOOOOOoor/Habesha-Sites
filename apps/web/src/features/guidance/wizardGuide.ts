@@ -7,20 +7,20 @@ import { fetchCustomerGuideProgress, saveCustomerGuideProgress } from "@/feature
  * comes before the design because the wizard's pages do: the design is picked on the last page, beside
  * the Create button, so a choice that is not saved until creation can never be lost to a reload.
  */
-export const WIZARD_GUIDE_STEPS = ["welcome", "website-type", "business-name", "description", "contact", "address", "design", "confirm", "create"] as const;
+export const WIZARD_GUIDE_STEPS = ["welcome", "website-type", "business-name", "description", "contact", "address", "design", "create"] as const;
 export type WizardGuideStepId = (typeof WIZARD_GUIDE_STEPS)[number];
 
 /** The wizard page (1 = welcome, 2 = business, 3 = address, 4 = design and review) each step lives on. */
 export const WIZARD_GUIDE_PAGE: Record<WizardGuideStepId, 1 | 2 | 3 | 4> = {
-  welcome: 1, "business-name": 2, "website-type": 2, description: 2, contact: 2, address: 3, design: 4, confirm: 4, create: 4,
+  welcome: 1, "business-name": 2, "website-type": 2, description: 2, contact: 2, address: 3, design: 4, create: 4,
 };
 
 /** The design suggested for each website type, when it is one the customer can pick. */
 export const RECOMMENDED_DESIGN = { "cafe-bakery": "cafe-urban", restaurant: "restaurant-heritage", personal: "personal-portfolio", "e-commerce": "ecommerce-brutalist" } as const;
 
-/** The steps that apply: no type step when the account's type is already set, no confirmation step when none is asked. */
+/** The steps that apply to a new website. Website type is always selected independently. */
 export function wizardGuideSteps(options: { typeChoosable: boolean; needsConfirmation: boolean }): WizardGuideStepId[] {
-  return WIZARD_GUIDE_STEPS.filter((step) => (step !== "website-type" || options.typeChoosable) && (step !== "confirm" || options.needsConfirmation));
+  return WIZARD_GUIDE_STEPS.filter((step) => step !== "website-type" || options.typeChoosable);
 }
 
 const isStep = (value: unknown, steps: readonly WizardGuideStepId[]): value is WizardGuideStepId => typeof value === "string" && (steps as readonly string[]).includes(value);

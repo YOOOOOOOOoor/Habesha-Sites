@@ -39,12 +39,13 @@ export function CustomerPaymentConfirmation({ payment, requestType, subscription
   </section>;
 }
 
-export function CustomerPaymentSubmission({ request, prices, methods, subscription, preferredBillingPeriod, onSubmitted }: {
+export function CustomerPaymentSubmission({ request, prices, methods, subscription, preferredBillingPeriod, submitPayment, onSubmitted }: {
   request: PlanChangeRequest;
   prices: PaymentPrice[];
   methods: PaymentAccount[];
   subscription?: CustomerSubscriptionSummary["subscription"];
   preferredBillingPeriod?: "monthly" | "annual";
+  submitPayment?: (input: { planChangeRequestId:string;priceId:string;method:"cbe"|"telebirr";transactionReference:string;receiptId:string }) => Promise<PaymentRequest>;
   onSubmitted(payment: PaymentRequest): Promise<void>;
 }) {
   const applicablePrices = useMemo(() => prices.filter((price) => price.planKey === request.requestedPlanKey && (price.billingPeriod === "monthly" || price.billingPeriod === "annual")), [prices, request.requestedPlanKey]);
@@ -112,13 +113,14 @@ export function CustomerPaymentSubmission({ request, prices, methods, subscripti
     await runPaymentSubmissionOnce(submitLock.current, async () => {
       setSubmitting(true);
       try {
-        const created = await submitCustomerPayment({
+        const paymentInput = {
           planChangeRequestId: request.id,
           priceId: selectedPrice.id,
           method: selectedMethod.method,
           transactionReference: reference.trim(),
           receiptId,
-        });
+        };
+        const created = await (submitPayment ? submitPayment(paymentInput) : submitCustomerPayment(paymentInput));
         setSubmittedPayment(created);
         await onSubmitted(created);
       } catch (cause) {

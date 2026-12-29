@@ -32,7 +32,7 @@ import { deleteWebsiteMedia, getWebsiteEditorData, listWebsiteMedia, readAdminWe
 import { requestedWidth, sendImage } from "../../media/publicImages.js";
 import { getWebsitePublication, publishWebsite } from "../../websites/publishingService.js";
 import { createProduct, createProductCategory, deleteProduct, deleteProductCategory, listAdminProducts, updateProduct } from "../../products/productService.js";
-import { getWebsiteEditorAccess } from "../../entitlements/entitlementService.js";
+import { getWebsiteEditorAccess, getWebsiteSubscriptionAccess } from "../../entitlements/entitlementService.js";
 import { enforceCustomerLifecycle } from "../../customers/customerLifecycleService.js";
 import { customerCanWriteWebsite, customerHasRestrictedTrialWrites, customerIsUnpaidSelfServiceDraft } from "../../customers/customerAccessPolicy.js";
 import { withTransaction } from "../../database/transaction.js";
@@ -78,15 +78,16 @@ export function createWebsitesRouter(
       } finally { result.release(); }
       const allowed = membership && canCustomerAccessWebsite(membership.role, request.method, path);
       if (!allowed) { next(new ApiError(404, "WEBSITE_NOT_FOUND", "The requested website was not found.")); return; }
-      const { lifecycle, currentPeriodIsAdminBusinessPlusGrant } = await withTransaction(async (tx) => {
+      const { lifecycle, websiteSubscription, currentPeriodIsAdminBusinessPlusGrant } = await withTransaction(async (tx) => {
         const lifecycle = await enforceCustomerLifecycle(membership!.owner_id, tx);
         const grant = lifecycle.trialState === "active" ? await getAdminBusinessPlusGrantStatus(tx, membership!.owner_id) : null;
-        return { lifecycle, currentPeriodIsAdminBusinessPlusGrant: lifecycle.subscriptionState === "active" && isAdminBusinessPlusGrantInPaidWindow(grant) };
+        const websiteSubscription=await getWebsiteSubscriptionAccess(membership!.owner_id,websiteId,tx);
+        return { lifecycle, websiteSubscription, currentPeriodIsAdminBusinessPlusGrant: lifecycle.subscriptionState === "active" && isAdminBusinessPlusGrantInPaidWindow(grant) };
       }, getPool);
       if (lifecycle.accountActive === false) { next(new ApiError(404, "WEBSITE_NOT_FOUND", "The requested website was not found.")); return; }
       if (!(["GET", "HEAD", "OPTIONS"].includes(request.method.toUpperCase()))) {
         const orderManagementWrite = path === "orders" || path.startsWith("orders/");
-        if (lifecycle.subscriptionState === "grace" || (!orderManagementWrite && !customerCanWriteWebsite(lifecycle, path))) {
+        if ((!websiteSubscription.active && lifecycle.subscriptionState === "grace") || (!orderManagementWrite && !websiteSubscription.active && !customerCanWriteWebsite(lifecycle, path))) {
           next(new ApiError(403, "CUSTOMER_EDITING_UNAVAILABLE", "Website editing is unavailable during the paid subscription grace period or without an active subscription or trial.")); return;
         }
         const trialWriteAllowed = path === "publish" || path === "content" || path === "media"
@@ -97,7 +98,7 @@ export function createWebsitesRouter(
           subscriptionPlanKey: lifecycle.subscriptionPlanKey ?? null,
           subscriptionState: lifecycle.subscriptionState,
           currentPeriodIsAdminBusinessPlusGrant,
-        }) && !trialWriteAllowed && !orderManagementWrite;
+        }) && !websiteSubscription.active && !trialWriteAllowed && !orderManagementWrite;
         if (trialWhitelistRejected) {
           next(new ApiError(403, "TRIAL_PERMISSION_LIMITED", "This action is outside the trial's temporary editing permissions.")); return;
         }

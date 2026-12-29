@@ -9,6 +9,7 @@ import type { QueryResult } from "pg";
 
 const validCashBody = {
   idempotencyKey: "00000000-0000-4000-8000-000000000007",
+  websiteId: "00000000-0000-4000-8000-000000000008",
   customerId: "00000000-0000-4000-8000-000000000001",
   planKey: "basic" as const,
   priceId: "00000000-0000-4000-8000-000000000004",

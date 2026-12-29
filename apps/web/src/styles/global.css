@@ -974,6 +974,20 @@ a {
   .portal-topbar { padding-right: max(1rem, env(safe-area-inset-right)); padding-left: max(1rem, env(safe-area-inset-left)); }
 }
 
+/* Customer mobile "More" drawer: keep it mounted through the exit transition. */
+.customer-mobile-drawer { height: 100dvh; overflow: hidden; overscroll-behavior: contain; }
+.customer-mobile-drawer-backdrop { opacity: 1; transition: opacity 220ms ease-out; }
+.customer-mobile-drawer-backdrop[data-state="closing"] { opacity: 0; pointer-events: none; }
+.customer-mobile-drawer-panel { height: 100%; max-height: 100dvh; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); transform: translateX(0); transition: transform 240ms cubic-bezier(.2,.75,.25,1); will-change: transform; }
+.customer-mobile-drawer-panel[data-state="closing"] { transform: translateX(-1.25rem); }
+@starting-style {
+  .customer-mobile-drawer-backdrop[data-state="open"] { opacity: 0; }
+  .customer-mobile-drawer-panel[data-state="open"] { transform: translateX(-100%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .customer-mobile-drawer-backdrop, .customer-mobile-drawer-panel { transition: none !important; }
+}
+
 /* Tables marked portal-card-table become one card per row on phones: each cell shows its column name
    (data-label) beside the value, so nothing scrolls sideways. */
 @media (max-width: 767px) {

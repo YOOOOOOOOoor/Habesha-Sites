@@ -5,7 +5,7 @@ import { ApiError } from "../errors/apiError.js";
 import { enforceCustomerLifecycle } from "../customers/customerLifecycleService.js";
 import { customerCanWriteWebsite, customerHasRestrictedTrialWrites } from "../customers/customerAccessPolicy.js";
 import { getAdminBusinessPlusGrantStatus, isAdminBusinessPlusGrantInPaidWindow } from "../subscriptions/adminBusinessPlusGrant.js";
-import { resolveCustomerEntitlements, featureValue, requireEnabledFeature } from "../entitlements/entitlementService.js";
+import { resolveWebsiteEntitlements, featureValue, requireEnabledFeature } from "../entitlements/entitlementService.js";
 import { env } from "../config/env.js";
 import { enforceEngagementRateLimit } from "../customers/engagementService.js";
 import { canCustomerAccessWebsite } from "../auth/websiteAuthorization.js";
@@ -117,7 +117,7 @@ export async function getAnalytics(ownerId:string,websiteId:string,range:Custome
   const member=await c.query<{role:string;owner_id:string;catalog_template_id:string|null}>("SELECT member.role,owner.user_id AS owner_id,version.catalog_template_id FROM public.website_memberships member JOIN public.website_memberships owner ON owner.website_id=member.website_id AND owner.role='owner' JOIN public.users owner_account ON owner_account.id=owner.user_id AND owner_account.is_active=true JOIN public.websites site ON site.id=member.website_id LEFT JOIN public.website_versions version ON version.website_id=site.id AND version.id=site.published_version_id WHERE member.website_id=$1 AND member.user_id=$2",[websiteId,ownerId]);
   const role=member.rows[0]?.role;
   if((role!=="owner"&&role!=="editor"&&role!=="viewer")||!canCustomerAccessWebsite(role,"GET","analytics"))throw new ApiError(404,"WEBSITE_NOT_FOUND","The requested website was not found.");
-  const entitlements=await resolveCustomerEntitlements(member.rows[0]!.owner_id,c);
+  const entitlements=await resolveWebsiteEntitlements(member.rows[0]!.owner_id,websiteId,c);
   const enabled=featureValue(entitlements,"visitor_analytics")===true;
   const ecommerceSite=member.rows[0]!.catalog_template_id==="ecommerce-brutalist";
   let {from,to,days}=resolveCustomerAnalyticsDates(range,now);
@@ -232,7 +232,7 @@ export async function submitReview(slug:string,input:{rating:number;displayName?
  await enforceEngagementRateLimit(sourceAddress,"review_submit",getPool);
  return withTransaction(async tx=>{
   const site=await resolvePublishedOwner(tx,slug);
-  const ent=await resolveCustomerEntitlements(site.owner_id,tx);
+  const ent=await resolveWebsiteEntitlements(site.owner_id,site.id,tx);
   if(!featureEnabled(featureValue(ent,"customer_reviews")))throw new ApiError(403,"ENTITLEMENT_REQUIRED","Reviews are not enabled for this website.");
   let itemName:string|null=null;
   if(input.productId){
@@ -250,7 +250,7 @@ export async function submitReview(slug:string,input:{rating:number;displayName?
 }
 export async function listPublicReviews(slug:string,getPool:GetPool,target:ReviewTarget={}){
  const c=await getPool().connect();try{
-  const site=await resolvePublishedOwner(c,slug);const ent=await resolveCustomerEntitlements(site.owner_id,c);
+  const site=await resolvePublishedOwner(c,slug);const ent=await resolveWebsiteEntitlements(site.owner_id,site.id,c);
   if(!featureEnabled(featureValue(ent,"customer_reviews")))return {enabled:false,reviews:[],averageRating:0,total:0};
   if(Boolean(target.menuCategoryId)!==Boolean(target.menuItemId)||(target.productId&&target.menuCategoryId))throw new ApiError(400,"INVALID_REVIEW_TARGET","Choose one product or menu item for these reviews.");
   let scope="product_id IS NULL AND menu_category_id IS NULL AND menu_item_id IS NULL";
@@ -272,7 +272,7 @@ export async function listPublicReviews(slug:string,getPool:GetPool,target:Revie
 }
 export async function listPublicRatingSummaries(slug:string,getPool:GetPool){
  const c=await getPool().connect();try{
-  const site=await resolvePublishedOwner(c,slug);const ent=await resolveCustomerEntitlements(site.owner_id,c);
+  const site=await resolvePublishedOwner(c,slug);const ent=await resolveWebsiteEntitlements(site.owner_id,site.id,c);
   if(!featureEnabled(featureValue(ent,"customer_reviews")))return {enabled:false,products:[],menuItems:[]};
   const r=await c.query<Record<string,unknown>>(`WITH published_menu AS (
     SELECT category->>'id' AS menu_category_id, item->>'id' AS menu_item_id
@@ -311,7 +311,7 @@ export async function listOwnerReviews(ownerId:string,websiteId:string,status:st
   const hasOwner=await c.query(`SELECT 1 FROM public.website_memberships membership JOIN public.users owner_account
     ON owner_account.id=membership.user_id AND owner_account.is_active=true
     WHERE membership.website_id=$1 AND membership.user_id=$2 AND membership.role='owner'`,[websiteId,ownerId]);if(!hasOwner.rows.length)throw new ApiError(404,"WEBSITE_NOT_FOUND","The requested website was not found.");
-  await requireEnabledFeature(c,ownerId,"customer_reviews");
+  await requireEnabledFeature(c,ownerId,"customer_reviews",websiteId);
   return r.rows.map(x=>({id:String(x.id),targetType:typeof x.product_id==="string"?"product":typeof x.menu_item_id==="string"?"menu_item":"website",targetId:typeof x.product_id==="string"?x.product_id:typeof x.menu_item_id==="string"?`${String(x.menu_category_id)}/${String(x.menu_item_id)}`:null,targetName:typeof x.product_name==="string"?x.product_name:typeof x.item_name==="string"?x.item_name:null,productId:typeof x.product_id==="string"?x.product_id:null,productName:typeof x.product_name==="string"?x.product_name:null,productSlug:typeof x.product_slug==="string"?x.product_slug:null,menuCategoryId:typeof x.menu_category_id==="string"?x.menu_category_id:null,menuItemId:typeof x.menu_item_id==="string"?x.menu_item_id:null,rating:Number(x.rating),displayName:x.display_name===null?null:String(x.display_name),body:String(x.body),status:String(x.status),visible:Boolean(x.visible),createdAt:new Date(x.created_at as Date|string).toISOString(),moderatedAt:x.moderated_at===null?null:new Date(x.moderated_at as Date|string).toISOString()}));
  }finally{c.release();}
 }
@@ -325,7 +325,7 @@ export async function moderateReview(actorId:string,websiteId:string,reviewId:st
   // gate; keep owner-only review moderation outside the trial here as well, independent of router mount order.
   const grant=lifecycle.trialState==="active"?await getAdminBusinessPlusGrantStatus(tx,actorId):null;
   if(customerHasRestrictedTrialWrites({trialState:lifecycle.trialState,subscriptionPlanKey:lifecycle.subscriptionPlanKey??null,subscriptionState:lifecycle.subscriptionState,currentPeriodIsAdminBusinessPlusGrant:lifecycle.subscriptionState==="active"&&isAdminBusinessPlusGrantInPaidWindow(grant)}))throw new ApiError(403,"CUSTOMER_EDITING_UNAVAILABLE","Review moderation is unavailable during a trial.");
-  await requireEnabledFeature(tx,actorId,"customer_reviews");
+  await requireEnabledFeature(tx,actorId,"customer_reviews",websiteId);
   const r=await tx.query("UPDATE public.website_reviews SET status=$3,visible=($3='approved'),moderated_by_user_id=$4,moderated_at=clock_timestamp() WHERE website_id=$1 AND id=$2 RETURNING id",[websiteId,reviewId,status,actorId]);if(!r.rows.length)throw new ApiError(404,"REVIEW_NOT_FOUND","The review was not found.");
   await tx.query("INSERT INTO public.activity_events(id,website_id,actor_user_id,action_type,target_type,target_id) VALUES($1,$2,$3,$4,'customer_review',$5)",[randomUUID(),websiteId,actorId,`review.${status}`,reviewId]);
   return {id:reviewId,status};

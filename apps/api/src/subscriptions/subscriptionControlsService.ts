@@ -23,7 +23,7 @@ async function lockCanonicalSubscription(tx: DatabaseQueryExecutor, customerId: 
        current_period.billing_period AS current_billing_period,current_period.ends_at AS period_ends_at,
        lifecycle.subscription_started_at,lifecycle.subscription_expires_at
      FROM public.customer_lifecycles lifecycle
-     JOIN public.customer_subscriptions subscription ON subscription.customer_id=lifecycle.customer_id
+     JOIN public.customer_subscriptions subscription ON subscription.customer_id=lifecycle.customer_id AND subscription.website_id IS NULL
      LEFT JOIN public.customer_subscription_periods current_period
        ON current_period.id=subscription.current_period_id AND current_period.subscription_id=subscription.id
      WHERE subscription.customer_id=$1 FOR UPDATE OF lifecycle,subscription`, [customerId]);
@@ -56,7 +56,7 @@ export async function cancelCustomerSubscription(customerId: string, getPool: Ge
     if (!active.rows[0]?.active) throw new ApiError(409, "SUBSCRIPTION_CANCELLATION_UNAVAILABLE", "The paid subscription period has already ended.");
     const saved = await tx.query<{ requested_at: Date | string }>(
       `UPDATE public.customer_subscriptions SET cancel_at_period_end=true,cancellation_requested_at=clock_timestamp(),updated_at=clock_timestamp()
-       WHERE customer_id=$1 RETURNING cancellation_requested_at AS requested_at`, [customerId]);
+       WHERE customer_id=$1 AND website_id IS NULL RETURNING cancellation_requested_at AS requested_at`, [customerId]);
     const eventId=await addControlEvent(tx, { customerId, planKey: String(row.plan_key), eventType: "cancellation_scheduled", actor,
       startedAt: row.subscription_started_at, expiresAt: expiry, reason: `${actor.adminId ? "Administrator" : "Customer"} scheduled cancellation at the current paid period end.` });
     await createCustomerNotificationOnce(tx,{userId:customerId,type:"subscription_cancellation_scheduled",title:"Subscription cancellation scheduled",message:`Your subscription is set to end on ${formatCustomerUtcDate(expiry)}. You can reactivate renewal before then.`,targetPath:"/customer/subscription",sourceEventType:"subscription.cancellation_scheduled",sourceEventId:eventId});
@@ -72,7 +72,7 @@ export async function reactivateCustomerSubscription(customerId: string, getPool
     if (expiry === null) throw new ApiError(409, "SUBSCRIPTION_REACTIVATION_UNAVAILABLE", "The subscription has no finite paid period to reactivate.");
     const active = await tx.query<{ active: boolean }>("SELECT $1::timestamptz>transaction_timestamp() AS active", [expiry]);
     if (!active.rows[0]?.active || row.status !== "active") throw new ApiError(409, "SUBSCRIPTION_REACTIVATION_UNAVAILABLE", "Cancellation can only be reactivated before the paid period ends.");
-    await tx.query("UPDATE public.customer_subscriptions SET cancel_at_period_end=false,cancellation_requested_at=NULL,updated_at=clock_timestamp() WHERE customer_id=$1", [customerId]);
+    await tx.query("UPDATE public.customer_subscriptions SET cancel_at_period_end=false,cancellation_requested_at=NULL,updated_at=clock_timestamp() WHERE customer_id=$1 AND website_id IS NULL", [customerId]);
     const eventId=await addControlEvent(tx, { customerId, planKey: String(row.plan_key), eventType: "cancellation_reactivated", actor,
       startedAt: row.subscription_started_at, expiresAt: expiry, reason: `${actor.adminId ? "Administrator" : "Customer"} reactivated future renewal eligibility.` });
     await createCustomerNotificationOnce(tx,{userId:customerId,type:"subscription_reactivated",title:"Subscription reactivated",message:"Renewal eligibility has been restored for your subscription.",targetPath:"/customer/subscription",sourceEventType:"subscription.cancellation_reactivated",sourceEventId:eventId});
@@ -115,7 +115,7 @@ export async function scheduleCustomerDowngrade(customerId: string, targetPlanKe
       `UPDATE public.customer_subscriptions SET scheduled_downgrade_plan_key=$2,
          scheduled_downgrade_configuration_version_id=$3,scheduled_downgrade_price_version_id=$4,
          scheduled_downgrade_billing_period=$5,scheduled_downgrade_effective_at=$6,scheduled_downgrade_applied_at=NULL,
-         updated_at=clock_timestamp() WHERE customer_id=$1`,
+         updated_at=clock_timestamp() WHERE customer_id=$1 AND website_id IS NULL`,
       [customerId,targetPlanKey,selected.configuration_version_id,selected.price_version_id,selected.billing_period,expiry]);
     if (!update.rowCount) throw new ApiError(404, "CUSTOMER_SUBSCRIPTION_NOT_FOUND", "The customer subscription could not be updated.");
     const eventId=await addControlEvent(tx, { customerId, planKey: String(row.plan_key), eventType: "downgrade_scheduled", actor,
@@ -136,7 +136,7 @@ export async function cancelCustomerScheduledDowngrade(customerId: string, getPo
     await tx.query(`UPDATE public.customer_subscriptions SET scheduled_downgrade_plan_key=NULL,
       scheduled_downgrade_configuration_version_id=NULL,scheduled_downgrade_price_version_id=NULL,
       scheduled_downgrade_billing_period=NULL,scheduled_downgrade_effective_at=NULL,updated_at=clock_timestamp()
-      WHERE customer_id=$1`, [customerId]);
+      WHERE customer_id=$1 AND website_id IS NULL`, [customerId]);
     const eventId=await addControlEvent(tx, { customerId, planKey: String(row.plan_key), eventType: "downgrade_cancelled", actor,
       startedAt: row.subscription_started_at, expiresAt: expiry, reason: `${actor.adminId ? "Administrator" : "Customer"} cancelled the scheduled downgrade to ${targetPlanKey}.` });
     await createCustomerNotificationOnce(tx,{userId:customerId,type:"subscription_downgrade_cancelled",title:"Scheduled downgrade cancelled",message:"Your scheduled plan downgrade has been cancelled.",targetPath:"/customer/subscription",sourceEventType:"subscription.downgrade_cancelled",sourceEventId:eventId});
@@ -162,7 +162,7 @@ export async function changeCustomerBillingPeriod(customerId: string, billingPer
     const responsePeriod = selectedPeriod === "annual" ? "yearly" : selectedPeriod;
     if ((currentPreference === "yearly" ? "annual" : currentPreference) === selectedPeriod) return { billingPeriod: responsePeriod, expiresAt: new Date(expiry).toISOString(), updated: false };
     await tx.query(`UPDATE public.customer_subscriptions SET renewal_billing_period=$2,updated_at=clock_timestamp()
-      WHERE customer_id=$1`, [customerId,selectedPeriod]);
+      WHERE customer_id=$1 AND website_id IS NULL`, [customerId,selectedPeriod]);
     const eventId=await addControlEvent(tx, { customerId, planKey: String(row.plan_key), eventType: "billing_period_switched", actor,
       startedAt: row.subscription_started_at, expiresAt: expiry, reason: `${actor.adminId ? "Administrator" : "Customer"} changed the billing period to ${selectedPeriod} for the next renewal; the current period is unchanged.` });
     await createCustomerNotificationOnce(tx,{userId:customerId,type:"subscription_billing_period_changed",title:"Next renewal billing period changed",message:`Your next renewal will use ${responsePeriod} billing. Your current paid period ends on ${formatCustomerUtcDate(expiry)}.`,targetPath:"/customer/subscription",sourceEventType:"subscription.billing_period_changed",sourceEventId:eventId});

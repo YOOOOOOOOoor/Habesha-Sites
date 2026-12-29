@@ -108,6 +108,34 @@ export async function resolveCustomerEntitlements(customerId: string, executor: 
   return { planKey: entitlementPlanKey, planName: hasSnapshot ? canonicalRow!.plan_display_name ?? assignedPlan.display_name : trial?.display_name ?? (manuallyDeactivated || testPlanExpired ? assignedPlan.unpaid_display_name ?? "Unpaid draft" : assignedPlan.display_name), features, resolvedAt: new Date().toISOString() };
 }
 
+/** Resolve a plan for one owned website. New websites start on Free; only a
+ * website owned at the legacy billing cutover can use the old account period. */
+export async function resolveWebsiteEntitlements(customerId:string,websiteId:string,executor:Executor):Promise<ResolvedEntitlements>{
+  const row=(await executor.query<{plan_key:PlanKey;display_name:string;feature_snapshot:unknown;website_created_at:Date|string;customer_id:string}>(`SELECT chosen.plan_key,chosen.display_name,chosen.feature_snapshot,website.created_at AS website_created_at,website_owner.owner_id AS customer_id FROM public.websites website
+    JOIN LATERAL (SELECT member.user_id AS owner_id FROM public.website_memberships member WHERE member.website_id=website.id AND member.role='owner' LIMIT 1) website_owner ON true
+    LEFT JOIN LATERAL (SELECT subscription.plan_key,period.plan_display_name AS display_name,period.benefit_snapshot,period.ends_at,subscription.status,false AS legacy FROM public.customer_subscriptions subscription JOIN public.customer_subscription_periods period ON period.id=subscription.current_period_id AND period.subscription_id=subscription.id WHERE subscription.website_id=website.id AND subscription.customer_id=website_owner.owner_id AND subscription.status IN ('active','grace') AND (period.ends_at IS NULL OR period.ends_at>transaction_timestamp())
+        UNION ALL SELECT subscription.plan_key,period.plan_display_name,period.benefit_snapshot,COALESCE(lifecycle.subscription_expires_at,period.ends_at),subscription.status,true FROM public.customer_legacy_subscription_websites covered JOIN public.customer_subscriptions subscription ON subscription.id=covered.subscription_id AND subscription.customer_id=covered.customer_id JOIN public.customer_subscription_periods period ON period.id=subscription.current_period_id AND period.subscription_id=subscription.id LEFT JOIN public.customer_lifecycles lifecycle ON lifecycle.customer_id=subscription.customer_id WHERE covered.website_id=website.id AND subscription.customer_id=website_owner.owner_id AND subscription.status IN ('active','grace') AND (COALESCE(lifecycle.subscription_expires_at,period.ends_at) IS NULL OR COALESCE(lifecycle.subscription_expires_at,period.ends_at)>transaction_timestamp())
+      ORDER BY legacy LIMIT 1) paid ON true
+    JOIN public.customer_plans fallback ON fallback.plan_key=CASE WHEN paid.plan_key IS NULL THEN 'free' ELSE paid.plan_key END
+    LEFT JOIN public.customer_plan_configuration_versions fallback_config ON fallback_config.id=fallback.current_configuration_version_id
+    CROSS JOIN LATERAL (SELECT COALESCE(paid.plan_key,fallback.plan_key) AS plan_key,COALESCE(paid.display_name,fallback_config.display_name,fallback.display_name) AS display_name,COALESCE(paid.benefit_snapshot,fallback_config.feature_snapshot) AS feature_snapshot) chosen
+    WHERE website.id=$1 AND website_owner.owner_id=$2`,[websiteId,customerId])).rows[0];
+  if(!row)throw new ApiError(404,"WEBSITE_NOT_FOUND","The website was not found.");
+  let snapshot=row.feature_snapshot;let displayName=row.display_name;
+  if(snapshot===null||typeof snapshot!=="object"||Array.isArray(snapshot)){const config=await executor.query<{display_name:string;feature_snapshot:unknown}>(`SELECT version.display_name,version.feature_snapshot FROM public.customer_plans plan JOIN public.customer_plan_configuration_versions version ON version.id=plan.current_configuration_version_id WHERE plan.plan_key=$1`,[row.plan_key]);snapshot=config.rows[0]?.feature_snapshot;displayName=config.rows[0]?.display_name??displayName;}
+  let configuredRows:Array<{feature_key:string;value:unknown}>;if(snapshot&&typeof snapshot==="object"&&!Array.isArray(snapshot))configuredRows=Object.entries(snapshot as Record<string,unknown>).map(([feature_key,value])=>({feature_key,value}));else configuredRows=(await executor.query<{feature_key:string;value:unknown}>("SELECT feature_key,value FROM public.customer_plan_entitlements WHERE plan_key=$1 ORDER BY feature_key",[row.plan_key])).rows;
+  const overrides=await executor.query<{feature_key:string;value:unknown;customer_user_id:string|null}>(`SELECT DISTINCT ON(feature_key,(customer_user_id IS NOT NULL)) feature_key,value,customer_user_id FROM public.customer_plan_entitlement_overrides WHERE ((customer_user_id IS NULL AND plan_key=$1) OR customer_user_id=$2) AND cancelled_at IS NULL AND starts_at<=transaction_timestamp() AND expires_at>transaction_timestamp() ORDER BY feature_key,(customer_user_id IS NOT NULL),starts_at DESC,created_at DESC,id DESC`,[row.plan_key,row.customer_id]);
+  const configured=new Map(configuredRows.map((item)=>[item.feature_key,item.value]));const planOverrides=new Map<string,unknown>(),customerOverrides=new Map<string,unknown>();for(const item of overrides.rows)(item.customer_user_id===null?planOverrides:customerOverrides).set(item.feature_key,item.value);
+  const features=PLAN_ENTITLEMENT_FEATURES.map(definition=>{if(!configured.has(definition.key))throw unavailable(`The '${definition.key}' entitlement has not been configured for ${displayName}.`);const own=customerOverrides.has(definition.key),shared=planOverrides.has(definition.key);return{key:definition.key,value:parseFeatureValue(definition.key,own?customerOverrides.get(definition.key):shared?planOverrides.get(definition.key):configured.get(definition.key)),source:own?"customer_override" as const:shared?"override" as const:"plan" as const,operational:definition.operational};});
+  return{planKey:row.plan_key,planName:displayName,features,resolvedAt:new Date().toISOString()};
+}
+
+export async function getWebsiteSubscriptionAccess(customerId:string,websiteId:string,executor:Executor){
+  const result=await executor.query<{status:string;ends_at:Date|string|null;in_period:boolean}>(`SELECT subscription.status,period.ends_at,(period.ends_at IS NULL OR period.ends_at>transaction_timestamp()) AS in_period FROM public.customer_subscriptions subscription
+    LEFT JOIN public.customer_subscription_periods period ON period.id=subscription.current_period_id AND period.subscription_id=subscription.id
+    WHERE subscription.customer_id=$1 AND subscription.website_id=$2`,[customerId,websiteId]);const row=result.rows[0];return{status:row?.status??null,active:row?.status==='active'&&row.in_period===true,grace:row?.status==='grace'&&row.in_period===true,expiresAt:row?.ends_at==null?null:new Date(row.ends_at).toISOString()};
+}
+
 export async function getCustomerEntitlements(customerId: string, getPool: GetPool): Promise<ResolvedEntitlements> {
   const client = await getPool().connect();
   try { return await resolveCustomerEntitlements(customerId, client); }
@@ -132,7 +160,7 @@ export async function getWebsiteEditorAccess(
     const row = access.rows[0];
     if (!row) throw new ApiError(404, "WEBSITE_NOT_FOUND", "The requested website was not found.");
     if (!row.owner_id) throw unavailable("The website owner's plan assignment could not be loaded.");
-    const entitlements = await resolveCustomerEntitlements(row.owner_id, client);
+    const entitlements = await resolveWebsiteEntitlements(row.owner_id, websiteId, client);
     return { role: row.role, entitlements };
   } finally { client.release(); }
 }
@@ -143,8 +171,8 @@ export function featureValue(entitlements: ResolvedEntitlements, featureKey: Pla
   return feature.value;
 }
 
-export async function requireEnabledFeature(executor: Executor, customerId: string, featureKey: PlanEntitlementFeatureKey): Promise<void> {
-  const entitlements = await resolveCustomerEntitlements(customerId, executor);
+export async function requireEnabledFeature(executor: Executor, customerId: string, featureKey: PlanEntitlementFeatureKey, websiteId?:string): Promise<void> {
+  const entitlements = websiteId?await resolveWebsiteEntitlements(customerId,websiteId,executor):await resolveCustomerEntitlements(customerId, executor);
   if (featureValue(entitlements, featureKey) !== true) {
     throw new ApiError(403, "PLAN_FEATURE_DISABLED", `The ${featureKey.replaceAll("_", " ")} feature is not available on the assigned plan.`, { cause: undefined });
   }
@@ -156,9 +184,10 @@ export async function enforceAdditionalLimit(
   featureKey: Extract<PlanEntitlementFeatureKey, "website_limit" | "menu_item_limit" | "menu_category_limit" | "gallery_image_limit" | "team_member_limit">,
   currentCount: number,
   proposedCount: number,
+  websiteId?:string,
 ): Promise<void> {
   if (proposedCount <= currentCount) return;
-  const entitlements = await resolveCustomerEntitlements(customerId, executor);
+  const entitlements = websiteId?await resolveWebsiteEntitlements(customerId,websiteId,executor):await resolveCustomerEntitlements(customerId, executor);
   const limit = featureValue(entitlements, featureKey);
   if (typeof limit === "number" && proposedCount > limit) {
     const code = featureKey === "website_limit" ? "WEBSITE_LIMIT_REACHED" : "PLAN_LIMIT_REACHED";

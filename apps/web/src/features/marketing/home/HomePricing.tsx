@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { Check, Minus } from "lucide-react";
-import { ACCOUNT_CATEGORY_LABELS, AccountCategoryKeySchema, type AccountCategoryKey, type PlanEntitlementFeatureKey, type PublicPlanInformation, type ResolvedHomepageContent, type WebsiteTypePrices } from "@habesha/contracts";
+import { ACCOUNT_CATEGORY_LABELS, type AccountCategoryKey, type PlanEntitlementFeatureKey, type PublicPlanInformation, type ResolvedHomepageContent, type WebsiteTypePrices } from "@habesha/contracts";
 import { bestYearlySaving, planYearlySaving } from "@/features/customer/billingPresentation";
 import type { MarketingAccountStatus } from "./MarketingSiteHeader";
 import { Accented, Icon } from "./homeUi";
@@ -92,13 +92,13 @@ export function HomePricing({ content, information, loading, error, onRetry, acc
         <p className="lp-lead">{content.description}</p>
         {websiteTypes && websiteTypes.length > 0 && plans.length > 0 && <div className="lp-types">
           <p className="lp-types-label" id="price-type-label">What are you building?</p>
-          <div aria-labelledby="price-type-label" className="lp-type-options" role="radiogroup">{AccountCategoryKeySchema.options.map((key) => <button aria-checked={websiteType === key} key={key} onClick={() => setWebsiteType(key)} role="radio" type="button">{ACCOUNT_CATEGORY_LABELS[key]}</button>)}</div>
+          <div aria-labelledby="price-type-label" className="lp-type-options" role="radiogroup">{websiteTypes.map(({ categoryKey }) => <button aria-checked={websiteType === categoryKey} key={categoryKey} onClick={() => setWebsiteType(categoryKey)} role="radio" type="button">{ACCOUNT_CATEGORY_LABELS[categoryKey]}</button>)}</div>
         </div>}
         {hasPrices && plans.length > 0 && <div aria-label="Billing period" className="lp-period" role="group">
           <button aria-pressed={period === "monthly"} onClick={() => setPeriod("monthly")} type="button">Monthly</button>
           <button aria-pressed={period === "annual"} onClick={() => setPeriod("annual")} type="button">Annual{yearlySaving && <span className="lp-save"> save {yearlySaving}%</span>}</button>
         </div>}
-        {typeLabel && plans.length > 0 && <div className="lp-type-note"><p>Prices depend on the type of website you build. Showing prices for <b>{typeLabel}</b>.</p><p>You choose one category when you create your account.</p></div>}
+        {typeLabel && plans.length > 0 && <div aria-live="polite" className="lp-type-note"><p>Prices depend on the type of website you build. Showing prices for <b>{typeLabel}</b>.</p></div>}
       </div>
       {loading && <p className="lp-price-state" role="status">Loading current plan features…</p>}
       {!loading && error && <div className="lp-price-state" role="alert"><p>{error}</p><button className="lp-btn lp-btn-ghost-dark" onClick={onRetry} type="button">Try again</button></div>}
@@ -119,7 +119,7 @@ export function HomePricing({ content, information, loading, error, onRetry, acc
                 ? <p className="lp-plan-status" role="status">You are signed in. Use Dashboard to manage your website.</p>
                 : accountStatus === "loading"
                   ? <span aria-hidden="true" className="lp-btn lp-btn-lg lp-btn-placeholder" />
-                  : <><Link className={`lp-btn lp-btn-lg ${highlighted ? "lp-btn-ink" : "lp-btn-ghost-dark"}`} state={selectedType ? { websiteType: selectedType.categoryKey } : undefined} to="/register">Get started</Link>{typeLabel && <p className="lp-plan-next">Next: create your account and confirm {typeLabel} as your website type.</p>}</>}
+                  : <><Link className={`lp-btn lp-btn-lg ${highlighted ? "lp-btn-ink" : "lp-btn-ghost-dark"}`} state={selectedType ? { websiteType: selectedType.categoryKey } : undefined} to="/register">Get started</Link>{typeLabel && <p className="lp-plan-next">Start a {typeLabel} website with this plan.</p>}</>}
             <ul>{plan.features.map((entry) => {
               const definition = information!.features.find((feature) => feature.key === entry.key);
               if (!definition) return null;

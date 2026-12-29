@@ -369,12 +369,17 @@
 .lp-faq-grid { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 64px; align-items: start; }
 .lp-faq-aside { position: sticky; top: 110px; display: grid; gap: 18px; }
 .lp-faq-list { border-top: 1px solid var(--c-line); }
-.lp-faq-list details { border-bottom: 1px solid var(--c-line); }
-.lp-faq-list summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 26px 4px; font-weight: 800; font-size: 19px; letter-spacing: -0.02em; }
-.lp-faq-list summary::-webkit-details-marker { display: none; }
+.lp-faq-list .lp-faq-item { border-bottom: 1px solid var(--c-line); }
+.lp-faq-question { width: 100%; list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 26px 4px; border: 0; background: transparent; color: inherit; text-align: left; font: inherit; font-weight: 800; font-size: 19px; letter-spacing: -0.02em; }
+.lp-faq-question:focus-visible { outline: 2px solid var(--brass); outline-offset: 3px; border-radius: 8px; }
+.lp-faq-question-text { min-width: 0; overflow-wrap: anywhere; }
 .lp-faq-list .lp-pm { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--c-line); background: var(--paper); transition: rotate .3s var(--ease-out), background-color .2s; }
-.lp-faq-list details[open] .lp-pm { rotate: 45deg; background: var(--ink); color: #fff; border-color: var(--ink); }
-.lp-faq-list details p { padding: 0 60px 26px 4px; color: var(--c-text-2); line-height: 1.65; font-size: 16px; }
+.lp-faq-item[data-open="true"] .lp-pm { rotate: 45deg; background: var(--ink); color: #fff; border-color: var(--ink); }
+.lp-faq-answer { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .34s cubic-bezier(.2,.75,.25,1), opacity .22s ease; }
+.lp-faq-item[data-open="true"] .lp-faq-answer { grid-template-rows: 1fr; opacity: 1; }
+.lp-faq-answer-inner { min-height: 0; overflow: hidden; }
+.lp-faq-answer p { margin: 0; padding: 0 60px 26px 4px; color: var(--c-text-2); line-height: 1.65; font-size: 16px; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) { .lp-faq-answer,.lp-faq-list .lp-pm { transition: none !important; } }
 
 /* ---------- CTA ---------- */
 .lp-cta-sec { background: var(--cream); padding: 0 0 120px; }
@@ -470,7 +475,7 @@
   .lp-cta { padding: 48px 24px; }
   .lp-collage { height: 240px; }
   .lp-foot-grid { grid-template-columns: minmax(0, 1fr); }
-  .lp-faq-list details p { padding-right: 4px; }
+  .lp-faq-answer p { padding-right: 4px; }
 }
 
 /* ---------- Reduced motion: keep the composition, drop the movement ---------- */
@@ -530,10 +535,23 @@
   .lp-tpl-foot .lp-row { display: none; }
   .lp-tpl-foot .lp-progress { max-width: none; }
   .lp-features, .lp-pricing, .lp-faq-sec { padding: 72px 0; }
+  .lp-faq-sec { padding-bottom: 56px; }
   .lp-btile { padding: 22px; border-radius: 18px; }
-  .lp-faq-list summary { min-height: 44px; padding: 20px 2px; font-size: 17px; }
-  .lp-cta { border-radius: 24px; }
-  .lp-site-foot { padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
+  .lp-faq-question { min-height: 44px; padding: 20px 2px; font-size: 17px; }
+  .lp-cta-sec { padding: 24px 0 56px; }
+  .lp-cta { min-height: 0; gap: 28px; padding: 32px 20px 22px; border-radius: 24px; }
+  .lp-cta .lp-lead { margin-top: 12px; font-size: 15.5px; }
+  .lp-cta .lp-hero-cta { margin-top: 20px; }
+  .lp-collage { width: 100%; max-width: 420px; height: clamp(190px, 54vw, 240px); margin: 0 auto; }
+  .lp-site-foot { padding: 42px 0 calc(110px + env(safe-area-inset-bottom)); }
+  .lp-foot-grid { gap: 26px; }
+  .lp-foot-about { max-width: 34ch; margin-top: 12px; line-height: 1.65; }
+  .lp-foot-h { margin-bottom: 8px; font-size: 12px; letter-spacing: .12em; }
+  .lp-foot-grid nav { display: grid; align-content: start; }
+  .lp-foot-grid a { min-width: 0; overflow-wrap: anywhere; }
+  .lp-foot-big { display: grid; gap: 10px; margin-top: 36px; padding-top: 20px; }
+  .lp-foot-big .lp-word { font-size: clamp(38px, 11vw, 54px); line-height: .95; letter-spacing: -.07em; }
+  .lp-foot-big > span:last-child { font-size: 12px !important; line-height: 1.5; }
   .lp-foot-grid a { min-height: 44px; display: flex; align-items: center; }
   .lp-foot-grid a.lp-logo { min-height: 0; }
 }
@@ -699,6 +717,35 @@ body:has(.lp-home) { background: #F4EDE1; }
   .lp-stage .lp-phone { box-shadow: 0 10px 20px -12px rgba(20,14,10,.45), inset 0 0 0 1px #2C2E35; }
   .lp-ms-card, .lp-field-pop { box-shadow: none; }
 }
+
+/* Responsive premium pricing cards and compact dashboard filters. */
+.lp-pricing .lp-head { gap: 18px; margin-bottom: 48px; }
+.lp-period { display: inline-flex; align-items: center; gap: 3px; padding: 5px; border-radius: 15px; background: #25262B; border: 1px solid var(--ink-line); box-shadow: inset 0 1px 2px #0003; }
+.lp-period button { min-height: 42px; padding: 0 18px; border-radius: 11px; transition: background-color .2s ease,color .2s ease,box-shadow .2s ease; }
+.lp-period button[aria-pressed="true"] { box-shadow: 0 2px 8px #0003; }
+.lp-plans { gap: 20px; }
+.lp-plan { min-width: 0; grid-template-rows: auto minmax(80px,auto) auto minmax(50px,auto) 1fr; gap: 21px; border-radius: 24px; background: linear-gradient(155deg,#24252A,#1E1F23 72%); box-shadow: 0 18px 40px -34px #000; }
+.lp-plan .lp-price { font-size: clamp(32px,3vw,44px); line-height: 1.1; overflow-wrap: anywhere; }
+.lp-plan.lp-full { position: relative; background: linear-gradient(155deg,#FBF8F2,#F2EBDD); border-color: #E3B865; box-shadow: 0 0 0 1px rgba(227,184,101,.48),0 28px 62px -38px rgba(227,184,101,.52); }
+.lp-plan.lp-full::before { content: "Recommended"; position: absolute; right: 18px; top: -13px; padding: 5px 11px; border: 1px solid #D6AE62; border-radius: 999px; background: #E3B865; color: #292317; font-size: 11px; font-weight: 850; letter-spacing: .04em; text-transform: uppercase; }
+.lp-type-options button { min-height: 48px; line-height: 1.3; transition: background-color .2s ease,color .2s ease,border-color .2s ease,transform .2s ease; }
+.lp-type-options button:hover { border-color: #81745F; transform: translateY(-1px); }
+.lp-type-options button[aria-checked="true"] { box-shadow: 0 3px 12px #0003; }
+@media (max-width: 767px) {
+  .lp-pricing { padding-top: 84px; padding-bottom: 88px; }
+  .lp-pricing .lp-head { gap: 15px; margin-bottom: 34px; }
+  .lp-period { width: min(100%,360px); }
+  .lp-period button { flex: 1; min-width: 0; min-height: 44px; padding-inline: 9px; }
+  .lp-period .lp-save { display: inline-block; margin-left: 3px; padding-inline: 5px; font-size: 11px; }
+  .lp-plans { width: min(100%,560px); gap: 16px; }
+  .lp-plan { grid-template-rows: auto auto auto auto 1fr; gap: 16px; padding: 24px; border-radius: 21px; }
+  .lp-plan.lp-full { margin-top: 8px; }
+  .lp-plan .lp-price { font-size: clamp(34px,10vw,42px); }
+  .lp-type-options { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  .lp-type-options button { padding: 9px 8px; font-size: 13px; }
+}
+@media (max-width: 380px) { .lp-pricing .lp-head { margin-bottom: 30px; } .lp-plan { padding: 21px 19px; } }
+@media (prefers-reduced-motion: reduce) { .lp-period button,.lp-type-options button { transition: none; } .lp-type-options button:hover { transform: none; } }
 
 /* ---------- lite motion (liteMotion.ts: ≤4 cores, ≤4 GB memory or Data Saver) ----------
    How it works becomes a quick crossfade between steps (no movement); decorative loops and blur are off.

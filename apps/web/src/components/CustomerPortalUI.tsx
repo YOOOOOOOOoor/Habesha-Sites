@@ -87,8 +87,8 @@ export function CustomerPortalSegmented<T extends string>({ label, options, valu
   value: T;
   onChange: (value: T) => void;
 }) {
-  return <div aria-label={label} className={cx("inline-flex max-w-full gap-0.5 overflow-x-auto rounded-control border border-border bg-muted p-[3px]", className)} role="group">
-    {options.map((option) => <button aria-pressed={option.value === value} className="min-h-8 shrink-0 whitespace-nowrap rounded-[6px] px-3 text-[13px] font-semibold text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-raised pointer-coarse:min-h-10" key={option.value} onClick={() => onChange(option.value)} type="button">{option.label}</button>)}
+  return <div aria-label={label} className={cx("inline-flex min-h-10 max-w-full flex-wrap items-center gap-1 rounded-xl border border-border bg-muted/70 p-1", className)} role="group">
+    {options.map((option) => <button aria-pressed={option.value === value} className="min-h-8 shrink-0 whitespace-nowrap rounded-lg px-3 text-[13px] font-semibold text-muted-foreground transition-[background-color,color,box-shadow] duration-200 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-raised sm:min-h-9 sm:px-3.5 pointer-coarse:min-h-10 motion-reduce:transition-none" key={option.value} onClick={() => onChange(option.value)} type="button">{option.label}</button>)}
   </div>;
 }
 

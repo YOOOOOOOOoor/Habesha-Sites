@@ -23,7 +23,7 @@ const content: CafeWebsiteContent = CafeWebsiteEditorContentSchema.parse({
   presentation: { visibleSections: { hero: true, menu: true, about: true, gallery: true, contact: true }, theme: "forest-cream" },
 });
 
-function fakeDatabase(options: { content?: unknown; reviewItems?: unknown[]; expectedSnapshot?: unknown; existingWebsite?: boolean; unassigned?: boolean; publishedVersionId?: string | null; previousVersionCount?: number; approvalRequired?: boolean; lifecycle?: {acquisition_type:string;subscription_state:string;trial_state:string} } = {}) {
+function fakeDatabase(options: { content?: unknown; reviewItems?: unknown[]; expectedSnapshot?: unknown; existingWebsite?: boolean; unassigned?: boolean; publishedVersionId?: string | null; previousVersionCount?: number; approvalRequired?: boolean; lifecycle?: {acquisition_type:string;subscription_state:string;trial_state:string}; websiteSubscription?: {status:string;in_period:boolean} } = {}) {
   const events: string[] = [];
   const calls: Array<{ sql: string; values?: unknown[] }> = [];
   const state = { publishedVersionId: options.publishedVersionId ?? null, content: options.content ?? content, revision: 7, versionCount: options.previousVersionCount ?? 0, versionInserted: false, activity: false };
@@ -34,6 +34,11 @@ function fakeDatabase(options: { content?: unknown; reviewItems?: unknown[]; exp
       if (["BEGIN", "COMMIT", "ROLLBACK"].includes(sql)) return { rows: [], rowCount: 0 } as unknown as QueryResult<Row>;
       if (sql.includes("FROM public.platform_settings")) return { rows: [{ setting_value: options.approvalRequired ?? false }], rowCount: 1 } as unknown as QueryResult<Row>;
       if (sql.includes("FROM public.website_memberships WHERE website_id")) return options.unassigned ? { rows: [], rowCount: 0 } as unknown as QueryResult<Row> : { rows: [{ user_id: actorId }], rowCount: 1 } as unknown as QueryResult<Row>;
+      if (sql.startsWith("SELECT subscription.status,period.ends_at")) {
+        assert.deepEqual(values, [actorId, websiteId], "website subscription access is scoped to this owner and website");
+        const rows = options.websiteSubscription ? [{ ...options.websiteSubscription, ends_at: null }] : [];
+        return { rows, rowCount: rows.length } as unknown as QueryResult<Row>;
+      }
       if (sql.includes("FROM public.customer_lifecycles")) { const trial=options.lifecycle?.trial_state==="active"; const started=trial?new Date(Date.now()-60_000):null; return { rows: [{ acquisition_type: options.lifecycle?.acquisition_type ?? "self_service", subscription_state: options.lifecycle?.subscription_state ?? "active", trial_state: options.lifecycle?.trial_state ?? "none", trial_started_at: started, trial_expires_at: started?new Date(started.getTime()+24*60*60*1000):null }], rowCount: 1 } as unknown as QueryResult<Row>; }
       if (sql.includes("FROM public.website_publication_approval_requests WHERE website_id=$1 AND status='pending' FOR UPDATE")) return { rows: [], rowCount: 0 } as unknown as QueryResult<Row>;
       if (sql.includes("FROM public.website_customer_review_selections")) return { rows: options.reviewItems ?? [], rowCount: (options.reviewItems ?? []).length } as unknown as QueryResult<Row>;
@@ -118,6 +123,20 @@ test("unpaid self-service customers cannot publish through the service API",asyn
   const fake=fakeDatabase({lifecycle:{acquisition_type:"self_service",subscription_state:"awaiting_payment",trial_state:"none"}});
   await assert.rejects(publishWebsite(websiteId,{expectedRevision:7},actorId,()=>fake.pool,unusedStorage),(error:unknown)=>error instanceof ApiError&&error.code==="PUBLICATION_SUBSCRIPTION_REQUIRED");
   assert.equal(fake.state.versionInserted,false);
+});
+
+test("an active website subscription publishes that website without an active account subscription",async()=>{
+  const fake=fakeDatabase({lifecycle:{acquisition_type:"self_service",subscription_state:"awaiting_payment",trial_state:"none"},websiteSubscription:{status:"active",in_period:true}});
+  const result=await publishWebsite(websiteId,{expectedRevision:7},actorId,()=>fake.pool,unusedStorage);
+  assert.equal(result.publishedVersionId,versionId);
+});
+
+test("an ended or grace website subscription does not unlock publication",async()=>{
+  for(const websiteSubscription of [{status:"active",in_period:false},{status:"grace",in_period:true}]){
+    const fake=fakeDatabase({lifecycle:{acquisition_type:"self_service",subscription_state:"awaiting_payment",trial_state:"none"},websiteSubscription});
+    await assert.rejects(publishWebsite(websiteId,{expectedRevision:7},actorId,()=>fake.pool,unusedStorage),(error:unknown)=>error instanceof ApiError&&error.code==="PUBLICATION_SUBSCRIPTION_REQUIRED");
+    assert.equal(fake.state.versionInserted,false);
+  }
 });
 
 test("paid subscription grace blocks publication even when a trial or editing override is present",async()=>{

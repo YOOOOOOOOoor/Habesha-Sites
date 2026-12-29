@@ -10,7 +10,7 @@ export async function recordCanonicalSubscriptionPeriod(tx: DatabaseQueryExecuto
   const subscription = await tx.query<{ id: string; current_period_id: string | null }>(
     `INSERT INTO public.customer_subscriptions(customer_id,plan_key,status,provenance)
      VALUES($1,$2,'active','canonical_activation')
-     ON CONFLICT(customer_id) DO UPDATE SET plan_key=EXCLUDED.plan_key,status='active',updated_at=clock_timestamp()
+     ON CONFLICT(customer_id) WHERE website_id IS NULL DO UPDATE SET plan_key=EXCLUDED.plan_key,status='active',updated_at=clock_timestamp()
      RETURNING id,current_period_id`, [input.customerId,input.planKey]);
   const account = subscription.rows[0]!;
   const config = await tx.query<{ id: string; display_name: string; feature_snapshot: unknown }>(

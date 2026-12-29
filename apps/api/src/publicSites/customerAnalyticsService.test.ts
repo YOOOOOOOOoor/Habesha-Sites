@@ -33,9 +33,11 @@ function fixture(memberships: Record<string, string>, empty = false, initialAnal
         const role = memberships[`${values?.[0]}:${values?.[1]}`];
         const ownerId = String(values?.[0]) === siteB ? ownerB : ownerA;
         rows = role ? [{ role, owner_id: ownerId }] : [];
-      } else if (sql.includes("SELECT plan.plan_key, plan.display_name")) rows = [{ plan_key: "free", display_name: "Essential" }];
-      else if (sql.startsWith("SELECT feature_key, value FROM public.customer_plan_entitlements")) rows = PLAN_ENTITLEMENT_FEATURES.map(({ key, valueType }) => ({ feature_key: key, value: key === "visitor_analytics" ? analyticsEnabled : valueType === "boolean" ? false : null }));
-      else if (sql.startsWith("SELECT DISTINCT ON (feature_key)")) rows = [];
+      } else if (sql.startsWith("SELECT chosen.plan_key")) {
+        // Entitlements resolve per website: the owner must be that website's owner.
+        const siteOwner = String(values?.[0]) === siteB ? ownerB : ownerA;
+        rows = values?.[1] === siteOwner ? [{ plan_key: "free", display_name: "Essential", customer_id: siteOwner, feature_snapshot: Object.fromEntries(PLAN_ENTITLEMENT_FEATURES.map(({ key, valueType }) => [key, key === "visitor_analytics" ? analyticsEnabled : valueType === "boolean" ? false : null])) }] : [];
+      } else if (sql.includes("FROM public.customer_plan_entitlement_overrides")) rows = [];
       else if (sql.includes("count(DISTINCT visitor_hash)")) rows = [{ page_views: empty ? 0 : 12, visitors: empty ? 0 : 7, sessions: empty ? 0 : 9 }];
       else if (sql.includes("AT TIME ZONE 'UTC')::date::text date")) rows = empty ? [] : [{ date: "2026-11-17", page_views: 12 }];
       else if (sql.includes("page_path<>'/menu/item'")) rows = empty ? [] : [{ path: "/", views: 6 }];
@@ -87,7 +89,7 @@ test("Website A owner can read only Website A analytics, with every aggregate fi
   assert.equal(report.previousPeriod?.pageViews, 12);
   assert.equal(report.previousPeriod?.estimatedUniqueVisitors, 7);
   assert.ok(queries.every(({ sql, values }) => /website_id=\$1/u.test(sql) && values?.[0] === siteA));
-  assert.equal(fake.calls.some(({ sql }) => sql.includes("customer_plan_entitlements")), true);
+  assert.deepEqual(fake.calls.filter(({ sql }) => sql.startsWith("SELECT chosen.plan_key")).map(({ values }) => values), [[siteA, ownerA]]);
 });
 
 test("analytics reads do not execute concurrently on one checked-out PostgreSQL client", async () => {

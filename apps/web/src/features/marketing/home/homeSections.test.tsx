@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFile } from "node:fs/promises";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { StaticRouter } from "react-router";
@@ -7,7 +8,8 @@ import { DEFAULT_HOMEPAGE_CONTENT, PLAN_ENTITLEMENT_FEATURES, resolveHomepageCon
 import { HomePricing, featureLine, planPrices, typeCatalogPricing } from "./HomePricing.js";
 import { resolveTemplateFrame } from "./HomeHero.js";
 import { Accented, sectionHref } from "./homeUi.js";
-import { HomeContact, HomeFaq } from "./HomeSections.js";
+import { HomeContact, HomeFaq, toggleFaqItem } from "./HomeSections.js";
+import { MarketingSiteFooter } from "./MarketingSiteFooter.js";
 import type { MarketingAccountStatus } from "./MarketingSiteHeader.js";
 
 const content = resolveHomepageContent(DEFAULT_HOMEPAGE_CONTENT);
@@ -116,6 +118,25 @@ test("text from homepage content is escaped and accents are emphasised only as a
   assert.equal(renderToStaticMarkup(createElement(Accented, { text: "Common questions.", accent: "" })), "Common questions.");
 });
 
+test("FAQ answers toggle independently with accessible state and animated long-answer layout", async () => {
+  const faq = { ...content.faq, items: [
+    { id: "first", question: "First question?", answer: "A detailed first answer.", enabled: true },
+    { id: "second", question: "A long question that wraps comfortably on a narrow phone?", answer: "A long answer. ".repeat(90), enabled: true },
+  ] };
+  const html = inRouter(createElement(HomeFaq, { faq, showSupportLink: false }));
+  assert.match(html, /aria-expanded="true" class="lp-faq-question" id="faq-first-trigger"/u);
+  assert.match(html, /aria-controls="faq-second-answer"[^>]*aria-expanded="false"/u);
+  assert.match(html, /role="region" aria-labelledby="faq-second-trigger"/u);
+  assert.match(html, /A long answer/u);
+  assert.deepEqual([...toggleFaqItem(new Set(["first"]), "second")].sort(), ["first", "second"]);
+  assert.deepEqual([...toggleFaqItem(new Set(["first"]), "first")], []);
+  const css = await readFile(new URL("../../../styles/marketingHome.css", import.meta.url), "utf8");
+  assert.match(css, /\.lp-faq-answer \{[^}]*grid-template-rows: 0fr[^}]*transition: grid-template-rows/u);
+  assert.match(css, /\.lp-faq-item\[data-open="true"\] \.lp-faq-answer \{ grid-template-rows: 1fr/u);
+  assert.match(css, /prefers-reduced-motion: reduce\) \{ \.lp-faq-answer/u);
+  assert.match(css, /\.lp-faq-question:focus-visible/u, "native buttons keep a clear keyboard focus ring");
+});
+
 test("contact renders only configured details", () => {
   assert.equal(inRouter(createElement(HomeContact, { contact: { ...content.contact, email: "", phone: "", whatsapp: "", address: "", facebook: "", instagram: "", telegram: "", linkedin: "", otherLinks: [] } })), "");
   const html = inRouter(createElement(HomeContact, { contact: { ...content.contact, email: "hello@example.com", phone: "", whatsapp: "", address: "", facebook: "", instagram: "", telegram: "", linkedin: "", otherLinks: [] } }));
@@ -123,7 +144,17 @@ test("contact renders only configured details", () => {
   assert.doesNotMatch(html, /tel:/u);
 });
 
-test("pricing by website type: picker, type prices, the one-category line, and sign-up that carries the type", () => {
+test("the mobile footer keeps its existing navigation and has a deliberate narrow layout", async () => {
+  const html = inRouter(createElement(MarketingSiteFooter, { footer: content.footer, contact: content.contact, onHomepage: true, accountStatus: "unauthenticated", visibility: content.sections.visibility }));
+  for (const label of ["Product", "Your website", "Help", "Sign in", "Create an account", "Support"]) assert.ok(html.includes(label), `footer keeps ${label}`);
+  const css = await readFile(new URL("../../../styles/marketingHome.css", import.meta.url), "utf8");
+  assert.match(css, /@media \(max-width: 640px\)[\s\S]*?\.lp-foot-grid \{ gap: 26px; \}/u);
+  assert.match(css, /\.lp-foot-grid nav \{ display: grid; align-content: start; \}/u);
+  assert.match(css, /\.lp-foot-big \{ display: grid; gap: 10px;/u);
+  assert.match(css, /\.lp-foot-big \.lp-word \{ font-size: clamp\(38px, 11vw, 54px\)/u);
+});
+
+test("pricing by website type: selection options, prices, billing periods, and sign-up carry the selected type", () => {
   const configured: PublicPlanInformation = { ...information, pricing: [
     { planKey: "basic", currency: "ETB", billingPeriod: "monthly", amount: 100 },
     { planKey: "basic", currency: "ETB", billingPeriod: "annual", amount: 1000, promotion: { id: "00000000-0000-4000-8000-000000000001", name: "Launch offer", planKey: "basic", billingPeriod: "annual", status: "active", percentage: 10, baseAmount: 1000, discountAmount: 100, finalAmount: 900, startsAt: "2026-01-01T00:00:00.000Z", endsAt: "2027-01-01T00:00:00.000Z" } },
@@ -138,13 +169,23 @@ test("pricing by website type: picker, type prices, the one-category line, and s
   const html = inRouter(createElement(HomePricing, { content: content.pricing, information: configured, loading: false, onRetry: () => undefined, accountStatus: "unauthenticated", websiteTypes: types }));
   assert.match(html, /What are you building\?/u);
   assert.match(html, /role="radio"[^>]*aria-checked="true"|aria-checked="true"[^>]*role="radio"/u);
-  assert.match(html, /You choose one category when you create your account\./u);
   assert.match(html, /Showing prices for <b>Restaurant<\/b>/u);
   assert.match(html, /150/u);
   assert.match(html, /save 17%/u);
-  assert.match(html, /confirm Restaurant as your website type/u);
+  assert.match(html, /Start a Restaurant website with this plan\./u);
+  assert.match(html, /aria-pressed="true"[^>]*>Monthly/u, "monthly is the default billing period");
+  assert.match(html, /aria-pressed="false"[^>]*>Annual/u, "annual is available as a separate selection");
+  for (const label of ["Restaurant", "Caf", "Personal", "E-commerce"]) assert.match(html, new RegExp(label, "u"), `type option ${label}`);
   assert.doesNotMatch(html, /entitlement|override|snapshot|precedence/iu);
 
   const withoutTypes = pricing({ information: configured });
   assert.doesNotMatch(withoutTypes, /What are you building/u, "no picker without type prices");
+});
+
+test("pricing controls update the selected website type and billing period", async () => {
+  const source = await readFile(new URL("./HomePricing.tsx", import.meta.url), "utf8");
+  assert.match(source, /onClick=\{\(\) => setWebsiteType\(categoryKey\)\}/u);
+  assert.match(source, /onClick=\{\(\) => setPeriod\("monthly"\)\}/u);
+  assert.match(source, /onClick=\{\(\) => setPeriod\("annual"\)\}/u);
+  assert.match(source, /state=\{selectedType \? \{ websiteType: selectedType\.categoryKey \} : undefined\}/u, "the selected website type is carried to sign-up");
 });

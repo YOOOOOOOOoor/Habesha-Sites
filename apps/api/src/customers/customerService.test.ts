@@ -32,105 +32,17 @@ function fakePool(handler: (sql: string, values?: unknown[]) => Record<string, u
   return { calls, getPool: () => pool };
 }
 
-test("Free and Basic entitlements enforce one owned website and Premium supports multiple", async () => {
-  for (const planKey of ["free", "basic"] as const) {
-    const fake = fakePool((sql) => {
-      if (sql.includes("customer_plan_assignments")) return [{ plan_key: planKey, display_name: planKey }];
-      if (sql.includes("customer_subscriptions subscription")) return [];
-      if (sql.includes("customer_plan_entitlements")) return PLAN_ENTITLEMENT_FEATURES.map(({ key, valueType }) => ({ feature_key: key, value: key === "website_limit" ? 1 : valueType === "boolean" ? false : null }));
-      if (sql.includes("customer_plan_entitlement_overrides")) return [];
-      if (sql.includes("owned_count")) return [{ owned_count: 1 }];
-      return [];
-    });
-    const client = await fake.getPool().connect();
-    await assert.rejects(assertCustomerWebsiteEntitlement(client, customerId), { code: "WEBSITE_LIMIT_REACHED" });
-    const usageQuery = fake.calls.find(({ sql }) => sql.includes("owned_count"));
-    assert.match(usageQuery!.sql, /role = 'owner'/u);
-    assert.deepEqual(usageQuery!.values, [customerId]);
-  }
-
-  const premium = fakePool((sql) => {
-    if (sql.includes("customer_plan_assignments")) return [{ plan_key: "premium", display_name: "Premium" }];
-    if (sql.includes("customer_subscriptions subscription")) return [];
-    if (sql.includes("customer_plan_entitlements")) return PLAN_ENTITLEMENT_FEATURES.map(({ key, valueType }) => ({ feature_key: key, value: key === "website_limit" ? null : valueType === "boolean" ? true : null }));
-    if (sql.includes("customer_plan_entitlement_overrides")) return [];
-    if (sql.includes("owned_count")) return [{ owned_count: 12 }];
-    return [];
-  });
-  const client = await premium.getPool().connect();
-  await assertCustomerWebsiteEntitlement(client, customerId);
-  assert.deepEqual(premium.calls.map(({ sql }) => {
-    if (sql.includes("customer_plan_assignments")) return "assigned plan";
-    if (sql.includes("customer_subscriptions subscription")) return "canonical period snapshot";
-    if (sql.includes("customer_plan_configuration_versions")) return "active trial configuration snapshot lookup";
-    if (sql.includes("customer_plan_entitlements")) return "legacy configured features fallback";
-    if (sql.includes("customer_plan_entitlement_overrides")) return "active customer overrides";
-    if (sql.includes("owned_count")) return "owner website usage";
-    return "unexpected query";
-  }), ["assigned plan", "canonical period snapshot", "active trial configuration snapshot lookup", "legacy configured features fallback", "active customer overrides", "owner website usage"]);
-  assert.deepEqual(premium.calls.find(({ sql }) => sql.includes("customer_plan_entitlements"))?.values, ["premium"]);
-  assert.deepEqual(premium.calls.find(({ sql }) => sql.includes("customer_plan_entitlement_overrides"))?.values, ["premium", customerId]);
-  const ownerUsage = premium.calls.find(({ sql }) => sql.includes("owned_count"))!;
-  assert.match(ownerUsage.sql, /role = 'owner'/u);
-  assert.deepEqual(ownerUsage.values, [customerId]);
-
-  const missing = fakePool();
-  const missingClient = await missing.getPool().connect();
-  await assert.rejects(assertCustomerWebsiteEntitlement(missingClient, customerId), { code: "ENTITLEMENT_UNAVAILABLE" });
+test("website creation no longer applies an account-wide website limit", async () => {
+  const fake=fakePool((sql)=>sql.includes("owned_count")?[{owned_count:7}]:[]);
+  const client=await fake.getPool().connect();
+  await assertCustomerWebsiteEntitlement(client,customerId);
+  assert.match(fake.calls[0]!.sql,/FROM public\.website_memberships WHERE user_id = \$1 AND role = 'owner'/u);
+  assert.deepEqual(fake.calls[0]!.values,[customerId]);
 });
 
-test("website creation checks below, at, and above the centrally resolved effective limit", async () => {
-  const check = async (input: { planKey: string; planLimit: number | null; owned: number; customerOverride?: number; expiredOverride?: boolean }) => {
-    const fake = fakePool((sql) => {
-      if (sql.includes("customer_plan_assignments")) return [{ plan_key: input.planKey, display_name: input.planKey }];
-      if (sql.includes("customer_subscriptions subscription")) return [];
-      if (sql.includes("customer_plan_entitlements")) return PLAN_ENTITLEMENT_FEATURES.map(({ key, valueType }) => ({ feature_key: key, value: key === "website_limit" ? input.planLimit : valueType === "boolean" ? false : null }));
-      if (sql.includes("customer_plan_entitlement_overrides")) {
-        if (input.customerOverride !== undefined) return [{ feature_key: "website_limit", value: input.customerOverride, customer_user_id: customerId }];
-        if (input.expiredOverride) return sql.includes("expires_at > transaction_timestamp()") ? [] : [{ feature_key: "website_limit", value: 3, customer_user_id: customerId }];
-        return [];
-      }
-      if (sql.includes("owned_count")) return [{ owned_count: input.owned }];
-      return [];
-    });
-    const client = await fake.getPool().connect();
-    return { fake, check: assertCustomerWebsiteEntitlement(client, customerId) };
-  };
-
-  const below = await check({ planKey: "basic", planLimit: 2, owned: 1 });
-  await below.check;
-  const at = await check({ planKey: "basic", planLimit: 2, owned: 2 });
-  await assert.rejects(at.check, { code: "WEBSITE_LIMIT_REACHED" });
-  const above = await check({ planKey: "basic", planLimit: 2, owned: 3 });
-  await assert.rejects(above.check, { code: "WEBSITE_LIMIT_REACHED" });
-
-  const differentPlan = await check({ planKey: "premium", planLimit: 4, owned: 3 });
-  await differentPlan.check;
-  const raisedByCustomerOverride = await check({ planKey: "basic", planLimit: 1, owned: 2, customerOverride: 3 });
-  await raisedByCustomerOverride.check;
-  const overrideQuery = raisedByCustomerOverride.fake.calls.find(({ sql }) => sql.includes("customer_plan_entitlement_overrides"));
-  assert.match(overrideQuery!.sql, /expires_at > transaction_timestamp\(\)/u);
-  assert.match(overrideQuery!.sql, /customer_user_id = \$2/u);
-
-  const expiredOverride = await check({ planKey: "basic", planLimit: 1, owned: 1, expiredOverride: true });
-  await assert.rejects(expiredOverride.check, { code: "WEBSITE_LIMIT_REACHED" });
-  assert.match(expiredOverride.fake.calls.find(({ sql }) => sql.includes("customer_plan_entitlement_overrides"))!.sql, /expires_at > transaction_timestamp\(\)/u);
-});
-
-test("website usage counts every owner membership regardless of website status or expiry", async () => {
-  const fake = fakePool((sql) => {
-    if (sql.includes("customer_plan_assignments")) return [{ plan_key: "basic", display_name: "Basic" }];
-    if (sql.includes("customer_subscriptions subscription")) return [];
-    if (sql.includes("customer_plan_entitlements")) return PLAN_ENTITLEMENT_FEATURES.map(({ key, valueType }) => ({ feature_key: key, value: key === "website_limit" ? 1 : valueType === "boolean" ? false : null }));
-    if (sql.includes("customer_plan_entitlement_overrides")) return [];
-    if (sql.includes("owned_count")) return [{ owned_count: 1 }];
-    return [];
-  });
-  const client = await fake.getPool().connect();
-  await assert.rejects(assertCustomerWebsiteEntitlement(client, customerId), { code: "WEBSITE_LIMIT_REACHED" });
-  const usageQuery = fake.calls.find(({ sql }) => sql.includes("owned_count"))!;
-  assert.match(usageQuery.sql, /FROM public\.website_memberships WHERE user_id = \$1 AND role = 'owner'/u);
-  assert.doesNotMatch(usageQuery.sql, /JOIN public\.websites|status|expires_at/u);
+test("website count query failure remains unavailable instead of silently allowing creation", async () => {
+  const client=await fakePool().getPool().connect();
+  await assert.rejects(assertCustomerWebsiteEntitlement(client,customerId),{code:"ENTITLEMENT_UNAVAILABLE"});
 });
 
 test("onboarding state is restored from the authenticated customer row and recognizes an existing owner website", async () => {

@@ -7,13 +7,13 @@ import { validateRequest } from "../../middleware/validateRequest.js";
 import { ApiError } from "../../errors/apiError.js";
 import type { MediaStorage } from "../../media/mediaStorage.js";
 import { createConfiguredMediaStorage } from "../../media/configuredMediaStorage.js";
-import { getAdminPaymentRequest, listAdminPaymentAccounts, listAdminPayments, readPaymentReceipt, reviewPaymentRequest, savePaymentAccount, recordAdminCashPayment, normalizeCashPaymentDate } from "../../subscriptions/paymentService.js";
+import { getAdminPaymentRequest, listAdminPaymentAccounts, listAdminPayments, readPaymentReceipt, reviewPaymentRequest, savePaymentAccount, recordAdminWebsiteCashPayment, normalizeCashPaymentDate } from "../../subscriptions/paymentService.js";
 
 type GetPool = () => Pick<ManagedDatabasePool, "connect">;
 
 const CashPaymentDateSchema = z.iso.datetime({ offset: true }).refine(value => normalizeCashPaymentDate(value) !== null, "Use a valid ISO timestamp with at most six fractional-second digits and an offset no greater than 14:00.");
 export const AdminCashPaymentBodySchema = z.object({
-  idempotencyKey: z.uuid(), customerId: z.uuid(), planKey: z.enum(["free", "basic", "premium"]), priceId: z.uuid(),
+  idempotencyKey: z.uuid(), websiteId:z.uuid(),customerId: z.uuid(), planKey: z.enum(["free", "basic", "premium"]), priceId: z.uuid(),
   amount: z.number().positive().max(9_999_999_999.99), currency: z.string().regex(/^[A-Z]{3}$/u), paidAt: CashPaymentDateSchema.nullish(),
   reference: z.string().trim().max(200).optional(), note: z.string().trim().max(1000).optional(),
 }).strict();
@@ -28,9 +28,9 @@ export function createAdminPaymentsRouter(getPool: GetPool, storage: MediaStorag
   });
 
   router.post("/cash",requireSessionCsrf,validateRequest({body:AdminCashPaymentBodySchema}),async(request,response,next)=>{
-    try{const body=response.locals.validated?.body as {idempotencyKey:string;customerId:string;planKey:"free"|"basic"|"premium";priceId:string;amount:number;currency:string;paidAt?:string|null;reference?:string;note?:string};
-      const result=await recordAdminCashPayment(body,request.authenticatedUser!.id,getPool);
-      response.status(201).json(makeApiSuccessResponse(result,"Cash payment recorded and subscription activated."));
+    try{const body=response.locals.validated?.body as {idempotencyKey:string;websiteId:string;customerId:string;planKey:"free"|"basic"|"premium";priceId:string;amount:number;currency:string;paidAt?:string|null;reference?:string;note?:string};
+      const result=await recordAdminWebsiteCashPayment(body,request.authenticatedUser!.id,getPool);
+      response.status(201).json(makeApiSuccessResponse(result,"Website cash payment recorded and subscription activated."));
     }catch(error){next(error);}
   });
 

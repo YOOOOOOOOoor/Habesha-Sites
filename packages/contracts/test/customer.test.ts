@@ -31,6 +31,9 @@ test("website slug normalization is deterministic and constrains the stored slug
   });
   assert.equal(parsed.success, true);
   if (parsed.success) assert.equal(parsed.data.slug, "cafe-injera");
+  assert.equal(CustomerWebsiteCreationInputSchema.safeParse({
+    data: { businessName: "Shop", businessType: "e-commerce", description: "Products" }, slug: "shop", accountCategory: "restaurant",
+  }).success, false, "website type is supplied by this website's onboarding data, never the account");
 });
 
 test("onboarding progress allows an omitted slug but rejects an empty or malformed slug", () => {

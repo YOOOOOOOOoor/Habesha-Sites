@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { PlanEntitlementFeatureKeySchema } from "./entitlements.js";
 
-/** The four website categories an account can have. Every website of an account uses this category. */
+/** The four website categories used by per-website setup and existing account-level pricing. */
 export const AccountCategoryKeySchema = z.enum(["restaurant", "cafe-bakery", "personal", "e-commerce"]);
 export type AccountCategoryKey = z.infer<typeof AccountCategoryKeySchema>;
 
@@ -163,18 +163,11 @@ export const WebsiteTypePricesSchema = z.object({
 export type WebsiteTypePrices = z.infer<typeof WebsiteTypePricesSchema>;
 
 export const CustomerWebsiteTypesSchema = z.object({
-  /** null: the account has no website type yet; the first website sets it. */
+  /** Legacy account-level pricing category. It does not restrict website creation or template choices. */
   accountCategory: CustomerAccountCategorySchema.nullable(),
   types: z.array(WebsiteTypePricesSchema),
 }).strict();
 export type CustomerWebsiteTypes = z.infer<typeof CustomerWebsiteTypesSchema>;
-
-/** Website types a customer may create a website in. Empty while an account is under review with no usable type. */
-export function allowedWebsiteTypes(account: CustomerAccountCategory | null): AccountCategoryKey[] {
-  if (account?.categoryKey) return [account.categoryKey];
-  if (account?.needsReview) return [...account.reviewCategories];
-  return [...AccountCategoryKeySchema.options];
-}
 
 /* ---- Customer: Plans & Billing and homepage ---- */
 /** Website type prices for the public homepage. Same prices a new account of that type would pay. */

@@ -5,7 +5,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { guidance } from "@/content/guidance";
 import { GuidedField } from "@/features/customer/GuidedField";
-import { WebsiteTypeChooser, WebsiteTypeConfirmation } from "@/features/customer/WebsiteTypeChooser";
+import { WebsiteTypeChooser } from "@/features/customer/WebsiteTypeChooser";
 import { fetchCustomerGuideProgress, saveCustomerGuideProgress } from "@/features/customer/customerApi";
 import { apiClient } from "@/lib/apiClient";
 import { closeTour, initialTourState, restartTour, studioTourSteps, workspaceTourSteps } from "./editorTour";
@@ -28,31 +28,26 @@ test("every wizard field uses the guided help, from the shared strings module", 
   const wizard = await source("../../routes/CustomerOnboardingPage.tsx");
   for (const field of ["businessName", "description", "phone", "email", "address", "slug"]) assert.match(wizard, new RegExp(`guide=\\{copy\\.fields\\.${field}\\}`, "u"), field);
   assert.match(wizard, /copy\.designs\.intro/u);
-  assert.match(wizard, /ConfirmationDialog title=\{copy\.confirmDialog\.title/u, "changing the website type asks once more before creating");
+  assert.doesNotMatch(wizard, /WebsiteTypeConfirmation|typeDialogOpen|copy\.confirmDialog/u, "website creation has no account-wide type lock confirmation");
   assert.match(wizard, /type="tel"/u);
   assert.match(wizard, /type="email"/u);
 });
 
-test("the website type explains what it decides, that it is permanent, and how to choose", () => {
+test("the website type explains independent choices and how to choose", () => {
   const html = renderToStaticMarkup(createElement(WebsiteTypeChooser, { allowed: ["restaurant", "cafe-bakery"], value: "restaurant", onChange: () => undefined, types: undefined, designCounts: {} }));
-  assert.match(html, /decides which designs and which prices you get/u);
+  assert.match(html, /Choose the type that fits this website/u);
   assert.match(html, new RegExp(text(guidance.wizard.websiteType.permanent).replace(/[.*+?^${}()|[\]\\]/gu, "\\$&"), "u"));
   assert.match(html, /Which type should I choose\?/u);
   assert.match(html, /Pick Restaurant if you serve full meals/u);
 });
 
-test("the review step says what the type locks, what it does not, and what to do if unsure", () => {
-  const html = renderToStaticMarkup(createElement(WebsiteTypeConfirmation, { category: "restaurant", checked: false, onChange: () => undefined }));
-  assert.match(html, /Your account will be a Restaurant account/u);
-  assert.match(html, /Can’t be changed later/u);
-  assert.match(html, /The website type for every website on this account/u);
-  assert.match(html, /The prices you pay \(Restaurant plans\)/u);
-  assert.match(html, /You can still change/u);
-  assert.match(html, /All text, menus, products and photos/u);
-  assert.match(html, /Not sure\? Go back/u);
-  assert.match(html, /type="checkbox"/u);
+test("website type selection is independent and has no account-wide lock confirmation", async () => {
+  const chooser = await source("../customer/WebsiteTypeChooser.tsx");
+  const wizard = await source("../../routes/CustomerOnboardingPage.tsx");
+  assert.doesNotMatch(chooser, /export function WebsiteTypeConfirmation/u);
+  assert.doesNotMatch(wizard, /WebsiteTypeConfirmation|LockedWebsiteType|typeDialogOpen|typeConfirmed|account-wide/u);
+  assert.match(wizard, /createCustomerWebsite\(input\)/u);
 });
-
 test("the editor tour starts automatically only for a customer who has never finished or skipped it", () => {
   assert.deepEqual(initialTourState({ outcome: null }, true), { open: true, seen: false });
   assert.deepEqual(initialTourState({ outcome: "completed" }, true), { open: false, seen: true });

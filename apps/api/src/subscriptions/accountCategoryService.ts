@@ -1,17 +1,13 @@
 import {
-  ACCOUNT_CATEGORY_LABELS,
   AccountCategoryChangeSchema,
   AccountCategoryKeySchema,
-  accountCategoryForBuiltInTemplate,
   accountCategoryForTemplateCategory,
-  GeneratedTemplateIdSchema,
   type AccountCategoryKey,
   type CustomerAccountCategory,
   type PriceSource,
   type WebsiteTypePrices,
 } from "@habesha/contracts";
 import type { DatabaseQueryExecutor } from "../database/pool.js";
-import { ApiError } from "../errors/apiError.js";
 
 type Executor = Pick<DatabaseQueryExecutor, "query">;
 type AccountCategoryRow = {
@@ -105,77 +101,6 @@ export function isCheckoutPeriodEnabled(plan: { monthly_checkout_enabled?: unkno
   if (billingPeriod === "monthly") return plan.monthly_checkout_enabled !== false;
   if (billingPeriod === "annual" || billingPeriod === "yearly") return plan.annual_checkout_enabled !== false;
   return false;
-}
-
-/**
- * The account category of a catalog template. Built-in templates use a fixed mapping; generated templates
- * use their stored category (generated rows without a category are Café & Bakery, as in 0071).
- */
-export function accountCategoryOfTemplate(catalogTemplateId: string | null | undefined, generatedCategory?: string | null): AccountCategoryKey | null {
-  if (!catalogTemplateId) return null;
-  if (GeneratedTemplateIdSchema.safeParse(catalogTemplateId).success) return accountCategoryForTemplateCategory(generatedCategory ?? "cafe-bakery");
-  return accountCategoryForBuiltInTemplate(catalogTemplateId);
-}
-
-function mismatch(allowed: AccountCategoryKey | readonly AccountCategoryKey[]): ApiError {
-  const list = (Array.isArray(allowed) ? allowed : [allowed]) as AccountCategoryKey[];
-  const names = list.map((key) => ACCOUNT_CATEGORY_LABELS[key]).join(" or ");
-  return new ApiError(422, "TEMPLATE_CATEGORY_MISMATCH", `This account is set up for ${names} websites. Choose a ${names} template.`);
-}
-
-/**
- * Website creation for a customer account: the template must belong to the account's category.
- * The first website sets the account's category. Accounts waiting for admin review may only use
- * categories they already have.
- */
-export async function assertTemplateCategoryForNewWebsite(
-  executor: Executor,
-  input: { customerId: string; templateCategory: AccountCategoryKey | null; confirmedCategory?: AccountCategoryKey; source: "customer_confirmed" | "admin" },
-): Promise<{ assigned: boolean; categoryKey: AccountCategoryKey }> {
-  if (!input.templateCategory) throw new ApiError(422, "TEMPLATE_CATEGORY_UNAVAILABLE", "This template does not belong to a website category that accounts can use.");
-  if (input.confirmedCategory && input.confirmedCategory !== input.templateCategory) {
-    throw new ApiError(422, "ACCOUNT_CATEGORY_MISMATCH", `The chosen template is a ${ACCOUNT_CATEGORY_LABELS[input.templateCategory]} template, not ${ACCOUNT_CATEGORY_LABELS[input.confirmedCategory]}.`);
-  }
-  const account = await readAccountCategory(executor, input.customerId, { lock: true });
-  if (account?.categoryKey) {
-    if (account.categoryKey !== input.templateCategory) throw mismatch(account.categoryKey);
-    return { assigned: false, categoryKey: account.categoryKey };
-  }
-  if (account?.needsReview) {
-    if (!account.reviewCategories.includes(input.templateCategory)) {
-      if (account.reviewCategories.length) throw mismatch(account.reviewCategories);
-      throw new ApiError(409, "ACCOUNT_CATEGORY_REVIEW_PENDING", "This account's website category is being reviewed. Contact support to add another website.");
-    }
-    return { assigned: false, categoryKey: input.templateCategory };
-  }
-  if (input.source === "customer_confirmed" && !input.confirmedCategory) {
-    throw new ApiError(422, "ACCOUNT_CATEGORY_CONFIRMATION_REQUIRED", "Confirm your website type before creating your first website. It can't be changed later.");
-  }
-  await executor.query(
-    `INSERT INTO public.customer_account_categories(customer_id,category_key,chosen_at,category_changes,source)
-     VALUES($1,$2,clock_timestamp(),'[]'::jsonb,$3) ON CONFLICT (customer_id) DO NOTHING`,
-    [input.customerId, input.templateCategory, input.source],
-  );
-  return { assigned: true, categoryKey: input.templateCategory };
-}
-
-/**
- * Changing a website's template: the new template must stay in the account's category (free within it).
- * Without an account category (no owner, or an account under review), the website keeps its current category.
- */
-export async function assertTemplateCategoryForTemplateChange(
-  executor: Executor,
-  input: { websiteId: string; currentCategory: AccountCategoryKey | null; requestedCategory: AccountCategoryKey | null },
-): Promise<void> {
-  if (!input.requestedCategory) throw new ApiError(422, "TEMPLATE_CATEGORY_UNAVAILABLE", "This template does not belong to a website category that accounts can use.");
-  const owner = await executor.query<{ user_id: string }>(
-    "SELECT user_id FROM public.website_memberships WHERE website_id=$1 AND role='owner' ORDER BY created_at LIMIT 1",
-    [input.websiteId],
-  );
-  const ownerId = owner.rows[0]?.user_id;
-  const account = ownerId ? await readAccountCategory(executor, ownerId) : null;
-  const allowed = account?.categoryKey ?? input.currentCategory;
-  if (allowed && allowed !== input.requestedCategory) throw mismatch(allowed);
 }
 
 /**

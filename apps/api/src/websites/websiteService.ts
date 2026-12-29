@@ -21,6 +21,8 @@ import {
   createInitialPersonalWebsiteContent,
   type PersonalBuiltInTemplateId,
   createRestaurantCatalogDefaults,
+  accountCategoryForBuiltInTemplate,
+  accountCategoryForTemplateCategory,
 } from "@habesha/contracts";
 import type { DatabaseQueryExecutor, ManagedDatabasePool } from "../database/pool.js";
 import { registerTransactionRollbackCleanup, withTransaction } from "../database/transaction.js";
@@ -34,7 +36,6 @@ import type { MediaStorage } from "../media/mediaStorage.js";
 import type { CafeWebsiteContentV3 } from "@habesha/contracts";
 import { inspectWebsiteImage } from "../media/imageValidation.js";
 import { discardImage, locationValues, storeImage, type StoredImage } from "../media/publicImages.js";
-import { accountCategoryOfTemplate, assertTemplateCategoryForNewWebsite } from "../subscriptions/accountCategoryService.js";
 
 type GetPool = () => Pick<ManagedDatabasePool, "connect">;
 
@@ -391,14 +392,17 @@ export async function createWebsite(
         [personalTemplateId ?? restaurantTemplateId ?? ecommerceTemplateId ?? designId],
       );
       if (templateVisibility.rows[0]?.is_visible === false) throw new ApiError(409, "TEMPLATE_HIDDEN", "Choose a visible template before creating a website.");
-      // One category per account: the template must match it, and the first website sets it.
+      // Keep the existing account-level checkout price basis for accounts without one yet.
+      // This value is never read to restrict this or any later website's type or template.
       if (ownerUserId) {
-        await assertTemplateCategoryForNewWebsite(transaction, {
-          customerId: ownerUserId,
-          templateCategory: accountCategoryOfTemplate(selectedCatalogId, generatedCategory),
-          confirmedCategory: input.accountCategory,
-          source: actorId === ownerUserId ? "customer_confirmed" : "admin",
-        });
+        const pricingCategory = generatedTemplateId
+          ? accountCategoryForTemplateCategory(generatedCategory ?? "cafe-bakery")
+          : accountCategoryForBuiltInTemplate(selectedCatalogId);
+        if (pricingCategory) await transaction.query(
+          `INSERT INTO public.customer_account_categories(customer_id,category_key,chosen_at,category_changes,source)
+           VALUES($1,$2,clock_timestamp(),'[]'::jsonb,'customer_confirmed') ON CONFLICT (customer_id) DO NOTHING`,
+          [ownerUserId, pricingCategory],
+        );
       }
       const inserted = await transaction.query<WebsiteRow>(
         `INSERT INTO public.websites (id, slug, status, expires_at, created_by_user_id)

@@ -4,7 +4,7 @@ import {
   type CustomerOnboardingData,
   type CustomerWebsiteCreationInput,
 } from "@habesha/contracts";
-import type { AccountCategoryKey, CafeTemplateDesignId } from "@habesha/contracts";
+import type { CafeTemplateDesignId } from "@habesha/contracts";
 
 export type CustomerSlugStatus = "checking" | "available" | "taken" | "invalid" | "error";
 export interface CustomerSlugAvailability { slug: string; status: CustomerSlugStatus }
@@ -54,8 +54,6 @@ export async function submitCustomerWebsiteOnce(options: {
   templateId?: CafeTemplateDesignId;
   catalogTemplateId?: string;
   generatedTemplateId?: string;
-  /** The website type the customer confirmed; sent only for the first website, which sets the account's type. */
-  accountCategory?: AccountCategoryKey;
   slug: string | undefined;
   availability: CustomerSlugAvailability;
   lock: { current: boolean };
@@ -81,7 +79,6 @@ export async function submitCustomerWebsiteOnce(options: {
     ...(options.templateId ? { templateId: options.templateId } : {}),
     ...(options.catalogTemplateId ? { catalogTemplateId: options.catalogTemplateId } : {}),
     ...(options.generatedTemplateId ? { generatedTemplateId: options.generatedTemplateId } : {}),
-    ...(options.accountCategory ? { accountCategory: options.accountCategory } : {}),
   });
   if (!input.success) {
     options.setError("Review the business information and website address before creating your draft.");

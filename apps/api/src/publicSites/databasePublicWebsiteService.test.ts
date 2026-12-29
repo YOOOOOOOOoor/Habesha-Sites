@@ -13,16 +13,19 @@ const snapshot = {
   presentation: { visibleSections: { hero: true, menu: true, about: false, gallery: false, contact: false }, theme: "forest-cream" },
 };
 
+const publicWebsiteId = "0e8bcedc-32eb-48d0-a8bb-5427c73acc0d";
+
 function serviceFor(row?: Record<string, unknown>, options: { customerReviews?: boolean; removeBranding?: boolean } = {}) {
   const queries: string[] = [];
   const client: DatabaseClient = {
-    async query<Row extends Record<string, unknown> = Record<string, unknown>>(statement: string) {
+    async query<Row extends Record<string, unknown> = Record<string, unknown>>(statement: string, values?: unknown[]) {
       queries.push(statement);
       let rows: Record<string, unknown>[] = [];
-      if (statement.startsWith("SELECT site.status")) rows = row ? [row] : [];
-      else if (statement.includes("SELECT plan.plan_key, plan.display_name")) rows = [{ plan_key: "free", display_name: "Essential" }];
-      else if (statement.startsWith("SELECT feature_key, value FROM public.customer_plan_entitlements")) rows = PLAN_ENTITLEMENT_FEATURES.map(({ key, valueType }) => ({ feature_key: key, value: key === "customer_reviews" ? options.customerReviews ?? true : key === "remove_branding" ? options.removeBranding ?? false : valueType === "boolean" ? false : null }));
-      else if (statement.startsWith("SELECT DISTINCT ON (feature_key)")) rows = [];
+      if (statement.startsWith("SELECT site.id AS website_id,site.status")) rows = row ? [{ website_id: publicWebsiteId, ...row }] : [];
+      else if (statement.startsWith("SELECT chosen.plan_key")) {
+        // Entitlements resolve per website: only the resolved website and its owner match.
+        rows = values?.[0] === publicWebsiteId && values?.[1] === row?.owner_id ? [{ plan_key: "free", display_name: "Essential", customer_id: row?.owner_id, feature_snapshot: Object.fromEntries(PLAN_ENTITLEMENT_FEATURES.map(({ key, valueType }) => [key, key === "customer_reviews" ? options.customerReviews ?? true : key === "remove_branding" ? options.removeBranding ?? false : valueType === "boolean" ? false : null])) }] : [];
+      } else if (statement.includes("FROM public.customer_plan_entitlement_overrides")) rows = [];
       return { rows, rowCount: rows.length } as unknown as QueryResult<Row>;
     },
     release() {},

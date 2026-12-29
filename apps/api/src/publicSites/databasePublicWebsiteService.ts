@@ -3,7 +3,7 @@ import { GeneratedTemplateDesignConfigSchema } from "@habesha/contracts";
 import { PersonalBuiltInTemplateIdSchema, PersonalWebsiteContentV1Schema, SharedWebsiteContentV1Schema } from "@habesha/contracts";
 import type { ManagedDatabasePool } from "../database/pool.js";
 import { getApiDatabasePool } from "../database/pool.js";
-import { featureValue, resolveCustomerEntitlements } from "../entitlements/entitlementService.js";
+import { featureValue, resolveWebsiteEntitlements } from "../entitlements/entitlementService.js";
 import { PUBLIC_WEBSITE_LIFECYCLE_ACCESS_SQL } from "./publicWebsiteLifecycle.js";
 import type { PublicWebsiteResolution, PublicWebsiteService } from "./publicWebsiteService.js";
 
@@ -17,7 +17,7 @@ export function createDatabasePublicWebsiteService(getPool: GetPool = getApiData
       let discard: Error | undefined;
       try {
         const result = await client.query(
-          `SELECT site.status, site.expires_at, owner.user_id AS owner_id,
+          `SELECT site.id AS website_id,site.status, site.expires_at, owner.user_id AS owner_id,
              (site.expires_at IS NOT NULL AND site.expires_at <= transaction_timestamp()) AS is_expired,
              ${PUBLIC_WEBSITE_LIFECYCLE_ACCESS_SQL} AS lifecycle_accessible,
              version.id AS version_id, version.content_snapshot, version.generated_design_config, version.catalog_template_id
@@ -29,7 +29,7 @@ export function createDatabasePublicWebsiteService(getPool: GetPool = getApiData
            WHERE site.slug = $1`,
           [slug],
         );
-        const row = result.rows[0] as { status: "active" | "suspended"; is_expired: boolean; lifecycle_accessible:boolean; owner_id:string; version_id: string | null; content_snapshot: unknown; generated_design_config?: unknown; catalog_template_id?: string | null } | undefined;
+        const row = result.rows[0] as { website_id:string;status: "active" | "suspended"; is_expired: boolean; lifecycle_accessible:boolean; owner_id:string; version_id: string | null; content_snapshot: unknown; generated_design_config?: unknown; catalog_template_id?: string | null } | undefined;
         if (!row) return { state: "not-found" };
         if (row.status === "suspended") return { state: "suspended" };
         if (row.lifecycle_accessible === false) return { state: "suspended" };
@@ -38,20 +38,20 @@ export function createDatabasePublicWebsiteService(getPool: GetPool = getApiData
         const shared = SharedWebsiteContentV1Schema.safeParse(row.content_snapshot);
         if (shared.success) {
           if (row.catalog_template_id !== "restaurant-heritage" && row.catalog_template_id !== "restaurant-modern") throw new Error("Shared website content does not match its saved catalog identity.");
-          const entitlements = await resolveCustomerEntitlements(row.owner_id, client);
+          const entitlements = await resolveWebsiteEntitlements(row.owner_id,row.website_id,client);
           const generatedDesignConfig = row.generated_design_config == null ? undefined : GeneratedTemplateDesignConfigSchema.parse(row.generated_design_config);
           return { state: "published", data: { slug, content: shared.data, catalogTemplateId: row.catalog_template_id ?? null, ...(generatedDesignConfig ? { generatedDesignConfig } : {}), platformBrandingEnabled: featureValue(entitlements, "remove_branding") !== true } };
         }
         const personal = PersonalWebsiteContentV1Schema.safeParse(row.content_snapshot);
         if (personal.success) {
           if (!PersonalBuiltInTemplateIdSchema.safeParse(row.catalog_template_id).success) throw new Error("Personal website content does not match its saved catalog identity.");
-          const entitlements = await resolveCustomerEntitlements(row.owner_id, client);
+          const entitlements = await resolveWebsiteEntitlements(row.owner_id,row.website_id,client);
           const catalogTemplateId = PersonalBuiltInTemplateIdSchema.parse(row.catalog_template_id);
           return { state: "published", data: { slug, content: personal.data, catalogTemplateId, platformBrandingEnabled: featureValue(entitlements, "remove_branding") !== true } };
         }
         const parsed = parseWebsiteTemplateContent(row.content_snapshot);
         if (!parsed || parsed.content.slug !== slug) throw new Error("Published website snapshot is invalid or does not match its slug.");
-        const entitlements = await resolveCustomerEntitlements(row.owner_id, client);
+        const entitlements = await resolveWebsiteEntitlements(row.owner_id,row.website_id,client);
         const customerReviewsEnabled = featureValue(entitlements, "customer_reviews") === true;
         const content = parsed.content as unknown as Record<string, unknown>;
         // Published v3 snapshots normally contain only published relational

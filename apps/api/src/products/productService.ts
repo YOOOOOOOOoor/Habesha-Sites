@@ -78,7 +78,7 @@ export async function createProduct(websiteId: string, input: unknown, expectedR
         const count = await tx.query<{ count: number }>(`SELECT (SELECT count(*) FROM public.website_products WHERE website_id = $1)
           + COALESCE((SELECT sum(jsonb_array_length(category->'items')) FROM public.website_drafts draft, jsonb_array_elements(COALESCE(draft.content->'menu'->'categories', '[]'::jsonb)) category WHERE draft.website_id = $1), 0)::int AS count`, [websiteId]);
         const currentCount = Number(count.rows[0]?.count ?? 0);
-        await enforceAdditionalLimit(tx, customerId, "menu_item_limit", currentCount, currentCount + 1);
+        await enforceAdditionalLimit(tx, customerId, "menu_item_limit", currentCount, currentCount + 1,websiteId);
       }
       await verifyImages(tx, websiteId, data.images);
       if (data.categoryId) {
@@ -133,7 +133,7 @@ export async function createProductCategory(websiteId: string, input: unknown, e
       const count = await tx.query<{ count: number }>(`SELECT (SELECT count(*) FROM public.website_product_categories WHERE website_id = $1)
         + COALESCE(jsonb_array_length(content->'menu'->'categories'), 0)::int AS count FROM public.website_drafts WHERE website_id = $1`, [websiteId]);
       const currentCount = Number(count.rows[0]?.count ?? 0);
-      await enforceAdditionalLimit(tx, customerId, "menu_category_limit", currentCount, currentCount + 1);
+      await enforceAdditionalLimit(tx, customerId, "menu_category_limit", currentCount, currentCount + 1,websiteId);
     }
     const row = await tx.query<CategoryRow>("INSERT INTO public.website_product_categories (id, website_id, name, slug, sort_order) VALUES ($1,$2,$3,$4,$5) RETURNING id,name,slug,sort_order", [id, websiteId, data.name, data.slug, data.order]);
     return { category: category(row.rows[0]!), revision: await advanceRevision(tx, websiteId, actorId) };

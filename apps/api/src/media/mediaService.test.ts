@@ -182,7 +182,7 @@ function editorFixture(revision = 1, generatedDesignConfig?: unknown) {
       if (statement.startsWith("UPDATE public.website_drafts")) { updateArgs.push(values ?? []); return { rows: [{ revision: revision + 1 }], rowCount: 1 } as unknown as QueryResult<Row>; }
       if (statement.startsWith("INSERT INTO public.activity_events")) { actors.push(String(values?.[2])); return { rows: [], rowCount: 1 } as unknown as QueryResult<Row>; }
       if (statement.startsWith("SELECT is_visible FROM public.platform_template_visibility WHERE template_id=$1")) return { rows: [{ is_visible: true }], rowCount: 1 } as unknown as QueryResult<Row>;
-      // Template-category check on template changes: this fixture website has no owner account category.
+      // Template selection stays scoped to the website's saved content and design identity.
       if (statement.startsWith("SELECT user_id FROM public.website_memberships") || statement.includes("FROM public.customer_account_categories")) return { rows: [], rowCount: 0 } as unknown as QueryResult<Row>;
       throw new Error(`Unexpected editor SQL: ${statement}`);
     },
@@ -272,6 +272,16 @@ test("explicit v2 save upgrades the draft template identity in the same transact
   assert.equal(fixture.statements.at(-1), "COMMIT");
 });
 
+test("template editing stays website-scoped and does not consult the legacy account pricing category", async () => {
+  const fixture = editorFixture();
+  const updated = upgradeCafeWebsiteContent(fixture.content);
+  updated.presentation.design = "cafe-urban";
+  const saved = await updateWebsiteEditorContent("d5f16f7b-5cae-41ba-9e8e-cdcf0a41128b", { expectedRevision: 1, expiresAt: null, content: updated, catalogTemplateId: "cafe-urban" }, "2f0ddf12-79e1-4b79-b18e-f4bcd937b8df", fixture.getPool);
+  assert.equal(saved.content.presentation.design, "cafe-urban");
+  assert.equal(fixture.statements.some((sql) => sql.includes("customer_account_categories")), false);
+  assert.equal(fixture.statements.at(-1), "COMMIT");
+});
+
 test("retired Café & Bakery designs cannot be newly selected", async () => {
   const fixture = editorFixture();
   const upgraded = upgradeCafeWebsiteContent(fixture.content);
@@ -304,13 +314,12 @@ test("customer editor saves enforce custom-page and gallery entitlements without
   async function save(content: unknown, galleryLimit: number | null, advancedDesign = true) {
     const statements: string[] = [];
     const client: DatabaseClient = {
-      async query<Row extends Record<string, unknown> = Record<string, unknown>>(sql: string) {
+      async query<Row extends Record<string, unknown> = Record<string, unknown>>(sql: string, values?: unknown[]) {
         statements.push(sql);
         let rows: Record<string, unknown>[] = [];
         if (sql.includes("FROM public.websites AS site") && sql.includes("FOR UPDATE OF site, draft")) rows = [{ id: websiteId, slug: "luna-cafe", status: "active", expires_at: null, updated_at: new Date(), revision: 1, draft_content: base, lifecycle_state: "active" }];
-        else if (sql.includes("customer_plan_assignments")) rows = [{ plan_key: "free", display_name: "Free" }];
+        else if (sql.startsWith("SELECT chosen.plan_key")) rows = values?.[0] === websiteId && values?.[1] === customerId ? [{ plan_key: "free", display_name: "Free", customer_id: customerId, feature_snapshot: Object.fromEntries(PLAN_ENTITLEMENT_FEATURES.map(({ key, valueType }) => [key, key === "custom_pages" ? false : key === "advanced_design" ? advancedDesign : key === "gallery_image_limit" ? galleryLimit : valueType === "boolean" ? true : null])) }] : [];
         else if (sql.includes("customer_plan_entitlement_overrides")) rows = [];
-        else if (sql.includes("customer_plan_entitlements")) rows = PLAN_ENTITLEMENT_FEATURES.map(({ key, valueType }) => ({ feature_key: key, value: key === "custom_pages" ? false : key === "advanced_design" ? advancedDesign : key === "gallery_image_limit" ? galleryLimit : valueType === "boolean" ? true : null }));
         else if (sql.includes("count(*)::int AS count FROM public.website_products")) rows = [{ count: 0 }];
         else if (sql.includes("count(*)::int AS count FROM public.website_product_categories")) rows = [{ count: 0 }];
         else if (sql.startsWith("UPDATE public.websites")) rows = [{ id: websiteId, slug: "luna-cafe", status: "active", expires_at: null, updated_at: new Date(), revision: null, draft_content: null, lifecycle_state: "active" }];
@@ -346,9 +355,8 @@ function customerReviewEditorFixture(options:{ownerMembership?:boolean;selectedR
   const client:DatabaseClient={async query<Row extends Record<string,unknown>=Record<string,unknown>>(sql:string,values?:unknown[]){statements.push(sql);params.push(values??[]);let rows:Record<string,unknown>[]=[];
     if(sql.includes("FOR UPDATE OF site, draft"))rows=[{id:websiteId,slug:"luna-cafe",status:"active",expires_at:null,updated_at:new Date(),revision:1,draft_content:base,lifecycle_state:"active"}];
     else if(sql.includes("FROM public.website_memberships WHERE website_id=$1 AND user_id=$2 AND role='owner'"))rows=options.ownerMembership===false?[]:[{user_id:ownerId}];
-    else if(sql.includes("customer_plan_assignments"))rows=[{plan_key:"free",display_name:"Free"}];
+    else if(sql.startsWith("SELECT chosen.plan_key"))rows=values?.[0]===websiteId&&values?.[1]===ownerId?[{plan_key:"free",display_name:"Free",customer_id:ownerId,feature_snapshot:Object.fromEntries(PLAN_ENTITLEMENT_FEATURES.map(({key,valueType})=>[key,valueType==="boolean"?true:null]))}]:[];
     else if(sql.includes("customer_plan_entitlement_overrides"))rows=[];
-    else if(sql.includes("customer_plan_entitlements"))rows=PLAN_ENTITLEMENT_FEATURES.map(({key,valueType})=>({feature_key:key,value:valueType==="boolean"?true:null}));
     else if(sql.includes("count(*)::int AS count FROM public.website_products"))rows=[{count:0}];
     else if(sql.includes("count(*)::int AS count FROM public.website_product_categories"))rows=[{count:0}];
     else if(sql.startsWith("SELECT id FROM public.customer_review_library"))rows=(values?.[1] as string[]??[]).map(id=>({id}));

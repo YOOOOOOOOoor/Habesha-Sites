@@ -64,7 +64,7 @@ export async function getCustomerSubscriptionSummary(customerId: string, getPool
          LEFT JOIN public.customer_plans plan ON plan.plan_key=subscription.plan_key
          LEFT JOIN public.customer_subscription_periods period
            ON period.id=subscription.current_period_id AND period.subscription_id=subscription.id
-         WHERE subscription.customer_id=$1`,[customerId]),
+         WHERE subscription.customer_id=$1 AND subscription.website_id IS NULL`,[customerId]),
       client.query<{display_name:string}>("SELECT display_name FROM public.customer_plans WHERE plan_key='legacy_free'",[]),
       client.query<{granted_at:Date|string;expires_at:Date|string}>("SELECT granted_at,expires_at FROM public.customer_test_plan_grants WHERE customer_id=$1",[customerId]),
     ]);
@@ -116,7 +116,7 @@ export async function createCustomerPlanChangeRequest(customerId:string,requeste
  return withTransaction(async tx=>{
   await enforceCustomerLifecycle(customerId,tx);
   if(requestedPlanKey==="test_plan")throw new ApiError(403,"TEST_PLAN_ADMIN_ONLY","Test Plan can only be granted once by an administrator.");
-  const canonical=await tx.query<{status:string;plan_key:PlanKey;cancel_at_period_end:boolean;scheduled_downgrade_plan_key:string|null;scheduled_downgrade_applied_at:Date|string|null}>("SELECT status,plan_key,cancel_at_period_end,scheduled_downgrade_plan_key,scheduled_downgrade_applied_at FROM public.customer_subscriptions WHERE customer_id=$1 FOR UPDATE",[customerId]);
+  const canonical=await tx.query<{status:string;plan_key:PlanKey;cancel_at_period_end:boolean;scheduled_downgrade_plan_key:string|null;scheduled_downgrade_applied_at:Date|string|null}>("SELECT status,plan_key,cancel_at_period_end,scheduled_downgrade_plan_key,scheduled_downgrade_applied_at FROM public.customer_subscriptions WHERE customer_id=$1 AND website_id IS NULL FOR UPDATE",[customerId]);
   const assignment=await tx.query<{plan_key:PlanKey}>(`SELECT assignment.plan_key FROM public.customer_plan_assignments assignment JOIN public.users u ON u.id=assignment.user_id AND u.platform_role='client' AND u.is_active=true WHERE assignment.user_id=$1 FOR UPDATE`,[customerId]);
   const assignedPlan=assignment.rows[0]?.plan_key;if(!assignedPlan)throw new ApiError(404,"CUSTOMER_PLAN_NOT_FOUND","The current plan could not be found.");
   const adminGrant=await getAdminBusinessPlusGrantStatus(tx,customerId);
@@ -189,6 +189,7 @@ export async function updatePlanVisibility(planKey:PlanKey,isPublic:boolean,admi
 }
 
 export async function setBusinessPlusSubscription(customerId:string,action:"activate"|"deactivate",adminId:string,reason:string,getPool:GetPool,expiresAtInput?:string){
+ if(String(action)==="activate")throw new ApiError(409,"WEBSITE_REQUIRED_FOR_BILLING","Administrator plan grants must target a website now; account-wide grants are reserved for preserved legacy subscriptions.");
  const note=reason.trim();if(!note)throw new ApiError(422,"BUSINESS_PLUS_REASON_REQUIRED","A reason is required for Business Plus activation changes.");
  const expiresAt=expiresAtInput?new Date(expiresAtInput):null;
  if(action==="activate"&&(!expiresAt||!Number.isFinite(expiresAt.getTime())||expiresAt.getTime()<=Date.now()))throw new ApiError(422,"BUSINESS_PLUS_EXPIRY_REQUIRED","Choose a valid expiry date and time in the future.");
@@ -212,10 +213,10 @@ export async function setBusinessPlusSubscription(customerId:string,action:"acti
    if(state.subscription_state==="manually_deactivated")return{customerId,planKey:"premium",subscriptionState:"manually_deactivated",updated:false};
    if(!["active","grace","expired"].includes(state.subscription_state))throw new ApiError(409,"BUSINESS_PLUS_NOT_ACTIVE","Business Plus is not currently assigned in a deactivatable lifecycle state.");
    await tx.query("UPDATE public.customer_lifecycles SET subscription_state='manually_deactivated',updated_at=clock_timestamp() WHERE customer_id=$1",[customerId]);
-   await tx.query("UPDATE public.customer_subscriptions SET status='manually_deactivated',updated_at=clock_timestamp() WHERE customer_id=$1",[customerId]);
+   await tx.query("UPDATE public.customer_subscriptions SET status='manually_deactivated',updated_at=clock_timestamp() WHERE customer_id=$1 AND website_id IS NULL",[customerId]);
    const event=await tx.query<{id:string;occurred_at:Date|string}>("INSERT INTO public.customer_subscription_events(customer_id,plan_key,event_type,started_at,actor_admin_user_id,reason) VALUES($1,'premium','business_plus_deactivated',$2,$3,$4) RETURNING id,occurred_at",[customerId,state.subscription_started_at,adminId,note.slice(0,500)]);
    await tx.query(`INSERT INTO public.customer_subscription_event_period_links(event_id,period_id,customer_id,plan_key)
-     SELECT $1,current_period_id,$2,'premium' FROM public.customer_subscriptions WHERE customer_id=$2 AND current_period_id IS NOT NULL
+     SELECT $1,current_period_id,$2,'premium' FROM public.customer_subscriptions WHERE customer_id=$2 AND website_id IS NULL AND current_period_id IS NOT NULL
      ON CONFLICT(event_id) DO NOTHING`,[event.rows[0]!.id,customerId]);
    await createCustomerNotificationOnce(tx,{userId:customerId,type:"business_plus_deactivated",title:"Business Plus deactivated",message:"An administrator deactivated Business Plus for your account. Contact support if you need help.",targetPath:"/customer/subscription",sourceEventType:"subscription.business_plus_deactivated",sourceEventId:event.rows[0]!.id});
    return{customerId,planKey:"premium",subscriptionState:"manually_deactivated",updated:true};
@@ -227,11 +228,11 @@ export async function setBusinessPlusSubscription(customerId:string,action:"acti
    await tx.query("UPDATE public.customer_plan_assignments SET plan_key='premium',assigned_at=clock_timestamp(),updated_at=clock_timestamp() WHERE user_id=$1",[customerId]);
    await tx.query("INSERT INTO public.customer_plan_assignment_events(customer_id,previous_plan_key,new_plan_key,actor_admin_user_id,reason) VALUES($1,$2,'premium',$3,$4)",[customerId,current,adminId,note.slice(0,500)]);
   }
-  const schedule=await tx.query<{plan_key:string;scheduled_downgrade_plan_key:string|null;scheduled_downgrade_effective_at:Date|string|null;scheduled_downgrade_applied_at:Date|string|null}>("SELECT plan_key,scheduled_downgrade_plan_key,scheduled_downgrade_effective_at,scheduled_downgrade_applied_at FROM public.customer_subscriptions WHERE customer_id=$1 FOR UPDATE",[customerId]);
+  const schedule=await tx.query<{plan_key:string;scheduled_downgrade_plan_key:string|null;scheduled_downgrade_effective_at:Date|string|null;scheduled_downgrade_applied_at:Date|string|null}>("SELECT plan_key,scheduled_downgrade_plan_key,scheduled_downgrade_effective_at,scheduled_downgrade_applied_at FROM public.customer_subscriptions WHERE customer_id=$1 AND website_id IS NULL FOR UPDATE",[customerId]);
   if(schedule.rows[0]&&hasPendingScheduledDowngrade(schedule.rows[0].scheduled_downgrade_plan_key,schedule.rows[0].scheduled_downgrade_applied_at)){
    await tx.query(`UPDATE public.customer_subscriptions SET scheduled_downgrade_plan_key=NULL,scheduled_downgrade_configuration_version_id=NULL,
      scheduled_downgrade_price_version_id=NULL,scheduled_downgrade_billing_period=NULL,scheduled_downgrade_effective_at=NULL,
-     updated_at=clock_timestamp() WHERE customer_id=$1`,[customerId]);
+     updated_at=clock_timestamp() WHERE customer_id=$1 AND website_id IS NULL`,[customerId]);
    await tx.query(`INSERT INTO public.customer_subscription_events(customer_id,plan_key,event_type,started_at,expires_at,actor_admin_user_id,reason)
      VALUES($1,$2,'downgrade_cancelled',$3,$4,$5,$6)`,[customerId,schedule.rows[0].plan_key,state.subscription_started_at,schedule.rows[0].scheduled_downgrade_effective_at,adminId,`Pending scheduled downgrade cancelled because Business Plus was granted: ${note}`.slice(0,500)]);
   }

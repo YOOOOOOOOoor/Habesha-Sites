@@ -8,7 +8,6 @@ import { discardDeletedImage, discardImage, imageLocationColumns, loadImage, loc
 import type { MediaStorage } from "./mediaStorage.js";
 import { enforceAdditionalLimit, requireEnabledFeature } from "../entitlements/entitlementService.js";
 import { FREE_DRAFT_MEDIA_LIMITS, upgradeCafeWebsiteContent, type FreeDraftMediaErrorCode } from "@habesha/contracts";
-import { accountCategoryOfTemplate, assertTemplateCategoryForTemplateChange } from "../subscriptions/accountCategoryService.js";
 import { PUBLIC_WEBSITE_ACCESS_SQL } from "../publicSites/publicWebsiteLifecycle.js";
 
 type GetPool = () => Pick<ManagedDatabasePool, "connect">;
@@ -198,7 +197,6 @@ export async function updateWebsiteEditorContent(
       if (requested !== "restaurant-heritage" && requested !== "restaurant-modern") throw new ApiError(422, "TEMPLATE_IDENTITY_MISMATCH", "Restaurant content must use a registered Restaurant template identity.");
       const visible = await transaction.query<{ is_visible: boolean }>("SELECT is_visible FROM public.platform_template_visibility WHERE template_id=$1", [requested]);
       if (visible.rows[0]?.is_visible === false && current.catalog_template_id !== requested) throw new ApiError(422, "TEMPLATE_NOT_SELECTABLE", "The selected website template is not available for customer websites.");
-      if (current.catalog_template_id !== requested) await assertTemplateCategoryForTemplateChange(transaction, { websiteId, currentCategory: "restaurant", requestedCategory: accountCategoryOfTemplate(requested) });
       const ids = [...referencedMediaIds(sharedIncoming.data)];
       if (ids.length) {
         const owned = await transaction.query<{ id: string }>("SELECT id FROM public.media_assets WHERE website_id=$1 AND id=ANY($2::uuid[]) FOR KEY SHARE", [websiteId, ids]);
@@ -281,14 +279,6 @@ export async function updateWebsiteEditorContent(
         generatedDesignConfig = null;
         catalogTemplateId = cafeId.data;
       }
-      // Template changes stay inside the account's category (switching within it is free).
-      if (catalogTemplateId !== (current.catalog_template_id ?? null)) {
-        await assertTemplateCategoryForTemplateChange(transaction, {
-          websiteId,
-          currentCategory: accountCategoryOfTemplate(current.catalog_template_id) ?? "cafe-bakery",
-          requestedCategory: accountCategoryOfTemplate(catalogTemplateId, requestedGeneratedCategory),
-        });
-      }
     }
 
     if (customerId) {
@@ -297,7 +287,7 @@ export async function updateWebsiteEditorContent(
       const nextPages = content.templateVersion === "3" ? content.pages : [];
       const oldPageIds = new Set(previousPages.map((page) => page.id));
       if (nextPages.some((page) => page.id !== "home" && !oldPageIds.has(page.id))) {
-        await requireEnabledFeature(transaction, customerId, "custom_pages");
+        await requireEnabledFeature(transaction, customerId, "custom_pages",websiteId);
       }
 
       const designSettings = (value: typeof previous) => {
@@ -310,14 +300,14 @@ export async function updateWebsiteEditorContent(
       const oldDesign = designSettings(previous);
       const nextDesign = designSettings(content);
       if (JSON.stringify(oldDesign) !== JSON.stringify(nextDesign)) {
-        await requireEnabledFeature(transaction, customerId, "advanced_design");
+        await requireEnabledFeature(transaction, customerId, "advanced_design",websiteId);
       }
       if (requestedTemplateId !== undefined && GeneratedTemplateIdSchema.safeParse(requestedTemplateId).success && current.generated_design_config === null) {
-        await requireEnabledFeature(transaction, customerId, "advanced_design");
+        await requireEnabledFeature(transaction, customerId, "advanced_design",websiteId);
       }
 
       const galleryCount = (value: typeof previous) => value.gallery?.images.length ?? 0;
-      await enforceAdditionalLimit(transaction, customerId, "gallery_image_limit", galleryCount(previous), galleryCount(content));
+      await enforceAdditionalLimit(transaction, customerId, "gallery_image_limit", galleryCount(previous), galleryCount(content),websiteId);
 
       const nestedCounts = (value: typeof previous) => ({
         categories: value.menu?.categories.length ?? 0,
@@ -331,8 +321,8 @@ export async function updateWebsiteEditorContent(
       const afterCounts = nestedCounts(content);
       const productCount = Number(relationalItems.rows[0]?.count ?? 0);
       const categoryCount = Number(relationalCategories.rows[0]?.count ?? 0);
-      await enforceAdditionalLimit(transaction, customerId, "menu_item_limit", productCount + beforeCounts.items, productCount + afterCounts.items);
-      await enforceAdditionalLimit(transaction, customerId, "menu_category_limit", categoryCount + beforeCounts.categories, categoryCount + afterCounts.categories);
+      await enforceAdditionalLimit(transaction, customerId, "menu_item_limit", productCount + beforeCounts.items, productCount + afterCounts.items,websiteId);
+      await enforceAdditionalLimit(transaction, customerId, "menu_category_limit", categoryCount + beforeCounts.categories, categoryCount + afterCounts.categories,websiteId);
       if(content.templateVersion === "3") {
         const previousReviewIds=previous.templateVersion === "3" ? previous.customerReviews.selectedReviewIds : [];
         const selectedIds=content.customerReviews.selectedReviewIds;
@@ -341,7 +331,7 @@ export async function updateWebsiteEditorContent(
         if(canManageCustomerReviews&&selectionChanged) {
           const owner=await transaction.query("SELECT user_id FROM public.website_memberships WHERE website_id=$1 AND user_id=$2 AND role='owner' FOR KEY SHARE",[websiteId,customerId]);
           if(!owner.rows[0]) throw new ApiError(403,"WEBSITE_OWNER_REQUIRED","Only the website owner can manage customer reviews.");
-          if(selectedIds.length) await requireEnabledFeature(transaction,customerId,"customer_reviews");
+          if(selectedIds.length) await requireEnabledFeature(transaction,customerId,"customer_reviews",websiteId);
           const ownedReviews=selectedIds.length ? await transaction.query<{id:string}>("SELECT id FROM public.customer_review_library WHERE owner_user_id=$1 AND id=ANY($2::uuid[]) FOR KEY SHARE",[customerId,selectedIds]) : {rows:[]};
           if(ownedReviews.rows.length!==selectedIds.length) throw new ApiError(422,"INVALID_CUSTOMER_REVIEW_REFERENCE","One or more selected reviews are unavailable for this account.");
           await transaction.query("DELETE FROM public.website_customer_review_selections WHERE website_id=$1",[websiteId]);

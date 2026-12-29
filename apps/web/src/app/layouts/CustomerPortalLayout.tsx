@@ -138,6 +138,7 @@ export function CustomerPortalLayout() {
   const [notificationsError, setNotificationsError] = useState<string>();
   const [loading, setLoading] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [mobileClosing, setMobileClosing] = useState(false);
   const [sidebarCollapsed, toggleSidebar] = usePortalSidebarCollapsed();
   const desktopSidebarRef = useRef<HTMLElement>(null);
   const [signOutError, setSignOutError] = useState<string>();
@@ -157,7 +158,9 @@ export function CustomerPortalLayout() {
   const tabMenuRef = useRef<HTMLButtonElement>(null);
   const drawerOpener = useRef<HTMLElement | null>(null);
   const drawerCloseRef = useRef<HTMLButtonElement>(null);
+  const drawerCloseTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const wasMobileOpen = useRef(false);
+  const drawerPath = useRef(location.pathname);
   const previousPath = useRef(location.pathname);
   const lastPortalRefresh = useRef(0);
 
@@ -299,11 +302,13 @@ export function CustomerPortalLayout() {
       drawerCloseRef.current?.focus();
     } else if (wasMobileOpen.current) {
       wasMobileOpen.current = false;
-      (drawerOpener.current?.offsetParent ? drawerOpener.current : mobileTriggerRef.current?.offsetParent ? mobileTriggerRef.current : tabMenuRef.current)?.focus();
+      const visible = (element: HTMLElement | null) => Boolean(element?.isConnected && element.getClientRects().length);
+      const target = visible(drawerOpener.current) ? drawerOpener.current : visible(mobileTriggerRef.current) ? mobileTriggerRef.current : tabMenuRef.current;
+      target?.focus();
     }
     return () => { if (mobileOpen) document.body.style.overflow = previousOverflow; };
   }, [mobileOpen]);
-  useEffect(() => { setMobileOpen(false); }, [location.pathname]);
+  useEffect(() => () => { if (drawerCloseTimer.current) clearTimeout(drawerCloseTimer.current); }, []);
 
   const redirectTo = firstWebsiteRedirect(location.pathname, location.search, { needsFirstWebsite, selfService });
   useEffect(() => {
@@ -321,10 +326,28 @@ export function CustomerPortalLayout() {
     finally { setSignOutBusy(false); }
   };
 
-  const openDrawer = (event: { currentTarget: HTMLElement }) => { drawerOpener.current = event.currentTarget; setMobileOpen(true); };
-  const requestSignOut = useCallback(() => { setSignOutError(undefined); setMobileOpen(false); setSignOutConfirmOpen(true); }, []);
+  const closeDrawer = useCallback(() => {
+    if (mobileClosing) return;
+    if (drawerCloseTimer.current) clearTimeout(drawerCloseTimer.current);
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) { setMobileOpen(false); setMobileClosing(false); return; }
+    setMobileClosing(true);
+    drawerCloseTimer.current = setTimeout(() => { setMobileOpen(false); setMobileClosing(false); drawerCloseTimer.current = undefined; }, 260);
+  }, [mobileClosing]);
+  useEffect(() => {
+    if (drawerPath.current === location.pathname) return;
+    drawerPath.current = location.pathname;
+    if (mobileOpen && !mobileClosing) closeDrawer();
+  }, [location.pathname, mobileOpen, mobileClosing, closeDrawer]);
+  const openDrawer = (event: { currentTarget: HTMLElement }) => {
+    if (drawerCloseTimer.current) clearTimeout(drawerCloseTimer.current);
+    drawerCloseTimer.current = undefined;
+    setMobileClosing(false);
+    drawerOpener.current = event.currentTarget;
+    setMobileOpen(true);
+  };
+  const requestSignOut = useCallback(() => { setSignOutError(undefined); closeDrawer(); setSignOutConfirmOpen(true); }, [closeDrawer]);
   const portalState = useMemo(() => ({ customerId, dashboard, needsFirstWebsite, entitlements, notifications, unreadCount, unreadSupport: supportNew, loading, dashboardError, entitlementsError, notificationsError, retry: () => setLoadVersion((version) => version + 1), getOnboarding, invalidateOnboarding, refreshOnboarding, refreshNotifications, requestSignOut, firstWebsiteSetup: needsFirstWebsite && selfService === true }), [customerId, dashboard, needsFirstWebsite, entitlements, notifications, unreadCount, supportNew, loading, dashboardError, entitlementsError, notificationsError, getOnboarding, invalidateOnboarding, refreshOnboarding, refreshNotifications, requestSignOut, selfService]);
-  const navigation = <CustomerPortalNavigation pathname={location.pathname} unreadCount={unreadCount} onNavigate={() => setMobileOpen(false)} onSignOut={requestSignOut} signOutError={signOutError} />;
+  const navigation = <CustomerPortalNavigation pathname={location.pathname} unreadCount={unreadCount} onNavigate={closeDrawer} onSignOut={requestSignOut} signOutError={signOutError} />;
 
   const signOutDialog = signOutConfirmOpen && <CustomerSignOutDialog busy={signOutBusy} error={signOutError} onCancel={() => { if (!signOutBusy) setSignOutConfirmOpen(false); }} onConfirm={() => void signOut()} />;
   if (focused) return <CustomerPortalContext.Provider value={portalState}>
@@ -347,15 +370,15 @@ export function CustomerPortalLayout() {
           <CustomerPortalTabBar menuOpen={mobileOpen} menuRef={tabMenuRef} onOpenMenu={() => openDrawer({ currentTarget: tabMenuRef.current! })} pathname={location.pathname} unreadSupport={supportNew} />
         </div>
       </div>
-      {mobileOpen && <div className="fixed inset-0 z-50 lg:hidden"><button aria-label="Close customer navigation" className="absolute inset-0 bg-black/45" onClick={() => setMobileOpen(false)} type="button"/><div aria-label="Customer navigation menu" aria-modal="true" className="absolute inset-y-0 left-0 flex w-[min(20rem,88vw)] min-w-0 flex-col overflow-x-hidden overflow-y-auto border-r border-border bg-sidebar text-foreground shadow-overlay" id="customer-navigation-drawer" onKeyDown={(event) => {
-        if (event.key === "Escape") { event.preventDefault(); setMobileOpen(false); return; }
+      {mobileOpen && <div className="customer-mobile-drawer fixed inset-0 z-50 lg:hidden" data-state={mobileClosing ? "closing" : "open"}><button aria-hidden="true" className="customer-mobile-drawer-backdrop absolute inset-0 bg-black/45" onClick={closeDrawer} tabIndex={-1} type="button"/><div aria-label="Customer navigation menu" aria-modal="true" className="customer-mobile-drawer-panel absolute inset-y-0 left-0 flex w-[min(20rem,88vw)] min-w-0 flex-col overflow-x-hidden border-r border-border bg-sidebar text-foreground shadow-overlay" data-state={mobileClosing ? "closing" : "open"} id="customer-navigation-drawer" onKeyDown={(event) => {
+        if (event.key === "Escape") { event.preventDefault(); closeDrawer(); return; }
         if (event.key !== "Tab") return;
         const focusable = [...(drawerRef.current?.querySelectorAll<HTMLElement>('a[href],button:not([disabled]),[tabindex]:not([tabindex="-1"])') ?? [])];
         const first = focusable[0]; const last = focusable.at(-1);
         if (event.shiftKey && (document.activeElement === first || document.activeElement === drawerRef.current)) { event.preventDefault(); last?.focus(); }
         else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
       }} ref={drawerRef} role="dialog" tabIndex={-1}>
-        <div className="relative"><PortalSidebarBrand href="/" caption="Customer workspace"/><button aria-label="Close customer navigation" className="absolute right-3 top-3 inline-flex size-10 items-center justify-center rounded-lg text-secondary-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" onClick={() => setMobileOpen(false)} ref={drawerCloseRef} type="button"><X size={18}/></button></div>
+        <div className="relative shrink-0"><PortalSidebarBrand href="/" caption="Customer workspace"/><button aria-label="Close customer navigation" className="absolute right-3 top-3 inline-flex size-10 items-center justify-center rounded-lg text-secondary-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" onClick={closeDrawer} ref={drawerCloseRef} tabIndex={mobileClosing ? -1 : 0} type="button"><X size={18}/></button></div>
         <div className="portal-sidebar-scroll">{navigation}</div>
       </div></div>}
       {signOutDialog}

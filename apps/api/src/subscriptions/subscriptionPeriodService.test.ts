@@ -22,7 +22,7 @@ test("records one account subscription period independent of website count", asy
   assert.equal(result.periodId.length,36);
   assert.equal(statements.filter(sql=>sql.startsWith("INSERT INTO public.customer_subscriptions")).length,1);
   assert.match(statements.find(sql=>sql.startsWith("INSERT INTO public.customer_subscription_periods"))!,/benefit_snapshot/);
-  assert.equal(statements.some(sql=>sql.includes("websites")),false);
+  assert.match(statements.find(sql=>sql.startsWith("INSERT INTO public.customer_subscriptions"))!,/ON CONFLICT\(customer_id\) WHERE website_id IS NULL/u);
   assert.equal(periodValues?.[11],"2026-01-01T00:00:05Z");
   assert.deepEqual(currentPreferenceValues,["sub-id",result.periodId,"annual"]);
   assert.equal(statements.some(sql=>sql.startsWith("UPDATE public.customer_subscription_periods")),false,"activation appends immutable period terms and never rewrites an older period");

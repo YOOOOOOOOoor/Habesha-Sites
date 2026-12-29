@@ -3,11 +3,7 @@ import test from "node:test";
 import type { QueryResult } from "pg";
 import type { DatabaseClient, ManagedDatabasePool } from "../database/pool.js";
 import { ApiError } from "../errors/apiError.js";
-import { createWebsite } from "../websites/websiteService.js";
 import {
-  accountCategoryOfTemplate,
-  assertTemplateCategoryForNewWebsite,
-  assertTemplateCategoryForTemplateChange,
   isCheckoutPeriodEnabled,
   listWebsiteTypePrices,
   quoteCustomerPrice,
@@ -233,39 +229,6 @@ test("approving a payment uses the price saved at submission, even if category p
   assert.equal(mock.statements.some((sql) => /UPDATE public\.customer_payment_requests SET [^;]*amount/u.test(sql)), false);
 });
 
-// ---- Template category ----
-
-test("templates map to the four account categories", () => {
-  assert.equal(accountCategoryOfTemplate("restaurant-heritage"), "restaurant");
-  assert.equal(accountCategoryOfTemplate("cafe-urban"), "cafe-bakery");
-  assert.equal(accountCategoryOfTemplate("personal-brand"), "personal");
-  assert.equal(accountCategoryOfTemplate("ecommerce-brutalist"), "e-commerce");
-  assert.equal(accountCategoryOfTemplate("interior-studio"), null, "Furniture & Interior is not an account category");
-  assert.equal(accountCategoryOfTemplate("generated-sunrise-bakery"), "cafe-bakery");
-  assert.equal(accountCategoryOfTemplate("generated-sunrise-bakery", "restaurant"), "restaurant");
-});
-
-test("the first website sets the account's category", async () => {
-  const mock = poolFor(() => []);
-  const result = await assertTemplateCategoryForNewWebsite(mock.client, { customerId, templateCategory: "cafe-bakery", confirmedCategory: "cafe-bakery", source: "customer_confirmed" });
-  assert.deepEqual(result, { assigned: true, categoryKey: "cafe-bakery" });
-  const insert = mock.statements.findIndex((sql) => sql.startsWith("INSERT INTO public.customer_account_categories"));
-  assert.ok(insert >= 0);
-  assert.deepEqual(mock.parameters[insert], [customerId, "cafe-bakery", "customer_confirmed"]);
-  assert.match(mock.statements[insert]!, /'\[\]'::jsonb/u, "change history starts empty");
-  assert.match(mock.statements.find((sql) => sql.includes("FROM public.customer_account_categories"))!, /FOR UPDATE/u);
-});
-
-test("a customer's first website needs the website type confirmed; an admin creating it does not", async () => {
-  const mock = poolFor(() => []);
-  await assert.rejects(assertTemplateCategoryForNewWebsite(mock.client, { customerId, templateCategory: "restaurant", source: "customer_confirmed" }), (error: unknown) => error instanceof ApiError && error.code === "ACCOUNT_CATEGORY_CONFIRMATION_REQUIRED");
-  assert.equal(mock.statements.some((sql) => sql.startsWith("INSERT")), false);
-  const admin = await assertTemplateCategoryForNewWebsite(mock.client, { customerId, templateCategory: "restaurant", source: "admin" });
-  assert.equal(admin.assigned, true);
-  const later = poolFor((sql) => sql.includes("FROM public.customer_account_categories") ? [accountRow("restaurant")] : []);
-  assert.deepEqual(await assertTemplateCategoryForNewWebsite(later.client, { customerId, templateCategory: "restaurant", source: "customer_confirmed" }), { assigned: false, categoryKey: "restaurant" }, "later websites need no confirmation");
-});
-
 test("website type prices use the category price when set, the default otherwise, and hide closed periods", async () => {
   const mock = poolFor((sql) => {
     if (sql.includes("FROM public.customer_plan_prices")) return [
@@ -279,55 +242,4 @@ test("website type prices use the category price when set, the default otherwise
   assert.deepEqual(types.map((type) => type.categoryKey), ["restaurant", "cafe-bakery", "personal", "e-commerce"]);
   assert.deepEqual(types.find((type) => type.categoryKey === "cafe-bakery")?.plans, [{ planKey: "basic", planName: "Professional", monthly: 650, annual: null }]);
   assert.deepEqual(types.find((type) => type.categoryKey === "restaurant")?.plans, [{ planKey: "basic", planName: "Professional", monthly: 750, annual: null }]);
-});
-
-test("website creation rejects a template from another category", async () => {
-  const mock = poolFor((sql) => sql.includes("FROM public.customer_account_categories") ? [accountRow("restaurant")] : []);
-  await assert.rejects(assertTemplateCategoryForNewWebsite(mock.client, { customerId, templateCategory: "e-commerce", source: "customer_confirmed" }), (error: unknown) => error instanceof ApiError && error.code === "TEMPLATE_CATEGORY_MISMATCH" && error.statusCode === 422);
-  assert.equal(mock.statements.some((sql) => sql.startsWith("INSERT")), false);
-  const same = await assertTemplateCategoryForNewWebsite(mock.client, { customerId, templateCategory: "restaurant", source: "customer_confirmed" });
-  assert.equal(same.assigned, false);
-});
-
-test("website creation rejects a confirmed category that does not match the template", async () => {
-  const mock = poolFor(() => []);
-  await assert.rejects(assertTemplateCategoryForNewWebsite(mock.client, { customerId, templateCategory: "personal", confirmedCategory: "restaurant", source: "customer_confirmed" }), (error: unknown) => error instanceof ApiError && error.code === "ACCOUNT_CATEGORY_MISMATCH");
-  await assert.rejects(assertTemplateCategoryForNewWebsite(mock.client, { customerId, templateCategory: null, source: "admin" }), (error: unknown) => error instanceof ApiError && error.code === "TEMPLATE_CATEGORY_UNAVAILABLE");
-});
-
-test("accounts waiting for review can only add websites in categories they already have", async () => {
-  const mock = poolFor((sql) => sql.includes("FROM public.customer_account_categories") ? [accountRow(null, { review_categories: ["restaurant", "personal"] })] : []);
-  assert.equal((await assertTemplateCategoryForNewWebsite(mock.client, { customerId, templateCategory: "personal", source: "customer_confirmed" })).assigned, false);
-  await assert.rejects(assertTemplateCategoryForNewWebsite(mock.client, { customerId, templateCategory: "e-commerce", source: "customer_confirmed" }), (error: unknown) => error instanceof ApiError && error.code === "TEMPLATE_CATEGORY_MISMATCH");
-});
-
-test("the website creation endpoint service rejects another category before anything is written", async () => {
-  const mock = poolFor((sql) => {
-    if (sql.includes("FROM public.users WHERE id = $1 AND platform_role = 'client'")) return [{ id: customerId }];
-    if (sql.startsWith("SELECT is_visible FROM public.platform_template_visibility")) return [{ is_visible: true }];
-    if (sql.includes("FROM public.customer_account_categories")) return [accountRow("restaurant")];
-    return [];
-  });
-  await assert.rejects(
-    createWebsite({ slug: "second-site", businessName: "Shop", description: "A store.", catalogTemplateId: "ecommerce-brutalist" }, customerId, mock.getPool, customerId, async () => undefined),
-    (error: unknown) => error instanceof ApiError && error.code === "TEMPLATE_CATEGORY_MISMATCH",
-  );
-  assert.equal(mock.statements.some((sql) => sql.startsWith("INSERT INTO public.websites")), false);
-  assert.equal(mock.statements.at(-1), "ROLLBACK");
-});
-
-test("changing a template stays inside the account's category; switching within it is allowed", async () => {
-  const mock = poolFor((sql) => {
-    if (sql.startsWith("SELECT user_id FROM public.website_memberships")) return [{ user_id: customerId }];
-    if (sql.includes("FROM public.customer_account_categories")) return [accountRow("e-commerce")];
-    return [];
-  });
-  await assert.rejects(assertTemplateCategoryForTemplateChange(mock.client, { websiteId, currentCategory: "e-commerce", requestedCategory: "cafe-bakery" }), (error: unknown) => error instanceof ApiError && error.code === "TEMPLATE_CATEGORY_MISMATCH");
-  await assertTemplateCategoryForTemplateChange(mock.client, { websiteId, currentCategory: "e-commerce", requestedCategory: "e-commerce" });
-});
-
-test("a website without an owner category keeps its current category when its template changes", async () => {
-  const mock = poolFor(() => []);
-  await assertTemplateCategoryForTemplateChange(mock.client, { websiteId, currentCategory: "cafe-bakery", requestedCategory: "cafe-bakery" });
-  await assert.rejects(assertTemplateCategoryForTemplateChange(mock.client, { websiteId, currentCategory: "cafe-bakery", requestedCategory: "restaurant" }), (error: unknown) => error instanceof ApiError && error.code === "TEMPLATE_CATEGORY_MISMATCH");
 });

@@ -6,7 +6,6 @@ import { startingMonthlyPrice, websiteTypeLabel } from "./websiteTypes";
 import { guidance } from "@/content/guidance";
 
 const typeCopy = guidance.wizard.websiteType;
-const reviewCopy = guidance.wizard.review;
 
 const icons: Record<AccountCategoryKey, LucideIcon> = { restaurant: UtensilsCrossed, "cafe-bakery": Coffee, personal: User, "e-commerce": ShoppingBag };
 const blurbs: Record<AccountCategoryKey, string> = {
@@ -18,7 +17,7 @@ const blurbs: Record<AccountCategoryKey, string> = {
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
 const etb = (amount: number) => `ETB ${number.format(amount)}`;
 
-/** Cards for choosing the account's website type, with each type's starting price and its plans. */
+/** Cards for choosing a website's type, with its starting price and available plans. */
 export function WebsiteTypeChooser({ allowed, value, onChange, types, designCounts }: {
   allowed: AccountCategoryKey[];
   /** Nothing chosen yet for a new customer. */
@@ -61,31 +60,4 @@ export function WebsiteTypeChooser({ allowed, value, onChange, types, designCoun
     </div>
     {types && <p className="text-xs text-muted-foreground">Prices are before any limited-time offer. You choose a plan after your website is created.</p>}
   </fieldset>;
-}
-
-/** The read-only website type of an account that already has one. */
-export function LockedWebsiteType({ category }: { category: AccountCategoryKey }) {
-  const Icon = icons[category];
-  return <div className="flex items-start gap-3 rounded-card border border-border bg-muted/40 p-4 sm:col-span-2">
-    <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-xl bg-muted text-primary"><Icon size={18}/></span>
-    <div className="min-w-0 text-sm"><p className="font-semibold">Website type: {websiteTypeLabel(category)}</p><p className="mt-0.5 text-muted-foreground">Your account is a {websiteTypeLabel(category)} account, so this website uses {websiteTypeLabel(category)} designs and prices. To build another kind of website, create a separate account.</p></div>
-  </div>;
-}
-
-/** The customer's confirmation, before the first website sets the account's type. */
-export function WebsiteTypeConfirmation({ category, checked, onChange }: { category: AccountCategoryKey; checked: boolean; onChange: (checked: boolean) => void }) {
-  const label = websiteTypeLabel(category);
-  return <section aria-labelledby="website-type-lock-title" className={cx("mt-7 rounded-card border p-4 text-sm", checked ? "border-primary bg-primary/5" : "border-warning/40 bg-warning-soft")}>
-    <h2 className="font-semibold text-foreground" id="website-type-lock-title">{reviewCopy.lockTitle(label)}</h2>
-    <p className="mt-1 text-muted-foreground">{reviewCopy.lockIntro(label)}</p>
-    <div className="mt-3 grid gap-3 sm:grid-cols-2">
-      <div><h3 className="font-semibold text-foreground">{reviewCopy.lockedHeading}</h3><ul className="mt-1 list-disc space-y-0.5 pl-5 text-muted-foreground">{reviewCopy.locked(label).map((line) => <li key={line}>{line}</li>)}</ul></div>
-      <div><h3 className="font-semibold text-foreground">{reviewCopy.notLockedHeading}</h3><ul className="mt-1 list-disc space-y-0.5 pl-5 text-muted-foreground">{reviewCopy.notLocked.map((line) => <li key={line}>{line}</li>)}</ul></div>
-    </div>
-    <p className="mt-3 text-muted-foreground">{reviewCopy.unsure}</p>
-    <label className="mt-3 flex min-h-11 cursor-pointer items-start gap-3 border-t border-border/70 pt-3">
-      <input checked={checked} className="mt-0.5 size-5 shrink-0 accent-[var(--primary)]" onChange={(event) => onChange(event.target.checked)} type="checkbox"/>
-      <span className="font-medium text-foreground">{reviewCopy.checkbox(label)}</span>
-    </label>
-  </section>;
 }

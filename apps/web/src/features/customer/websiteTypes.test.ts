@@ -1,4 +1,4 @@
-import assert from "node:assert/strict";
+﻿import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { CustomerAccountCategory, CustomerWebsiteTypes } from "@habesha/contracts";
 import { businessTypeForCategory, categoryForBusinessType, reconcileTemplateSelection, startingMonthlyPrice, websiteTypeState } from "./websiteTypes";
@@ -14,7 +14,7 @@ const types = (accountCategory: CustomerAccountCategory | null): CustomerWebsite
   ],
 });
 
-test("the onboarding business type maps to the account's website type both ways", () => {
+test("the onboarding business type maps to this website's type both ways", () => {
   assert.equal(categoryForBusinessType("cafe"), "cafe-bakery");
   assert.equal(categoryForBusinessType(undefined), "cafe-bakery");
   assert.equal(categoryForBusinessType("e-commerce"), "e-commerce");
@@ -22,24 +22,17 @@ test("the onboarding business type maps to the account's website type both ways"
   assert.equal(businessTypeForCategory("restaurant"), "restaurant");
 });
 
-test("a new account chooses from all four types and must confirm; a typed account is locked to its type", () => {
-  assert.deepEqual(websiteTypeState(types(null)), { locked: null, allowed: ["restaurant", "cafe-bakery", "personal", "e-commerce"], needsConfirmation: true, underReview: false });
-  assert.deepEqual(websiteTypeState(types(account({ categoryKey: "restaurant" }))), { locked: "restaurant", allowed: ["restaurant"], needsConfirmation: false, underReview: false });
-  assert.deepEqual(websiteTypeState(types(account({ needsReview: true, reviewCategories: ["cafe-bakery", "personal"] }))), { locked: null, allowed: ["cafe-bakery", "personal"], needsConfirmation: false, underReview: true });
+test("each website can choose any of the four types regardless of the legacy account category", () => {
+  const expected = { allowed: ["restaurant", "cafe-bakery", "personal", "e-commerce"] as const };
+  assert.deepEqual(websiteTypeState(types(null)), expected);
+  assert.deepEqual(websiteTypeState(types(account({ categoryKey: "restaurant" }))), expected);
+  assert.deepEqual(websiteTypeState(types(account({ needsReview: true, reviewCategories: ["cafe-bakery", "personal"] }))), expected);
+  for (const chosen of expected.allowed) assert.deepEqual(reconcileTemplateSelection(websiteTypeState(types(account({ categoryKey: "restaurant" }))), chosen), { keep: true });
 });
 
-test("the starting price is the lowest monthly price, using a twelfth of the yearly price when there is no monthly price", () => {
+test("starting price is the lowest monthly equivalent for the selected website type", () => {
   assert.equal(startingMonthlyPrice(types(null), "cafe-bakery"), 650);
   assert.equal(startingMonthlyPrice(types(null), "restaurant"), 500);
   assert.equal(startingMonthlyPrice(types(null), "personal"), undefined);
   assert.equal(startingMonthlyPrice(undefined, "personal"), undefined);
-});
-
-test("a design from another type is dropped with a friendly explanation", () => {
-  const cafeAccount = websiteTypeState(types(account({ categoryKey: "cafe-bakery" })));
-  assert.deepEqual(reconcileTemplateSelection(cafeAccount, "cafe-bakery"), { keep: true });
-  const other = reconcileTemplateSelection(cafeAccount, "restaurant");
-  assert.equal(other.keep, false);
-  assert.match(other.notice ?? "", /That design is for Restaurant websites\. Your account is set up for Café & Bakery websites/u);
-  assert.deepEqual(reconcileTemplateSelection(websiteTypeState(types(null)), "restaurant"), { keep: true }, "a new account can start from any type");
 });

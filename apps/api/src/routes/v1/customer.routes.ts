@@ -58,6 +58,8 @@ import { cancelCustomerScheduledDowngrade, cancelCustomerSubscription, changeCus
 import { listCustomerSubscriptionHistory } from "../../subscriptions/customerSubscriptionHistoryService.js";
 import { activateTestPlan } from "../../subscriptions/testPlanService.js";
 import { CustomerTestPlanActivationResponseSchema } from "@habesha/contracts";
+import { WebsitePlanChangeRequestInputSchema, WebsitePaymentRequestInputSchema, WebsitePlanPricesSchema, WebsiteSubscriptionSummarySchema } from "@habesha/contracts";
+import { createWebsitePaymentRequest, createWebsitePlanChangeRequest, getWebsiteSubscriptionSummary, listWebsitePlanPrices } from "../../subscriptions/websiteBillingService.js";
 
 type GetPool = () => Pick<ManagedDatabasePool, "connect">;
 
@@ -175,6 +177,19 @@ export function createCustomerRouter(getPool: GetPool, receiptStorage: MediaStor
   router.get("/payment-prices", async (request, response, next) => {
     try { response.status(200).json(makeApiSuccessResponse(CustomerPaymentPricesSchema.parse(await listCustomerPaymentPrices(getPool, request.authenticatedUser!.id)))); }
     catch (error) { next(error); }
+  });
+
+  router.get("/websites/:websiteId/subscription", validateRequest({params:z.object({websiteId:z.uuid()})}),async(request,response,next)=>{
+    try{const {websiteId}=response.locals.validated?.params as {websiteId:string};const summary=await getWebsiteSubscriptionSummary(request.authenticatedUser!.id,websiteId,getPool);response.set("Cache-Control","private, no-store").status(200).json(makeApiSuccessResponse(WebsiteSubscriptionSummarySchema.parse(summary)));}catch(error){next(error);}
+  });
+  router.get("/websites/:websiteId/plan-prices", validateRequest({params:z.object({websiteId:z.uuid()})}),async(request,response,next)=>{
+    try{const {websiteId}=response.locals.validated?.params as {websiteId:string};response.set("Cache-Control","private, no-store").status(200).json(makeApiSuccessResponse(WebsitePlanPricesSchema.parse(await listWebsitePlanPrices(request.authenticatedUser!.id,websiteId,getPool))));}catch(error){next(error);}
+  });
+  router.post("/websites/:websiteId/plan-change-requests",requireSessionCsrf,validateRequest({params:z.object({websiteId:z.uuid()}),body:WebsitePlanChangeRequestInputSchema}),async(request,response,next)=>{
+    try{const {websiteId}=response.locals.validated?.params as {websiteId:string};const body=response.locals.validated?.body as z.infer<typeof WebsitePlanChangeRequestInputSchema>;const result=await createWebsitePlanChangeRequest({customerId:request.authenticatedUser!.id,websiteId,planKey:body.planKey,billingPeriod:body.billingPeriod,requestType:body.requestType,message:body.message},getPool);response.status(201).json(makeApiSuccessResponse(result,"Website billing request created."));}catch(error){next(error);}
+  });
+  router.post("/websites/:websiteId/payments",requireSessionCsrf,validateRequest({params:z.object({websiteId:z.uuid()}),body:WebsitePaymentRequestInputSchema}),async(request,response,next)=>{
+    try{const {websiteId}=response.locals.validated?.params as {websiteId:string};const body=response.locals.validated?.body as z.infer<typeof WebsitePaymentRequestInputSchema>;const result=await createWebsitePaymentRequest({...body,customerId:request.authenticatedUser!.id,websiteId},getPool);response.status(201).json(makeApiSuccessResponse(result,"Payment submitted for this website."));}catch(error){next(error);}
   });
 
   router.post("/payments/receipts", requireSessionCsrf, express.raw({ type: () => true, limit: MAX_PAYMENT_RECEIPT_BYTES }), async (request, response, next) => {
@@ -334,8 +349,7 @@ export function createCustomerRouter(getPool: GetPool, receiptStorage: MediaStor
   });
 
   router.post("/plan-change-requests", requireSessionCsrf, validateRequest({ body: PlanChangeRequestCreateSchema }), async (request, response, next) => {
-      try { const body = response.locals.validated?.body as z.infer<typeof PlanChangeRequestCreateSchema>; const result=PlanChangeRequestSchema.parse(await createCustomerPlanChangeRequest(request.authenticatedUser!.id, body.requestedPlanKey, body.message, getPool, body.requestType)); response.status(201).json(makeApiSuccessResponse(result, result.status==="approved"?"Your zero-price plan change is active.":"Request created. Your plan and access change only after payment is verified and the request is approved.")); }
-    catch (error) { next(error); }
+    next(new ApiError(409,"WEBSITE_REQUIRED_FOR_BILLING","Select a website before changing or renewing a plan."));
   });
 
   router.post("/plan-change-requests/:requestId/cancel", requireSessionCsrf, validateRequest({ params: z.object({ requestId: z.uuid() }) }), async (request, response, next) => {
@@ -347,7 +361,7 @@ export function createCustomerRouter(getPool: GetPool, receiptStorage: MediaStor
     try {
       const actor = request.authenticatedUser!;
       const body = response.locals.validated?.body as z.infer<typeof CustomerWebsiteCreationInputSchema>;
-      const input = CreateWebsiteInputSchema.parse({ slug: body.slug, businessName: body.data.businessName, description: body.data.description, ...(body.catalogTemplateId ? { catalogTemplateId: body.catalogTemplateId } : {}), ...(body.generatedTemplateId ? { generatedTemplateId: body.generatedTemplateId } : {}), ...(body.templateId ? { templateId: body.templateId } : {}), ...(body.accountCategory ? { accountCategory: body.accountCategory } : {}) });
+      const input = CreateWebsiteInputSchema.parse({ slug: body.slug, businessName: body.data.businessName, description: body.data.description, ...(body.catalogTemplateId ? { catalogTemplateId: body.catalogTemplateId } : {}), ...(body.generatedTemplateId ? { generatedTemplateId: body.generatedTemplateId } : {}), ...(body.templateId ? { templateId: body.templateId } : {}) });
       const requestFingerprint = createHash("sha256").update(JSON.stringify({ ...body.data, slug: body.slug, catalogTemplateId: input.catalogTemplateId ?? null, templateId: input.templateId ?? null, generatedTemplateId: input.generatedTemplateId ?? null })).digest("hex");
       const website = await createWebsite(
         input,
