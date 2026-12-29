@@ -7,6 +7,8 @@ const migration=await readFile(new URL("../migrations/0094_website_scoped_billin
 test("website billing migration scopes new records and preserves legacy account history",()=>{
   for(const table of ["customer_plan_change_requests","customer_payment_requests","admin_cash_payments","customer_subscription_events","customer_subscriptions","customer_subscription_periods"])assert.match(migration,new RegExp(`ALTER TABLE public\\.${table}[\\s\\S]{0,250}website_id`,"u"));
   assert.match(migration,/legacy_website_cutoff_at=transaction_timestamp\(\)/u);
+  // Only account-wide (website-less) subscriptions may carry the cutoff.
+  assert.match(migration,/CHECK\(website_id IS NULL OR legacy_website_cutoff_at IS NULL\)/u);
   assert.match(migration,/COALESCE\(lifecycle\.subscription_expires_at,period\.ends_at\)/u);
   assert.match(migration,/CREATE TABLE public\.customer_legacy_subscription_websites/u);
   assert.match(migration,/website\.created_at<=subscription\.legacy_website_cutoff_at/u);

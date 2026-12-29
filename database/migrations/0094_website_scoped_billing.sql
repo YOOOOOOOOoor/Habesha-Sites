@@ -58,7 +58,7 @@ ALTER TABLE public.customer_subscriptions
   DROP CONSTRAINT customer_subscriptions_customer_id_key;
 ALTER TABLE public.customer_subscriptions
   ADD CONSTRAINT customer_subscriptions_website_scope_check
-  CHECK(website_id IS NOT NULL OR legacy_website_cutoff_at IS NULL);
+  CHECK(website_id IS NULL OR legacy_website_cutoff_at IS NULL);
 CREATE UNIQUE INDEX customer_subscriptions_legacy_customer_unique
   ON public.customer_subscriptions(customer_id) WHERE website_id IS NULL;
 CREATE UNIQUE INDEX customer_subscriptions_website_unique
