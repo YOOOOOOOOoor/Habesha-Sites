@@ -172,8 +172,8 @@ export const DEFAULT_HOMEPAGE_CONTENT: ResolvedHomepageContent = {
   version: HOMEPAGE_CONTENT_VERSION,
   hero:{
     kicker:"Websites for Ethiopian businesses",
-    heading:"Your business online, simply.", headingAccent:"simply.",
-    description:"Ethio Sites helps Ethiopian businesses create beautiful, professional websites without needing technical skills. Start from a designed template, add your menu and photos, preview on desktop and mobile, then publish.",
+    heading:"Build a website for your business.", headingAccent:"your business.",
+    description:"Choose a template, make it yours, and go live. No coding needed.",
     primaryLabel:"Create your website", primaryDestination:"/register", secondaryLabel:"Browse templates", secondaryDestination:"#templates",
     facts:["Free Essential plan","No coding needed","Pay in ETB with CBE or telebirr"],
     showcase:{ back:template("restaurant-heritage"), front:template("cafe-heritage"), phone:template("cafe-heritage") },
@@ -197,10 +197,10 @@ export const DEFAULT_HOMEPAGE_CONTENT: ResolvedHomepageContent = {
     kicker:"How it works", heading:"From a simple listing to a website of your own.", headingAccent:"website of your own.",
     description:"Create your account and continue through the guided website setup.",
     items:[
-      {number:"01",title:"Create your account",description:"Register with your name, email and password.",availability:"Available now"},
-      {number:"02",title:"Tell us about your business",description:"Guided onboarding turns your business details into an initial website draft.",availability:"Available now"},
-      {number:"03",title:"Customize and preview",description:"Update content, menu and design, then check desktop and mobile layouts.",availability:"Available now"},
-      {number:"04",title:"Publish and share",description:"Publish when your draft is ready, then share its public /site/ address.",availability:"Available now"},
+      {number:"01",title:"Create an account",description:"Sign up in seconds.",availability:"Available now"},
+      {number:"02",title:"Choose a template",description:"Find a design for your business.",availability:"Available now"},
+      {number:"03",title:"Make it yours",description:"Add your content and photos.",availability:"Available now"},
+      {number:"04",title:"Publish",description:"Take your website live.",availability:"Available now"},
     ],
     demo:{
       business:{ name:"Buna House Café", slug:"buna-house", category:"Café & Bakery", location:"Bole, Addis Ababa", phone:"+251 911 000 000", hours:"Open daily · 7:00–21:00" },
@@ -216,7 +216,7 @@ export const DEFAULT_HOMEPAGE_CONTENT: ResolvedHomepageContent = {
   examples:{ kicker:"Templates", heading:"Start from a design made for your kind of business.", headingAccent:"your kind of business." },
   pricing:{
     kicker:"Pricing", heading:"Choose a plan for your business.", headingAccent:"for your business.",
-    description:"Start free. Upgrade when you need more websites, visitor analytics or your own branding. Pay in birr by CBE transfer or telebirr.",
+    description:"Compare plans and prices for your business.",
     explanatoryText:"Plan features, active prices and billing periods are shown from the current platform configuration.",
   },
   faq:{
@@ -227,12 +227,12 @@ export const DEFAULT_HOMEPAGE_CONTENT: ResolvedHomepageContent = {
       {id:"create-website",question:"How do I create my website?",answer:"Register, enter your business information, review the generated draft, then use the editor to personalize and preview it.",enabled:true},
       {id:"edit-published",question:"Can I edit my website after publishing?",answer:"Yes. Changes are saved to the draft first. Visitors continue seeing the published version until you publish the updated draft.",enabled:true},
       {id:"pay-for-plan",question:"How do I pay for a plan?",answer:"Transfer the amount by CBE or telebirr, then submit the transaction ID and a photo of your receipt. An administrator verifies the payment and your plan activates.",enabled:true},
-      {id:"custom-domain",question:"Can I use my own domain?",answer:"Custom domains are not available yet. Published websites use an Ethio Sites /site/ address.",enabled:true},
+      {id:"custom-domain",question:"Can I use my own domain?",answer:"Custom domains are not available yet. Published websites use a Habesha Sites /site/ address.",enabled:true},
       {id:"mobile-management",question:"Can I manage my website from my phone?",answer:"The customer dashboard and editor adapt to smaller screens. The editor also includes desktop and mobile previews.",enabled:true},
     ],
   },
-  contact:{heading:"Get in touch",description:"Contact Ethio Sites",email:"",phone:"",whatsapp:"",address:"",facebook:"",instagram:"",telegram:"",linkedin:"",otherLinks:[]},
-  footer:{description:"A simpler way for Ethiopian businesses to begin building a professional home online.",links:[{label:"Templates",destination:"#templates"},{label:"Features",destination:"#features"},{label:"Pricing",destination:"#pricing"}],copyrightText:"© {year} Ethio Sites"},
+  contact:{heading:"Get in touch",description:"Contact Habesha Sites",email:"",phone:"",whatsapp:"",address:"",facebook:"",instagram:"",telegram:"",linkedin:"",otherLinks:[]},
+  footer:{description:"A simpler way for Ethiopian businesses to begin building a professional home online.",links:[{label:"Templates",destination:"#templates"},{label:"Features",destination:"#features"},{label:"Pricing",destination:"#pricing"}],copyrightText:"© {year} Habesha Sites"},
   sections: DEFAULT_HOMEPAGE_SECTION_SETTINGS,
   categoryBand:{ items:[
     { id:"cafes", label:"Cafés & bakeries", icon:"coffee", visible:true },
@@ -273,18 +273,43 @@ export function lastWordOf(heading: string): string {
 }
 const accentOr = (saved: string | undefined, heading: string) => saved === undefined ? lastWordOf(heading) : saved === "" || heading.endsWith(saved) ? saved : lastWordOf(heading);
 
-/** Fills every v2 field that saved content lacks. Never changes a saved value. */
+// Older published homepage revisions can still contain the former platform name.
+function currentBrand(text: string): string {
+  return text.replace(/\ban Ethio Sites\b/giu, "a Habesha Sites").replace(/\bEthio Sites\b/giu, "Habesha Sites");
+}
+
+/** Resolves saved homepage copy and supplies defaults for missing v2 fields. */
 export function resolveHomepageContent(content: HomepageContent): ResolvedHomepageContent {
   const d = DEFAULT_HOMEPAGE_CONTENT;
+  const originalHeading = content.hero.heading === "Your business online, simply.";
+  const description = currentBrand(content.hero.description);
+  const originalDescriptions = ["Habesha Sites helps Ethiopian businesses create beautiful, professional websites without needing technical skills. Start from a designed template, add your menu and photos, preview on desktop and mobile, then publish.", "Habesha Sites helps Ethiopian businesses create beautiful, professional websites without needing technical skills."];
+  const originalPricingDescription = "Start free. Upgrade when you need more websites, visitor analytics or your own branding. Pay in birr by CBE transfer or telebirr.";
+  const oldSteps = [
+    { title: "Create your account", descriptions: ["Register with your name, email, and password.", "Register with your name, email and password."] },
+    { title: "Tell us about your business", descriptions: ["Use guided onboarding to enter your business details and create an initial website draft.", "Guided onboarding turns your business details into an initial website draft."] },
+    { title: "Customize and preview", descriptions: ["Add your business content and preview your website on desktop and mobile before you publish.", "Update content, menu and design, then check desktop and mobile layouts."] },
+    { title: "Publish and share", descriptions: ["Publish when your draft is ready, then share its public /site/ address."] },
+  ];
+  const items = content.steps.items.map((item, index) => {
+    const previous = oldSteps[index];
+    const updated = d.steps.items[index];
+    if (!previous || !updated) return item;
+    const legacyDescription = item.description.replace("email, and", "email and");
+    return { ...item, title: item.title === previous.title ? updated.title : item.title,
+      description: previous.descriptions.includes(legacyDescription) ? updated.description : item.description };
+  });
   const ctaHeading = content.hero.ctaHeading;
   return {
     ...content,
-    hero: { ...content.hero, kicker: content.hero.kicker ?? d.hero.kicker, headingAccent: accentOr(content.hero.headingAccent, content.hero.heading), facts: content.hero.facts ?? d.hero.facts, showcase: content.hero.showcase ?? d.hero.showcase, menuCard: content.hero.menuCard ?? d.hero.menuCard },
+    contact: { ...content.contact, description: currentBrand(content.contact.description) },
+    footer: { ...content.footer, copyrightText: currentBrand(content.footer.copyrightText) },
+    hero: { ...content.hero, heading: originalHeading ? d.hero.heading : content.hero.heading, description: originalDescriptions.includes(description) ? d.hero.description : description, kicker: content.hero.kicker ?? d.hero.kicker, headingAccent: originalHeading ? d.hero.headingAccent : accentOr(content.hero.headingAccent, content.hero.heading), facts: content.hero.facts ?? d.hero.facts, showcase: content.hero.showcase ?? d.hero.showcase, menuCard: content.hero.menuCard ?? d.hero.menuCard },
     features: { ...content.features, kicker: content.features.kicker ?? d.features.kicker, headingAccent: accentOr(content.features.headingAccent, content.features.heading), extraItem: content.features.extraItem ?? d.features.extraItem, images: content.features.images ?? d.features.images },
-    steps: { ...content.steps, kicker: content.steps.kicker ?? d.steps.kicker, headingAccent: accentOr(content.steps.headingAccent, content.steps.heading), demo: content.steps.demo ?? d.steps.demo },
+    steps: { ...content.steps, items, kicker: content.steps.kicker ?? d.steps.kicker, headingAccent: accentOr(content.steps.headingAccent, content.steps.heading), demo: content.steps.demo ?? d.steps.demo },
     examples: { ...content.examples, kicker: content.examples.kicker ?? d.examples.kicker, headingAccent: accentOr(content.examples.headingAccent, content.examples.heading) },
-    pricing: { ...content.pricing, kicker: content.pricing.kicker ?? d.pricing.kicker, headingAccent: accentOr(content.pricing.headingAccent, content.pricing.heading) },
-    faq: { ...content.faq, kicker: content.faq.kicker ?? d.faq.kicker, headingAccent: accentOr(content.faq.headingAccent, content.faq.heading), intro: content.faq.intro ?? d.faq.intro },
+    pricing: { ...content.pricing, description: content.pricing.description === originalPricingDescription ? d.pricing.description : content.pricing.description, kicker: content.pricing.kicker ?? d.pricing.kicker, headingAccent: accentOr(content.pricing.headingAccent, content.pricing.heading) },
+    faq: { ...content.faq, items: content.faq.items.map(item => ({ ...item, answer: currentBrand(item.answer) })), kicker: content.faq.kicker ?? d.faq.kicker, headingAccent: accentOr(content.faq.headingAccent, content.faq.heading), intro: content.faq.intro ?? d.faq.intro },
     categoryBand: content.categoryBand ?? d.categoryBand,
     trust: content.trust ? { ...content.trust, headingAccent: accentOr(content.trust.headingAccent, content.trust.heading) } : d.trust,
     cta: content.cta

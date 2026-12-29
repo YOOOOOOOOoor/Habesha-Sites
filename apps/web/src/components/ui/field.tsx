@@ -1,15 +1,15 @@
 import type { InputHTMLAttributes, LabelHTMLAttributes, PropsWithChildren, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
 import { cx } from "@/lib/cx";
 
-/** The shared text-control look: 3.3:1 border, brass focus ring, 16px text on phones. */
-export const controlClassName = "w-full min-w-0 rounded-control border border-input bg-card px-3 text-sm text-foreground placeholder:text-muted-foreground transition-colors hover:border-secondary-foreground focus-visible:border-ring focus-visible:outline-3 focus-visible:outline-offset-0 focus-visible:outline-ring/25 disabled:cursor-not-allowed disabled:opacity-60 aria-[invalid=true]:border-danger max-sm:text-base";
+/** The shared text-control look: 3.3:1 border, blue focus ring, 16px text on phones. */
+export const controlClassName = "w-full min-w-0 rounded-control border border-input bg-card px-3.5 text-sm text-foreground placeholder:text-muted-foreground transition-colors hover:border-secondary-foreground focus-visible:border-ring focus-visible:outline-3 focus-visible:outline-offset-0 focus-visible:outline-ring/25 disabled:cursor-not-allowed disabled:opacity-60 aria-[invalid=true]:border-danger max-sm:text-base";
 
 export function TextInput({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
-  return <input className={cx(controlClassName, "min-h-9", className)} {...props} />;
+  return <input className={cx(controlClassName, "min-h-10", className)} {...props} />;
 }
 
 export function NativeSelect({ className, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select className={cx(controlClassName, "min-h-9", className)} {...props} />;
+  return <select className={cx(controlClassName, "min-h-10", className)} {...props} />;
 }
 
 export function TextArea({ className, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {

@@ -1,5 +1,6 @@
 import {
   ACCOUNT_CATEGORY_LABELS,
+  AccountCategoryKeySchema,
   CustomerWebsiteTypesSchema,
   type AccountCategoryKey,
   type CustomerOnboardingData,

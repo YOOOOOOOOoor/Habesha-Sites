@@ -12,7 +12,7 @@ const tones: Record<AlertTone, string> = {
 
 /** Inline message box. Status text measures at least 5.2:1 on its tinted fill in both themes. */
 export function alertClassName({ tone = "info", className }: { tone?: AlertTone; className?: string } = {}): string {
-  return cx("rounded-card border p-3 text-sm leading-6", tones[tone], className);
+  return cx("rounded-xl border px-4 py-3 text-sm leading-6", tones[tone], className);
 }
 
 export function Alert({ tone = "info", title, children, className, role, ...props }: HTMLAttributes<HTMLDivElement> & { tone?: AlertTone; title?: ReactNode }) {

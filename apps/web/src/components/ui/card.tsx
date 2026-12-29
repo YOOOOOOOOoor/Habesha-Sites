@@ -5,7 +5,7 @@ export type CardPadding = "none" | "sm" | "md";
 
 const paddings: Record<CardPadding, string> = { none: "", sm: "p-4", md: "p-5 sm:p-6" };
 
-/** The single surface style: white, bordered, 12px radius, hairline shadow. */
+/** The single surface style: white, 26px corners, hairline border. */
 export function cardClassName({ padding = "md", className }: { padding?: CardPadding; className?: string } = {}): string {
   return cx("rounded-card border border-border bg-card text-card-foreground shadow-raised", paddings[padding], className);
 }

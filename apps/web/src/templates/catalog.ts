@@ -15,6 +15,7 @@ import {
 import { z } from "zod";
 import { listCafePresentationTemplates } from "./cafePresentationCatalog";
 import { createRestaurantCatalogDefaults } from "@habesha/contracts";
+import { sampleStoreCategories, sampleStoreProducts } from "./ecommerce/sampleStoreCatalog";
 
 const placeholderDesign: SharedTemplateDesignConfig = {
   palette: {
@@ -78,14 +79,18 @@ function createEcommerceTemplateDefaults() {
   delete content.hero.imageAlt;
   delete content.hero.secondaryImageUrl;
   delete content.hero.secondaryImageAlt;
+  // The café starter's announcement and button words do not fit a shop; the storefront has its own.
+  delete content.hero.supportingNote;
+  delete content.hero.primaryActionLabel;
+  delete content.hero.secondaryActionLabel;
   content.productCatalog.title = "Shop the collection";
   content.productCatalog.description = "Thoughtful finds, selected for everyday life.";
   content.productCatalog.commerce = { fulfillment: "both" };
   content.productCatalog.showFeaturedOnHome = true;
-  content.productCatalog.products = [];
-  content.productCatalog.categories = [];
+  content.productCatalog.products = structuredClone(sampleStoreProducts);
+  content.productCatalog.categories = structuredClone(sampleStoreCategories);
   content.about = { title: "A little about us", story: "Tell people what you care about, what you make available, and what they can expect when they shop with you." };
-  content.contact = {};
+  content.contact = { email: "hello@example.com" };
   content.menu = undefined;
   content.gallery = undefined;
   content.faq = undefined;
@@ -193,7 +198,6 @@ const personalTemplates: CatalogTemplate[] = ([
         { id: "people-and-place", title: "People & Place", description: "Portraits and conversations with makers shaping their neighborhoods.", href: "#contact" },
       ] },
       services: { version: 1, items: portfolio ? [] : [{ id: "commission", name: "Photography commissions", description: "Portraits, editorial assignments, and visual stories made with care." }, { id: "writing", name: "Writing & collaboration", description: "Features, interviews, and creative direction for considered brands." }] },
-      testimonials: { version: 1, items: portfolio ? [{ id: "studio", quote: "Maya brought clarity to a complicated product and made the whole team better along the way.", author: "Jonas Alemu", attribution: "Product lead, Brightpath" }] : [{ id: "editor", quote: "Liya has a rare eye for the small moments that tell the bigger story.", author: "Sara Worku", attribution: "Editor, Common Ground" }] },
       skills: { version: 1, items: portfolio ? [{ name: "Product design", tools: ["Figma", "Prototyping"], proficiency: "expert" }, { name: "Front-end development", tools: ["React", "CSS"], proficiency: "advanced" }, { name: "Research & facilitation", proficiency: "advanced" }] : [] },
       experience: { version: 1, items: portfolio ? [{ id: "independent", organization: "Independent practice", role: "Product designer & developer", startDate: "2021", description: "Working with early-stage teams on research, product direction, and shipped interfaces." }, { id: "northstar", organization: "Northstar Studio", role: "Senior product designer", startDate: "2018", endDate: "2021" }] : [] },
       education: { version: 1, items: portfolio ? [{ id: "addis", institution: "Addis Ababa University", qualification: "BSc, Computer Science", endDate: "2018" }] : [] },
@@ -204,7 +208,7 @@ const personalTemplates: CatalogTemplate[] = ([
     palette: { primary: "#C85634", accent: "#E8B76A", background: "#F7F5F0", surface: "#FFFFFF", text: "#20231F", mutedText: "#686B65", border: "#DEDCD5" }, typography: { headingFont: "Space Grotesk", bodyFont: "DM Sans" }, rendererOptions: { treatment: "project-led" },
   } : {
     palette: { primary: "#6A3E36", accent: "#C48C64", background: "#F2EDE5", surface: "#FBF8F2", text: "#322821", mutedText: "#786D63", border: "#DCD2C6" }, typography: { headingFont: "Cormorant Garamond", bodyFont: "Manrope" }, rendererOptions: { treatment: "editorial-story" },
-  }, capabilities: { modules: ["portfolio", "services", "testimonials"], sections: ["hero", "about", "gallery", "contact", "services", "portfolio", "testimonials"] } });
+  }, capabilities: { modules: ["portfolio", "services"], sections: ["hero", "about", "gallery", "contact", "services", "portfolio"] } });
 });
 
 /** The twelve application-defined templates. Generated café entries are adapted separately. */

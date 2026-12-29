@@ -88,7 +88,7 @@ export function useHomeMotion(rootRef: RefObject<HTMLElement | null>, layoutKey:
 
     // Phones: blocks below the fold fade up once when they arrive. Without JavaScript nothing is hidden.
     const arrivals = phone.matches && !reduce.matches && !lite && io
-      ? [...root.querySelectorAll<HTMLElement>(".lp-features .lp-head, .lp-btile, .lp-plan, .lp-faq-aside, .lp-faq-list .lp-faq-item, .lp-cta, .lp-contact-grid")].filter((element) => element.getBoundingClientRect().top > window.innerHeight)
+      ? [...root.querySelectorAll<HTMLElement>(".lp-features .lp-head, .lp-btile, .lp-faq-aside, .lp-faq-list .lp-faq-item, .lp-cta, .lp-contact-grid")].filter((element) => element.getBoundingClientRect().top > window.innerHeight)
       : [];
     const arrivalObserver = arrivals.length ? new IntersectionObserver((entries) => entries.forEach((entry) => {
       if (!entry.isIntersecting) return;

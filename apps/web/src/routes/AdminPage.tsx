@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowRight, BadgeDollarSign, CheckCircle2, ChevronRight, Clock3, FileText, Hourglass, Plus } from "lucide-react";
+import { ArrowRight, BadgeDollarSign, CheckCircle2, ChevronRight, Clock3, CreditCard, FileText, Globe2, Hourglass, PauseCircle, Users } from "lucide-react";
 import { Link } from "react-router";
 import { buttonClassName } from "@/components/ui/button";
+import { badgeClassName } from "@/components/ui/badge";
 import { cardClassName } from "@/components/ui/card";
 import { IconTile, PageHeader, PanelHeader, panelLinkClassName, panelRowClassName } from "@/components/ui/panel";
 import { fetchWebsite } from "@/features/websites/websiteApi";
@@ -36,6 +37,7 @@ export function AdminPage() {
   const periodLabel = adminAnalyticsRangeLabel(period.range).toLowerCase();
   const expiring = analytics?.subscriptions.approachingExpiration;
   const caughtUp = Boolean(overview && !overviewError && overview.payments_pending === 0 && overview.publication_pending === 0 && overview.support_attention === 0 && (expiring === 0 || (!analyticsLoading && expiring === undefined)));
+  const openQueues = (overview?.payments_pending ?? 0) + (overview?.publication_pending ?? 0) + (overview?.support_attention ?? 0) + (expiring ?? 0);
   const retryWebsites = () => setVersion((value) => value + 1);
 
   const load = useCallback(async () => {
@@ -111,13 +113,13 @@ export function AdminPage() {
     };
   }, []);
 
-  return <div className="space-y-6">
+  return <div className="space-y-4">
     <PageHeader
+      className="mb-6"
       title="Platform Overview"
       description="Monitor platform activity and handle work that needs your attention."
       actions={<>
         <AdminAnalyticsRangeControls {...period.controls}/>
-        <Link className={buttonClassName({})} to="/admin/websites/new"><Plus aria-hidden="true" size={16}/>Create Website</Link>
       </>}
     />
 
@@ -131,31 +133,31 @@ export function AdminPage() {
       <button className={buttonClassName({ variant: "destructive", size: "sm" })} onClick={period.retry} type="button">Retry</button>
     </div>}
 
-    <section aria-label="Platform statistics" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-      <AdminKpiCard label="Total websites" value={overview?.websites.toLocaleString()} meta={analytics ? `${analytics.websites.createdInPeriod.toLocaleString()} new · ${periodLabel}` : "All customer websites"} spark={analytics?.websites.trend.map((point) => point.websites)} loading={loading && !overview}/>
-      <AdminKpiCard label="Total customers" value={overview?.customers.toLocaleString()} meta={analytics ? `${analytics.customers.newInPeriod.toLocaleString()} new · ${periodLabel}` : "Registered customer accounts"} spark={analytics?.customers.trend.map((point) => point.customers)} loading={loading && !overview}/>
-      <AdminKpiCard label="Active subscriptions" value={activeSubscriptions?.toLocaleString()} meta="Current active plans" loading={analyticsLoading}/>
-      <AdminKpiCard label="Suspended websites" value={overview?.suspended.toLocaleString()} suffix={overview ? `/ ${overview.websites.toLocaleString()}` : undefined} meta="Websites currently suspended" loading={loading && !overview}/>
+    <section aria-label="Platform statistics" className="metric-grid">
+      <AdminKpiCard icon={<Globe2 strokeWidth={1.8}/>} label="Total websites" to="/admin/websites" value={overview?.websites.toLocaleString()} meta={analytics ? `${analytics.websites.createdInPeriod.toLocaleString()} new · ${periodLabel}` : "All customer websites"} spark={analytics?.websites.trend.map((point) => point.websites)} loading={loading && !overview}/>
+      <AdminKpiCard icon={<Users strokeWidth={1.8}/>} label="Total customers" to="/admin/customers" value={overview?.customers.toLocaleString()} meta={analytics ? `${analytics.customers.newInPeriod.toLocaleString()} new · ${periodLabel}` : "Registered customer accounts"} spark={analytics?.customers.trend.map((point) => point.customers)} loading={loading && !overview}/>
+      <AdminKpiCard icon={<CreditCard strokeWidth={1.8}/>} label="Active subscriptions" to="/admin/subscriptions" value={activeSubscriptions?.toLocaleString()} meta="Current active plans" loading={analyticsLoading}/>
+      <AdminKpiCard icon={<PauseCircle strokeWidth={1.8}/>} label="Suspended websites" to="/admin/websites" value={overview?.suspended.toLocaleString()} suffix={overview ? `/ ${overview.websites.toLocaleString()}` : undefined} meta="Websites currently suspended" loading={loading && !overview}/>
     </section>
 
-    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+    <div className="grid gap-4 xl:grid-cols-[minmax(0,1.8fr)_minmax(320px,1fr)]">
       <RevenueTrendChart chartHeightClass="h-64 xl:h-[25rem]" title="Verified revenue" description="Approved payments and recorded cash receipts, by date and currency." rows={analytics?.revenue.trend ?? []} dateBuckets={analytics?.websites.trend ?? []} bucket={analytics?.period.bucket ?? "day"} loading={analyticsLoading} error={analyticsError}/>
 
       <section aria-labelledby="admin-pending-heading" className={cardClassName({ padding: "none", className: "flex min-w-0 flex-col overflow-hidden" })}>
-        <PanelHeader id="admin-pending-heading" title="Pending actions" description="Work waiting for an administrator."/>
+        <PanelHeader id="admin-pending-heading" title="Needs attention" actions={openQueues > 0 && <span className={badgeClassName({ tone: "accent", })}>{openQueues.toLocaleString()} open</span>}/>
         {caughtUp
-          ? <p className="flex items-center gap-3 px-4 py-5 text-sm font-medium text-secondary-foreground sm:px-5"><IconTile tone="success" size="sm"><CheckCircle2 size={16}/></IconTile>You’re all caught up.</p>
-          : <div className="grid">
-            <AdminDashboardQueueCard title="Payments awaiting review" count={overview?.payments_pending} loading={loading && !overview} unavailable={Boolean(overviewError)} emptyText="No payment submissions need review." description="Review submitted payment references and receipts." to="/admin/payments" icon={<BadgeDollarSign size={16}/>} action="Review payments"/>
-            <AdminDashboardQueueCard title="Publishing approvals" count={overview?.publication_pending} loading={loading && !overview} unavailable={Boolean(overviewError)} emptyText="No publication requests are waiting." description="Review submitted website snapshots before publication." to="/admin/publishing-approval" icon={<Clock3 size={16}/>} action="Review approvals"/>
-            <AdminDashboardQueueCard title="Support conversations needing attention" count={overview?.support_attention} loading={loading && !overview} unavailable={Boolean(overviewError)} emptyText="No open support conversations need attention." description="Review open and in-progress customer conversations." to="/admin/support" icon={<FileText size={16}/>} action="Open support inbox"/>
-            <AdminDashboardQueueCard title="Subscriptions expiring" count={expiring} loading={analyticsLoading} unavailable={analyticsError} emptyText="No annual subscriptions end in the next 30 days." description="Annual subscriptions ending within 30 days." to="/admin/subscriptions" icon={<Hourglass size={16}/>} action="Open subscriptions"/>
-          </div>}
+          ? <p className="flex items-center gap-3 px-5 py-5 text-sm font-medium text-secondary-foreground sm:px-6"><IconTile tone="success" size="sm"><CheckCircle2 size={16}/></IconTile>You’re all caught up.</p>
+          : <ul className="task-list">
+            <AdminDashboardQueueCard title="Payments awaiting review" count={overview?.payments_pending} loading={loading && !overview} unavailable={Boolean(overviewError)} emptyText="No payment submissions need review." description="Review submitted payment references and receipts." to="/admin/payments" icon={<BadgeDollarSign size={18} strokeWidth={1.8}/>} action="Review payments"/>
+            <AdminDashboardQueueCard title="Publishing approvals" count={overview?.publication_pending} loading={loading && !overview} unavailable={Boolean(overviewError)} emptyText="No publication requests are waiting." description="Review submitted website snapshots before publication." to="/admin/publishing-approval" icon={<Clock3 size={18} strokeWidth={1.8}/>} action="Review approvals"/>
+            <AdminDashboardQueueCard title="Support conversations needing attention" count={overview?.support_attention} loading={loading && !overview} unavailable={Boolean(overviewError)} emptyText="No open support conversations need attention." description="Review open and in-progress customer conversations." to="/admin/support" icon={<FileText size={18} strokeWidth={1.8}/>} action="Open support inbox"/>
+            <AdminDashboardQueueCard title="Subscriptions expiring" count={expiring} loading={analyticsLoading} unavailable={analyticsError} emptyText="No annual subscriptions end in the next 30 days." description="Annual subscriptions ending within 30 days." to="/admin/subscriptions" icon={<Hourglass size={18} strokeWidth={1.8}/>} action="Open subscriptions"/>
+          </ul>}
         <AdminCardFoot className="mt-auto">Plan-change requests awaiting customer payment are not administrator review tasks. Submitted payments are counted once in Payments.</AdminCardFoot>
       </section>
     </div>
 
-    <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+    <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1.8fr)_minmax(320px,1fr)]">
       <section aria-labelledby="admin-recent-activity" className={cardClassName({ padding: "none", className: "min-w-0 overflow-hidden" })}>
         <PanelHeader id="admin-recent-activity" title="Recent activity" description="The latest administrator and customer events." actions={<Link className={"inline-flex items-center gap-1 text-[13px] " + panelLinkClassName} to="/admin/activity">Activity log<ArrowRight aria-hidden="true" size={13}/></Link>}/>
         <AdminDashboardActivityFeed events={activity?.events} websiteNames={activityWebsiteNames} supportWebsites={supportWebsites} loading={loading && !activity} error={activityError || undefined} onRetry={retryWebsites}/>
@@ -190,7 +192,7 @@ export function AdminDashboardActivityFeed({ events, websiteNames, supportWebsit
       const destination = supportWebsite ? getAdminActivityDestination("website", supportWebsite.id) : isSupportEvent ? undefined : getAdminActivityDestination(event.resource, event.resourceId);
       const EventIcon = getAdminActivityIcon(event.action, event.resource);
       return <li className={panelRowClassName + " items-start py-3.5"} key={event.id}>
-        <IconTile size="sm"><EventIcon size={15}/></IconTile>
+        <IconTile tone="accent"><EventIcon size={17}/></IconTile>
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-foreground">{getAdminActivityLabel(event.action)}</p>
           <p className="mt-0.5 truncate text-xs text-muted-foreground">{event.actor ? <>By {event.actor}</> : "Actor unavailable"}{relatedEntity && <> <span aria-hidden="true">·</span> {relatedEntity}</>}</p>
@@ -218,13 +220,10 @@ export function AdminDashboardQueueCard({ title, count, loading, unavailable = f
   const label = loading ? "loading" : unavailable || count === undefined ? "count unavailable" : String(count);
   const pending = !loading && !unavailable && (count ?? 0) > 0;
 
-  return <Link aria-label={title + ": " + label} className={panelRowClassName + " group py-3.5 transition-colors hover:bg-surface-secondary focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"} title={action ?? "Open queue"} to={to}>
-    <IconTile tone={pending ? "accent" : "neutral"}>{icon}</IconTile>
-    <span className="min-w-0 flex-1">
-      <span className="block text-sm font-semibold text-foreground">{title}</span>
-      <span className="mt-0.5 block text-xs leading-5 text-muted-foreground">{empty ? emptyText : description}</span>
-    </span>
-    <strong className={pending ? "inline-flex h-7 min-w-7 shrink-0 items-center justify-center rounded-md bg-brass-soft px-2 text-sm font-bold tabular-nums text-brass" : loading || unavailable || count === undefined ? "shrink-0 text-xs font-semibold text-muted-foreground" : "shrink-0 px-2 text-sm font-semibold tabular-nums text-muted-foreground"}>{loading ? "Loading" : unavailable || count === undefined ? "Unavailable" : count.toLocaleString()}</strong>
-    <ChevronRight aria-hidden="true" className="shrink-0 text-faint-foreground transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" size={15}/>
-  </Link>;
+  return <li><Link aria-label={title + ": " + label} className="task" title={action ?? "Open queue"} to={to}>
+    <span aria-hidden="true" className="symbol">{icon}</span>
+    <span className="min-w-0 flex-1">{title}<small>{empty ? emptyText : description}</small></span>
+    <strong className={pending ? "task-count" : loading || unavailable || count === undefined ? "shrink-0 text-xs font-semibold text-muted-foreground" : "shrink-0 px-2 text-sm font-semibold tabular-nums text-muted-foreground"}>{loading ? "Loading" : unavailable || count === undefined ? "Unavailable" : count.toLocaleString()}</strong>
+    <ChevronRight aria-hidden="true" className="ml-0! text-muted-foreground" size={18}/>
+  </Link></li>;
 }

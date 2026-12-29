@@ -38,7 +38,8 @@ test("the Graphite Relief home page renders the existing portfolio content", () 
   }
   // Template anchors such as "#contact" are not external, so no "Live site" link appears.
   assert.doesNotMatch(markup, /Live site/u);
-  assert.match(markup, /Jonas Alemu/u);
+  // Saved testimonials are paused, so stored quotes are not shown on the page.
+  assert.doesNotMatch(markup, /Jonas Alemu/u);
   assert.match(markup, /Addis Ababa University/u);
 });
 

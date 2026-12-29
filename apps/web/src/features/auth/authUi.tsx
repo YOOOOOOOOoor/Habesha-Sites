@@ -44,6 +44,7 @@ type FieldProps = {
   labelAside?: ReactNode;
   autoComplete: string;
   maxLength: number;
+  minLength?: number;
   inputRef?: (element: HTMLInputElement | null) => void;
 };
 
@@ -88,7 +89,7 @@ export function TextField({ type = "text", inputMode, readOnly, ...props }: Fiel
 
 /** A password input with a show/hide toggle that keeps focus and announces its state. */
 export function PasswordField(props: FieldProps) {
-  const { id, label, value, onChange, error, hint, labelAside, autoComplete, maxLength, inputRef } = props;
+  const { id, label, value, onChange, error, hint, labelAside, autoComplete, maxLength, minLength, inputRef } = props;
   const [visible, setVisible] = useState(false);
   const toggleId = useId();
   return (
@@ -103,6 +104,7 @@ export function PasswordField(props: FieldProps) {
           className="au-input"
           id={id}
           maxLength={maxLength}
+          minLength={minLength}
           name={id}
           onChange={(event) => onChange(event.target.value)}
           ref={inputRef}

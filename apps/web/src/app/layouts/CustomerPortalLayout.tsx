@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Bell, ChartNoAxesCombined, CreditCard, Globe2, LayoutDashboard, LifeBuoy, LogOut, Menu, Settings, Users, X, Star } from "lucide-react";
+import { Bell, ChartNoAxesCombined, CreditCard, Globe2, LayoutDashboard, LifeBuoy, LogOut, Menu, Plus, Settings, Users, X, Star } from "lucide-react";
 import type { Ref } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router";
 import { CustomerPortalContext } from "@/app/providers/CustomerPortalContext";
@@ -12,6 +12,7 @@ import { CustomerSignOutDialog } from "@/components/CustomerSignOutDialog";
 import { PortalHeaderFrame, PortalSidebarBrand, portalInitials } from "@/components/PortalHeaderFrame";
 import { portalNavigationCountClassName, portalNavigationItemClassName, portalNavigationSectionHeadingClassName, portalSidebarClassName } from "@/components/PortalNavigation";
 import { PortalSidebarToggle, PortalSidebarTooltips, usePortalSidebarCollapsed } from "@/components/PortalSidebar";
+import { PortalPageSearch, type PortalSearchItem } from "@/components/PortalPageSearch";
 import { confirmCustomerSignOut } from "@/features/customer/customerSignOut";
 import { CustomerFirstWebsitePrompt } from "@/components/CustomerPortalUI";
 
@@ -30,9 +31,11 @@ const sections: { title: "Workspace" | "Communication" | "Account"; items: Navig
     { id: "support", label: "Support", to: "/customer/support", icon: LifeBuoy },
   ] },
   { title: "Account", items: [
-    { id: "account", label: "Account Settings", to: "/customer/account", icon: Settings },
+    { id: "account", label: "Account Settings", to: "/customer/settings", icon: Settings },
   ] },
 ];
+
+const customerSearchItems: PortalSearchItem[] = sections.flatMap((section) => section.items.map((item) => ({ ...item, section: section.title })));
 
 function navItemActive(id: string, pathname: string) {
   if (id === "overview") return pathname === "/customer/dashboard";
@@ -71,12 +74,12 @@ function customerPageTitle(pathname: string) {
   return "Overview";
 }
 
-export function CustomerPortalHeader({ unreadCount = 0, title, leading }: { unreadCount?: number; title?: string; leading?: ReactNode; sidebarCollapsed?: boolean; onToggleSidebar?: () => void }) {
-  return <PortalHeaderFrame brandHref="/" section="Workspace" sectionHref="/customer/dashboard" title={title} leading={leading} actions={<><ThemeToggle /><Link aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ""}`} className="relative inline-flex size-10 items-center justify-center rounded-lg border border-border bg-card text-secondary-foreground transition hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" to="/customer/notifications" title="Notifications">
+export function CustomerPortalHeader({ unreadCount = 0, title, leading, createHref }: { unreadCount?: number; title?: string; leading?: ReactNode; createHref?: string }) {
+  return <PortalHeaderFrame brandHref="/" section="Workspace" sectionHref="/customer/dashboard" title={title} leading={leading} actions={<><PortalPageSearch items={customerSearchItems}/><ThemeToggle /><Link aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ""}`} className="portal-circle" to="/customer/notifications" title="Notifications">
       <Bell aria-hidden="true" size={18} />
-      {unreadCount > 0 && <span aria-hidden="true" className="absolute right-2 top-2 size-2 rounded-full bg-brass-strong ring-2 ring-card"/>}
+      {unreadCount > 0 && <span aria-hidden="true" className="portal-circle-dot"/>}
       {unreadCount > 0 && <span className="sr-only">{unreadCount}</span>}
-    </Link></>} />;
+    </Link>{createHref && <Link aria-label="New website" className="portal-create" to={createHref}><Plus aria-hidden="true" size={18}/><span>New website</span></Link>}</>} />;
 }
 
 export function CustomerPortalNavigation({ pathname, unreadCount = 0, onNavigate, collapsed = false, onSignOut, signOutError }: {
@@ -138,7 +141,12 @@ export function CustomerPortalLayout() {
   const [notificationsError, setNotificationsError] = useState<string>();
   const [loading, setLoading] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [mobileClosing, setMobileClosing] = useState(false);
+  const [drawerVisible, setDrawerVisible] = useState(false);
+  useEffect(() => {
+    if (mobileOpen) { setDrawerVisible(true); return; }
+    const timer = window.setTimeout(() => setDrawerVisible(false), 220);
+    return () => window.clearTimeout(timer);
+  }, [mobileOpen]);
   const [sidebarCollapsed, toggleSidebar] = usePortalSidebarCollapsed();
   const desktopSidebarRef = useRef<HTMLElement>(null);
   const [signOutError, setSignOutError] = useState<string>();
@@ -158,9 +166,7 @@ export function CustomerPortalLayout() {
   const tabMenuRef = useRef<HTMLButtonElement>(null);
   const drawerOpener = useRef<HTMLElement | null>(null);
   const drawerCloseRef = useRef<HTMLButtonElement>(null);
-  const drawerCloseTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const wasMobileOpen = useRef(false);
-  const drawerPath = useRef(location.pathname);
   const previousPath = useRef(location.pathname);
   const lastPortalRefresh = useRef(0);
 
@@ -308,7 +314,6 @@ export function CustomerPortalLayout() {
     }
     return () => { if (mobileOpen) document.body.style.overflow = previousOverflow; };
   }, [mobileOpen]);
-  useEffect(() => () => { if (drawerCloseTimer.current) clearTimeout(drawerCloseTimer.current); }, []);
 
   const redirectTo = firstWebsiteRedirect(location.pathname, location.search, { needsFirstWebsite, selfService });
   useEffect(() => {
@@ -326,22 +331,10 @@ export function CustomerPortalLayout() {
     finally { setSignOutBusy(false); }
   };
 
-  const closeDrawer = useCallback(() => {
-    if (mobileClosing) return;
-    if (drawerCloseTimer.current) clearTimeout(drawerCloseTimer.current);
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) { setMobileOpen(false); setMobileClosing(false); return; }
-    setMobileClosing(true);
-    drawerCloseTimer.current = setTimeout(() => { setMobileOpen(false); setMobileClosing(false); drawerCloseTimer.current = undefined; }, 260);
-  }, [mobileClosing]);
-  useEffect(() => {
-    if (drawerPath.current === location.pathname) return;
-    drawerPath.current = location.pathname;
-    if (mobileOpen && !mobileClosing) closeDrawer();
-  }, [location.pathname, mobileOpen, mobileClosing, closeDrawer]);
+  // Closing only flips mobileOpen; drawerVisible keeps the drawer mounted through its exit transition.
+  const closeDrawer = useCallback(() => setMobileOpen(false), []);
+  useEffect(() => { closeDrawer(); }, [location.pathname, closeDrawer]);
   const openDrawer = (event: { currentTarget: HTMLElement }) => {
-    if (drawerCloseTimer.current) clearTimeout(drawerCloseTimer.current);
-    drawerCloseTimer.current = undefined;
-    setMobileClosing(false);
     drawerOpener.current = event.currentTarget;
     setMobileOpen(true);
   };
@@ -351,26 +344,25 @@ export function CustomerPortalLayout() {
 
   const signOutDialog = signOutConfirmOpen && <CustomerSignOutDialog busy={signOutBusy} error={signOutError} onCancel={() => { if (!signOutBusy) setSignOutConfirmOpen(false); }} onConfirm={() => void signOut()} />;
   if (focused) return <CustomerPortalContext.Provider value={portalState}>
-    <div className="customer-portal customer-portal--focused min-h-screen w-full min-w-0 overflow-x-clip bg-background text-foreground"><Outlet/>{signOutDialog}</div>
+    <div className="customer-portal customer-portal--focused min-h-screen w-full min-w-0 overflow-x-clip text-foreground"><Outlet/>{signOutDialog}</div>
   </CustomerPortalContext.Provider>;
 
   return <CustomerPortalContext.Provider value={portalState}>
-    <div className="customer-portal min-h-screen w-full min-w-0 overflow-x-clip bg-background text-foreground">
+    <div className="customer-portal min-h-screen w-full min-w-0 overflow-x-clip text-foreground">
       <div className="portal-frame" data-collapsed={sidebarCollapsed} inert={mobileOpen}>
         <aside aria-label="Customer sidebar" className={portalSidebarClassName(sidebarCollapsed)} id="customer-sidebar" ref={desktopSidebarRef}>
-          <PortalSidebarBrand href="/" caption="Customer workspace"/>
-          <PortalSidebarToggle aria-label={sidebarCollapsed ? "Expand customer navigation" : "Collapse customer navigation"} collapsed={sidebarCollapsed} controls="customer-sidebar" onToggle={toggleSidebar}/>
+          <PortalSidebarBrand href="/"/>
           <div className="portal-sidebar-scroll"><CustomerPortalNavigation pathname={location.pathname} unreadCount={unreadCount} collapsed={sidebarCollapsed} onSignOut={requestSignOut} signOutError={signOutError}/></div>
-          <div className="portal-sidebar-foot"><Link className="portal-user hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring" data-tip="Account settings" to="/customer/account"><span aria-hidden="true" className="portal-avatar">{portalInitials(auth.customer?.displayName || auth.customer?.email)}</span><span className="grid min-w-0"><span className="truncate text-[13px] font-semibold text-foreground">{(auth.customer?.displayName || auth.customer?.email) ?? "Your account"}</span><span className="text-xs text-muted-foreground">Account settings</span></span></Link></div>
+          <div className="portal-sidebar-foot"><Link className="portal-user hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring" data-tip="Account settings" to="/customer/settings"><span aria-hidden="true" className="portal-avatar">{portalInitials(auth.customer?.displayName || auth.customer?.email)}</span><span className="grid min-w-0"><span className="truncate text-[13px] font-semibold text-foreground">{(auth.customer?.displayName || auth.customer?.email) ?? "Your account"}</span><span className="text-xs text-muted-foreground">Account settings</span></span></Link></div>
           <PortalSidebarTooltips collapsed={sidebarCollapsed} containerRef={desktopSidebarRef}/>
         </aside>
         <div className="portal-content">
-          <CustomerPortalHeader unreadCount={unreadCount} title={customerPageTitle(location.pathname)} leading={<button aria-controls="customer-navigation-drawer" aria-expanded={mobileOpen} aria-haspopup="dialog" aria-label="Open customer navigation" className="hidden size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" onClick={openDrawer} ref={mobileTriggerRef} type="button"><Menu aria-hidden="true" size={18} /></button>} />
-          <main className="customer-portal-main portal-main min-h-[calc(100dvh-4rem)] min-w-0 px-4 py-5 sm:px-6 sm:py-6 xl:px-8" style={{ ["--portal-max" as string]: "1440px" }}>{needsFirstWebsite && /^\/customer\/websites\/[^/]+\/(settings|analytics|reviews|team)$/u.test(location.pathname) ? <CustomerFirstWebsitePrompt loadError={dashboardError} onRetry={() => setLoadVersion((version) => version + 1)}/> : <Outlet />}</main>
+          <CustomerPortalHeader createHref={dashboard && dashboard.websites.length > 0 && dashboard.websiteUsage.canCreate && location.pathname !== "/customer/websites" && location.pathname !== ONBOARDING_PATH ? dashboard.onboardingComplete ? `${ONBOARDING_PATH}?create=1` : ONBOARDING_PATH : undefined} unreadCount={unreadCount} title={customerPageTitle(location.pathname)} leading={<><PortalSidebarToggle aria-label={sidebarCollapsed ? "Expand customer navigation" : "Collapse customer navigation"} collapsed={sidebarCollapsed} controls="customer-sidebar" onToggle={toggleSidebar}/><button aria-controls="customer-navigation-drawer" aria-expanded={mobileOpen} aria-haspopup="dialog" aria-label="Open customer navigation" className="hidden size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" onClick={openDrawer} ref={mobileTriggerRef} type="button"><Menu aria-hidden="true" size={18} /></button></>} />
+          <main className="customer-portal-main portal-main min-h-[calc(100dvh-6rem)] min-w-0 pb-10 pt-6 sm:pt-8">{needsFirstWebsite && /^\/customer\/websites\/[^/]+\/(settings|analytics|reviews|team)$/u.test(location.pathname) ? <CustomerFirstWebsitePrompt loadError={dashboardError} onRetry={() => setLoadVersion((version) => version + 1)}/> : <Outlet />}</main>
           <CustomerPortalTabBar menuOpen={mobileOpen} menuRef={tabMenuRef} onOpenMenu={() => openDrawer({ currentTarget: tabMenuRef.current! })} pathname={location.pathname} unreadSupport={supportNew} />
         </div>
       </div>
-      {mobileOpen && <div className="customer-mobile-drawer fixed inset-0 z-50 lg:hidden" data-state={mobileClosing ? "closing" : "open"}><button aria-hidden="true" className="customer-mobile-drawer-backdrop absolute inset-0 bg-black/45" onClick={closeDrawer} tabIndex={-1} type="button"/><div aria-label="Customer navigation menu" aria-modal="true" className="customer-mobile-drawer-panel absolute inset-y-0 left-0 flex w-[min(20rem,88vw)] min-w-0 flex-col overflow-x-hidden border-r border-border bg-sidebar text-foreground shadow-overlay" data-state={mobileClosing ? "closing" : "open"} id="customer-navigation-drawer" onKeyDown={(event) => {
+      {drawerVisible && <div className="portal-drawer-layer fixed inset-0 z-50 lg:hidden" data-open={mobileOpen} inert={!mobileOpen}><button aria-hidden="true" className="portal-drawer-backdrop absolute inset-0 bg-black/45 backdrop-blur-[4px]" onClick={closeDrawer} tabIndex={-1} type="button"/><div aria-label="Customer navigation menu" aria-modal="true" className="portal-drawer" id="customer-navigation-drawer" onKeyDown={(event) => {
         if (event.key === "Escape") { event.preventDefault(); closeDrawer(); return; }
         if (event.key !== "Tab") return;
         const focusable = [...(drawerRef.current?.querySelectorAll<HTMLElement>('a[href],button:not([disabled]),[tabindex]:not([tabindex="-1"])') ?? [])];
@@ -378,7 +370,7 @@ export function CustomerPortalLayout() {
         if (event.shiftKey && (document.activeElement === first || document.activeElement === drawerRef.current)) { event.preventDefault(); last?.focus(); }
         else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
       }} ref={drawerRef} role="dialog" tabIndex={-1}>
-        <div className="relative shrink-0"><PortalSidebarBrand href="/" caption="Customer workspace"/><button aria-label="Close customer navigation" className="absolute right-3 top-3 inline-flex size-10 items-center justify-center rounded-lg text-secondary-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" onClick={closeDrawer} ref={drawerCloseRef} tabIndex={mobileClosing ? -1 : 0} type="button"><X size={18}/></button></div>
+        <div className="relative"><PortalSidebarBrand href="/"/><button aria-label="Close customer navigation" className="absolute right-0 top-0 inline-flex size-10 items-center justify-center rounded-full text-secondary-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" onClick={closeDrawer} ref={drawerCloseRef} type="button"><X size={18}/></button></div>
         <div className="portal-sidebar-scroll">{navigation}</div>
       </div></div>}
       {signOutDialog}

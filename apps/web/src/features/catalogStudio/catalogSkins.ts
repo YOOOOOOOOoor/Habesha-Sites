@@ -17,17 +17,17 @@ export type CatalogSkin = {
   library: CatalogLibraryImage[];
 };
 
-const unsplash = (id: string, label: string, alt: string, width = 1400): CatalogLibraryImage => ({ url: `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${width}&q=85`, label, alt });
+const restaurantPhoto = (file: string, label: string, alt: string): CatalogLibraryImage => ({ url: `/assets/templates/restaurant/${file}.webp`, label, alt });
 const restaurantLibrary: CatalogLibraryImage[] = [
-  unsplash("photo-1414235077428-338989a2e8c0", "Dining room", "Warmly lit restaurant dining room set for dinner", 1800),
-  unsplash("photo-1547592180-85f173990554", "Plated dish", "Seasonal ingredients arranged for a composed dish", 1000),
-  unsplash("photo-1544025162-d76694265947", "Main course", "Carefully plated main course", 1000),
-  unsplash("photo-1577219491135-ce391730fb2c", "Chef at work", "Chef preparing a meal in a restaurant kitchen", 1000),
-  unsplash("photo-1517248135467-4c7edcad34c4", "Intimate tables", "Contemporary restaurant interior with intimate tables"),
-  unsplash("photo-1498837167922-ddd27525d352", "Ingredients", "Fresh vegetables and herbs ready for cooking", 1000),
-  unsplash("photo-1473093295043-cdd812d0e601", "Fresh pasta", "Fresh pasta with herbs and seasonal vegetables", 1000),
-  unsplash("photo-1488477181946-6428a0291777", "Dessert", "Dessert finished with fresh fruit", 1000),
-  unsplash("photo-1559339352-11d035aa65de", "Candlelit table", "Restaurant table and candlelit dining details"),
+  restaurantPhoto("dining-room", "Dining room", "Warmly lit restaurant dining room set for dinner"),
+  restaurantPhoto("plated-dish", "Plated dish", "Seasonal ingredients arranged for a composed dish"),
+  restaurantPhoto("main-course", "Main course", "Carefully plated main course"),
+  restaurantPhoto("chef-at-work", "Chef at work", "Chef preparing a meal in a restaurant kitchen"),
+  restaurantPhoto("intimate-tables", "Intimate tables", "Contemporary restaurant interior with intimate tables"),
+  restaurantPhoto("ingredients", "Ingredients", "Fresh vegetables and herbs ready for cooking"),
+  restaurantPhoto("fresh-pasta", "Fresh pasta", "Fresh pasta with herbs and seasonal vegetables"),
+  restaurantPhoto("dessert", "Dessert", "Dessert finished with fresh fruit"),
+  restaurantPhoto("candlelit-table", "Candlelit table", "Restaurant table and candlelit dining details"),
 ];
 const portfolioLibrary: CatalogLibraryImage[] = [
   ["personal-portfolio-hero", "Code on a desk", "Laptop showing a code editor on a developer’s desk"],

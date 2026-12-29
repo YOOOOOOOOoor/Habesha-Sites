@@ -4,6 +4,8 @@ import { createRoot, hydrateRoot } from "react-dom/client";
 import { AppProviders } from "@/app/providers/AppProviders";
 import { AppRouter } from "@/app/router/AppRouter";
 import "@/styles/global.css";
+import "@/styles/nightGlass.css";
+import "@/styles/proximityGlow.css";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "@/templates/cafe/cafe.css";
 import "@/styles/publicEntranceReveal.css";

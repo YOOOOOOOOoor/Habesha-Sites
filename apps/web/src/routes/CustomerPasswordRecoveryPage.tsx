@@ -2,7 +2,9 @@ import { useRef, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router";
 import { failureKind, failureMessage, notify, reportFormErrors } from "@/lib/notify";
 import { requestCustomerPasswordReset, resetCustomerPassword } from "@/features/customer/customerApi";
-import { buttonClassName } from "@/components/ui/button";
+import { ArrowRight } from "lucide-react";
+import { AuthFrame } from "@/features/auth/AuthFrame";
+import { PasswordField, SubmitButton, TextField } from "@/features/auth/authUi";
 
 export function CustomerPasswordRecoveryPage({ mode }: { mode: "request" | "reset" }) {
   const [searchParams] = useSearchParams();
@@ -14,9 +16,9 @@ export function CustomerPasswordRecoveryPage({ mode }: { mode: "request" | "rese
   const [message, setMessage] = useState<string>();
   const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string; confirmPassword?: string }>({});
   const formRef = useRef<HTMLFormElement>(null);
-  const emailRef = useRef<HTMLInputElement>(null);
-  const passwordRef = useRef<HTMLInputElement>(null);
-  const confirmRef = useRef<HTMLInputElement>(null);
+  const emailRef = useRef<HTMLInputElement | null>(null);
+  const passwordRef = useRef<HTMLInputElement | null>(null);
+  const confirmRef = useRef<HTMLInputElement | null>(null);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault(); setBusy(true); setFieldErrors({}); setMessage(undefined);
@@ -46,20 +48,31 @@ export function CustomerPasswordRecoveryPage({ mode }: { mode: "request" | "rese
     } finally { setBusy(false); }
   };
 
-  return <main className="platform-auth min-h-screen bg-background px-5 py-14 text-foreground sm:px-8">
-    <section className="mx-auto max-w-md rounded-card border border-border bg-card p-6 shadow-raised sm:p-8">
-      <Link className="text-sm font-medium text-primary hover:underline" to="/login">← Customer sign in</Link>
-      <h1 className="mt-5 text-2xl font-semibold tracking-[-0.02em]">{mode === "request" ? "Reset your password" : "Choose a new password"}</h1>
-      <p className="mt-3 text-sm leading-6 text-muted-foreground">{mode === "request" ? "Enter the email for your customer account. If it matches, we’ll send a one-time reset link." : "Reset links expire after 20 minutes and can be used only once."}</p>
-      <form className="mt-6 space-y-4" noValidate onSubmit={(event) => void submit(event)} ref={formRef}>
-        {mode === "request" ? <label className="block text-[13px] font-medium text-foreground">Email address<input aria-describedby={fieldErrors.email ? "recovery-email-error" : undefined} aria-invalid={fieldErrors.email ? true : undefined} autoComplete="email" className="mt-1.5 block min-h-11 w-full rounded-control border border-border-strong bg-card px-3 text-sm font-normal text-foreground shadow-raised outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25 aria-invalid:border-danger" maxLength={254} onChange={(event) => setEmail(event.target.value)} ref={emailRef} required type="email" value={email} />{fieldErrors.email && <span className="mt-1.5 block text-xs font-medium text-danger" id="recovery-email-error">{fieldErrors.email}</span>}</label> : <>
-          <label className="block text-[13px] font-medium text-foreground">New password<input aria-describedby={fieldErrors.password ? "recovery-password-hint recovery-password-error" : "recovery-password-hint"} aria-invalid={fieldErrors.password ? true : undefined} autoComplete="new-password" className="mt-1.5 block min-h-11 w-full rounded-control border border-border-strong bg-card px-3 text-sm font-normal text-foreground shadow-raised outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25 aria-invalid:border-danger" maxLength={128} minLength={12} onChange={(event) => setPassword(event.target.value)} ref={passwordRef} required type="password" value={password} /><span className="mt-1.5 block text-xs font-normal text-muted-foreground" id="recovery-password-hint">Use 12–128 characters.</span>{fieldErrors.password && <span className="mt-1.5 block text-xs font-medium text-danger" id="recovery-password-error">{fieldErrors.password}</span>}</label>
-          <label className="block text-[13px] font-medium text-foreground">Confirm password<input aria-describedby={fieldErrors.confirmPassword ? "recovery-confirm-error" : undefined} aria-invalid={fieldErrors.confirmPassword ? true : undefined} autoComplete="new-password" className="mt-1.5 block min-h-11 w-full rounded-control border border-border-strong bg-card px-3 text-sm font-normal text-foreground shadow-raised outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25 aria-invalid:border-danger" maxLength={128} onChange={(event) => setConfirmPassword(event.target.value)} ref={confirmRef} required type="password" value={confirmPassword} />{fieldErrors.confirmPassword && <span className="mt-1.5 block text-xs font-medium text-danger" id="recovery-confirm-error">{fieldErrors.confirmPassword}</span>}</label>
-        </>}
-        {message && <p className="rounded-control border border-success/30 bg-success-soft px-3 py-2.5 text-sm text-success" role="status">{message}</p>}
-        <button className={buttonClassName({ size: "lg", className: "w-full disabled:cursor-wait" })} disabled={busy} type="submit">{busy ? "Please wait…" : mode === "request" ? "Send reset link" : "Update password"}</button>
-      </form>
-      {mode === "reset" && message && <Link className="mt-5 block text-center text-sm font-semibold text-primary hover:underline" to="/login">Sign in</Link>}
-    </section>
-  </main>;
+  const requesting = mode === "request";
+  const title = message ? (requesting ? "Check your inbox." : "Password updated.") : requesting ? "Forgot password?" : "Choose a password.";
+  const lead = message ?? (requesting
+    ? "Enter the email for your customer account. If it matches, we’ll send a one-time reset link."
+    : "Reset links expire after 20 minutes and can be used only once.");
+  return (
+    <AuthFrame action={<Link className="au-link" to="/login">Sign in</Link>} labelledBy="recovery-heading">
+      <h1 className="au-title" id="recovery-heading">{title}</h1>
+      <p className="au-lead" role="status">{lead}</p>
+      {message ? (
+        <div className="au-stack"><Link className="au-submit" to="/login">{requesting ? "Return to sign in" : "Sign in"}<ArrowRight aria-hidden="true" focusable="false" /></Link></div>
+      ) : (
+        <form aria-busy={busy} className="au-form au-stack" noValidate onSubmit={(event) => void submit(event)} ref={formRef}>
+          {requesting
+            ? <TextField autoComplete="email" error={fieldErrors.email} id="recovery-email" inputMode="email" inputRef={(element) => { emailRef.current = element; }} label="Email address" maxLength={254} onChange={setEmail} type="email" value={email} />
+            : <>
+              <PasswordField autoComplete="new-password" error={fieldErrors.password} hint="Use 12–128 characters." id="recovery-password" inputRef={(element) => { passwordRef.current = element; }} label="New password" maxLength={128} minLength={12} onChange={setPassword} value={password} />
+              <PasswordField autoComplete="new-password" error={fieldErrors.confirmPassword} id="recovery-confirm" inputRef={(element) => { confirmRef.current = element; }} label="Confirm password" maxLength={128} onChange={setConfirmPassword} value={confirmPassword} />
+            </>}
+          <SubmitButton busy={busy} busyLabel="Please wait…">{requesting ? "Send reset link" : "Update password"}<ArrowRight aria-hidden="true" focusable="false" /></SubmitButton>
+        </form>
+      )}
+      {requesting && <p className="au-switch">{message
+        ? <button onClick={() => setMessage(undefined)} type="button">Try a different email</button>
+        : <Link to="/login">← Back to sign in</Link>}</p>}
+    </AuthFrame>
+  );
 }

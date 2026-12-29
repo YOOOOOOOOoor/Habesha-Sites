@@ -105,7 +105,7 @@ test("Home Page opens the full-window editor behind the admin session, and old l
 
 test("admin overview presents live-data areas and honest loading states", () => {
   const html = renderToStaticMarkup(createElement(StaticRouter, { location: "/admin" }, createElement(AdminPage)));
-  for (const label of ["Total websites", "Active subscriptions", "Total customers", "Suspended websites", "Payments awaiting review", "Publishing approvals", "Support conversations needing attention", "Pending actions", "Recent activity", "Create Website", "Open support inbox"]) assert.match(html, new RegExp(label, "u"));
+  for (const label of ["Total websites", "Active subscriptions", "Total customers", "Suspended websites", "Payments awaiting review", "Publishing approvals", "Support conversations needing attention", "Needs attention", "Recent activity", "Open support inbox"]) assert.match(html, new RegExp(label, "u"));
   assert.doesNotMatch(html, /Not available/u);
   assert.match(html, /Loading/u);
 });
@@ -190,17 +190,18 @@ test("phones get an admin tab bar whose More button opens the full navigation dr
 test("customer More drawer animates both directions and all close paths share the same accessible close flow", async () => {
   const source = await readFile(new URL("./CustomerPortalLayout.tsx", import.meta.url), "utf8");
   const css = await readFile(new URL("../../styles/global.css", import.meta.url), "utf8");
-  assert.match(source, /aria-hidden="true" className="customer-mobile-drawer-backdrop[^]*onClick=\{closeDrawer\} tabIndex=\{-1\}/u, "backdrop click uses the animated close flow and stays out of the tab order");
+  assert.match(source, /aria-hidden="true" className="portal-drawer-backdrop[^\n]*onClick=\{closeDrawer\} tabIndex=\{-1\}/u, "backdrop click uses the animated close flow and stays out of the tab order");
   assert.match(source, /onClick=\{closeDrawer\} ref=\{drawerCloseRef\}/u, "the close button uses the same flow");
   assert.match(source, /event\.key === "Escape"[^\n]+closeDrawer\(\)/u, "Escape closes the modal drawer");
   assert.match(source, /onNavigate=\{closeDrawer\}/u, "navigation from the drawer closes it");
-  assert.match(source, /clearTimeout\(drawerCloseTimer\.current\)/u, "rapid reopen cancels a pending close");
-  assert.match(source, /drawerPath\.current = location\.pathname;[^]*if \(mobileOpen && !mobileClosing\) closeDrawer\(\)/u, "route changes close the drawer without closing it during initial open");
+  assert.match(source, /return \(\) => window\.clearTimeout\(timer\);\s*\}, \[mobileOpen\]\)/u, "rapid reopen cancels the pending unmount");
+  assert.match(source, /useEffect\(\(\) => \{ closeDrawer\(\); \}, \[location\.pathname, closeDrawer\]\)/u, "route changes close the drawer");
+  assert.match(source, /data-open=\{mobileOpen\} inert=\{!mobileOpen\}/u, "the closing drawer cannot be used");
   assert.match(source, /role="dialog" tabIndex=\{-1\}/u);
   assert.match(source, /event\.key !== "Tab"/u, "focus remains trapped while the drawer is open or closing");
   assert.match(source, /getClientRects\(\)\.length/u, "focus returns to the visible opener even when it is fixed to the viewport");
-  assert.match(css, /\.customer-mobile-drawer-panel\[data-state="closing"\] \{ transform: translateX\(-1\.25rem\); \}/u);
-  assert.match(css, /\.customer-mobile-drawer-backdrop\[data-state="closing"\] \{ opacity: 0/u);
-  assert.match(css, /prefers-reduced-motion: reduce\) \{\s*\.customer-mobile-drawer-backdrop, \.customer-mobile-drawer-panel \{ transition: none/u);
-  assert.match(css, /overflow-y: auto; overscroll-behavior: contain/u, "drawer contents remain scrollable on short screens");
+  assert.match(css, /\.portal-drawer-layer \.portal-drawer \{ opacity: 0; transform: translateX\(-14px\); transition: transform/u);
+  assert.match(css, /\.portal-drawer-backdrop \{ opacity: 0; transition: opacity/u);
+  assert.match(css, /prefers-reduced-motion: reduce\) \{ \.portal-drawer-layer, \.portal-drawer-backdrop, \.portal-drawer-layer \.portal-drawer \{ transition: none/u);
+  assert.match(css, /\.portal-drawer \{[^}]*overflow: hidden auto/u, "drawer contents remain scrollable on short screens");
 });

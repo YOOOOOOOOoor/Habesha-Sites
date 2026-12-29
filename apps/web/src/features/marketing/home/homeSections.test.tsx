@@ -8,7 +8,7 @@ import { DEFAULT_HOMEPAGE_CONTENT, PLAN_ENTITLEMENT_FEATURES, resolveHomepageCon
 import { HomePricing, featureLine, planPrices, typeCatalogPricing } from "./HomePricing.js";
 import { resolveTemplateFrame } from "./HomeHero.js";
 import { Accented, sectionHref } from "./homeUi.js";
-import { HomeContact, HomeFaq, toggleFaqItem } from "./HomeSections.js";
+import { HomeContact, HomeFaq } from "./HomeSections.js";
 import { MarketingSiteFooter } from "./MarketingSiteFooter.js";
 import type { MarketingAccountStatus } from "./MarketingSiteHeader.js";
 
@@ -34,6 +34,9 @@ test("pricing shows the configured plans and features and never invents prices",
   assert.doesNotMatch(html, /website_limit|gallery_image_limit|remove_branding/u);
   assert.equal((html.match(/<article class="lp-plan/gu) ?? []).length, 3);
   assert.match(html, /class="lp-plan lp-full"/u, "the last plan is the highlighted one");
+  assert.equal((html.match(/class="lp-plan-more"/gu) ?? []).length, 3, "every plan exposes a full feature list control");
+  assert.match(html, /aria-label="See more about Basic"/u);
+  assert.match(html, /<dialog class="lp-plan-detail"[^>]*aria-labelledby="lp-detail-title"/u);
   assert.match(html, /\(not included\)/u, "excluded features are announced");
 });
 
@@ -124,17 +127,14 @@ test("FAQ answers toggle independently with accessible state and animated long-a
     { id: "second", question: "A long question that wraps comfortably on a narrow phone?", answer: "A long answer. ".repeat(90), enabled: true },
   ] };
   const html = inRouter(createElement(HomeFaq, { faq, showSupportLink: false }));
-  assert.match(html, /aria-expanded="true" class="lp-faq-question" id="faq-first-trigger"/u);
-  assert.match(html, /aria-controls="faq-second-answer"[^>]*aria-expanded="false"/u);
-  assert.match(html, /role="region" aria-labelledby="faq-second-trigger"/u);
+  assert.match(html, /aria-controls="faq-answer-first" aria-expanded="true"/u, "the first answer starts open");
+  assert.match(html, /aria-controls="faq-answer-second" aria-expanded="false"/u);
+  assert.match(html, /id="faq-answer-second" inert=""/u, "closed answers stay out of the tab order");
   assert.match(html, /A long answer/u);
-  assert.deepEqual([...toggleFaqItem(new Set(["first"]), "second")].sort(), ["first", "second"]);
-  assert.deepEqual([...toggleFaqItem(new Set(["first"]), "first")], []);
   const css = await readFile(new URL("../../../styles/marketingHome.css", import.meta.url), "utf8");
   assert.match(css, /\.lp-faq-answer \{[^}]*grid-template-rows: 0fr[^}]*transition: grid-template-rows/u);
   assert.match(css, /\.lp-faq-item\[data-open="true"\] \.lp-faq-answer \{ grid-template-rows: 1fr/u);
   assert.match(css, /prefers-reduced-motion: reduce\) \{ \.lp-faq-answer/u);
-  assert.match(css, /\.lp-faq-question:focus-visible/u, "native buttons keep a clear keyboard focus ring");
 });
 
 test("contact renders only configured details", () => {
@@ -148,10 +148,8 @@ test("the mobile footer keeps its existing navigation and has a deliberate narro
   const html = inRouter(createElement(MarketingSiteFooter, { footer: content.footer, contact: content.contact, onHomepage: true, accountStatus: "unauthenticated", visibility: content.sections.visibility }));
   for (const label of ["Product", "Your website", "Help", "Sign in", "Create an account", "Support"]) assert.ok(html.includes(label), `footer keeps ${label}`);
   const css = await readFile(new URL("../../../styles/marketingHome.css", import.meta.url), "utf8");
-  assert.match(css, /@media \(max-width: 640px\)[\s\S]*?\.lp-foot-grid \{ gap: 26px; \}/u);
-  assert.match(css, /\.lp-foot-grid nav \{ display: grid; align-content: start; \}/u);
-  assert.match(css, /\.lp-foot-big \{ display: grid; gap: 10px;/u);
-  assert.match(css, /\.lp-foot-big \.lp-word \{ font-size: clamp\(38px, 11vw, 54px\)/u);
+  assert.match(css, /\.lp-foot-grid \{ gap: 28px; \}/u);
+  assert.match(css, /\.lp-foot-grid nav a \{ display: flex; align-items: center; min-height: 44px; \}/u, "footer links keep a comfortable tap height on phones");
 });
 
 test("pricing by website type: selection options, prices, billing periods, and sign-up carry the selected type", () => {
@@ -169,7 +167,8 @@ test("pricing by website type: selection options, prices, billing periods, and s
   const html = inRouter(createElement(HomePricing, { content: content.pricing, information: configured, loading: false, onRetry: () => undefined, accountStatus: "unauthenticated", websiteTypes: types }));
   assert.match(html, /What are you building\?/u);
   assert.match(html, /role="radio"[^>]*aria-checked="true"|aria-checked="true"[^>]*role="radio"/u);
-  assert.match(html, /Showing prices for <b>Restaurant<\/b>/u);
+  assert.match(html, /Pricing varies by category/u);
+  assert.match(html, /Showing <b>Restaurant<\/b> plans/u);
   assert.match(html, /150/u);
   assert.match(html, /save 17%/u);
   assert.match(html, /Start a Restaurant website with this plan\./u);

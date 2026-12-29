@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { notify, reportFormErrors } from "@/lib/notify";
-import { Check, CircleMinus, Clock3, History, Layers3, Save, ShieldCheck } from "lucide-react";
+import { Check, CircleMinus, Clock3, History, Layers3, Pencil, Save, ShieldCheck } from "lucide-react";
+import { buttonClassName } from "@/components/ui/button";
+import { PlanMatrixEditor } from "./AdminPlanMatrixEditor";
+import { groupPlanFeatures, planFeatureName } from "./adminPlanMatrix.js";
 import { BaseSelect } from "@/components/ui/select";
 import {
   PLAN_ENTITLEMENT_FEATURES,
@@ -43,12 +46,6 @@ const commercialPlanLabels: Partial<Record<PlanKey, string>> = {
   basic: "Professional",
   premium: "Business Plus",
 };
-const PLAN_FEATURE_GROUPS = [
-  { title: "Website experience", description: "Tools for shaping the public website.", keys: ["custom_pages", "advanced_design", "remove_branding"] },
-  { title: "Insights and engagement", description: "Customer interaction and website insights.", keys: ["visitor_analytics", "customer_reviews"] },
-  { title: "Support", description: "Service level included with the plan.", keys: ["priority_support"] },
-  { title: "Usage allowances", description: "Maximum resources available to a customer.", keys: ["website_limit", "menu_item_limit", "menu_category_limit", "gallery_image_limit", "team_member_limit"] },
-] as const satisfies readonly { title: string; description: string; keys: readonly PlanEntitlementFeatureKey[] }[];
 const comparisonLimitUnits: Partial<Record<PlanEntitlementFeatureKey, { one: string; many: string }>> = {
   website_limit: { one: "website", many: "websites" },
   menu_item_limit: { one: "menu item", many: "menu items" },
@@ -99,6 +96,7 @@ export function AdminPlanFeaturesPage() {
   const [planReason, setPlanReason] = useState("");
   const [planEditorKey, setPlanEditorKey] = useState<PlanKey>("free");
   const [planEditing, setPlanEditing] = useState(false);
+  const [editorError, setEditorError] = useState("");
   const [configurations,setConfigurations]=useState<Awaited<ReturnType<typeof fetchPlanConfigurations>>["configurations"]>([]);
   const [configurationDate,setConfigurationDate]=useState("");
   const [configurationReason,setConfigurationReason]=useState("");
@@ -158,38 +156,43 @@ export function AdminPlanFeaturesPage() {
   };
 
   const savePlanChanges = async () => {
-    if (!data) return;
-    const plan = data.plans.find((entry) => entry.planKey === planEditorKey);
-    const draft = drafts[planEditorKey];
-    if (!plan || !draft) return;
-    const changes = plan.features.filter((item) => draft[item.key] !== item.value).map((item) => ({ key: item.key, value: draft[item.key]! }));
-    if (!changes.length) return;
-    if (changes.some(({ key, value }) => !isRegisteredEntitlementValue(key, value))) {
+    if (!data || !planChanges.length) return;
+    if (planChanges.some(({ changes }) => changes.some(({ key, value }) => !isRegisteredEntitlementValue(key, value)))) {
       const message = "Review the highlighted limits. Values must be whole numbers at zero or above, or Unlimited.";
-      setError(message);
-      reportFormErrors([{ element: document.querySelector<HTMLElement>("input[aria-invalid='true']"), invalid: true }], message);
+      setEditorError(message);
+      reportFormErrors([{ element: document.querySelector<HTMLElement>("[role='dialog'] input[aria-invalid='true']"), invalid: true }], message);
       return;
     }
-    setSavingKey("plan-batch"); setError(""); setNotice("");
+    setSavingKey("plan-batch"); setError(""); setEditorError(""); setNotice("");
+    const saved: string[] = [];
     try {
-      await updatePlanEntitlements(planEditorKey, changes.map(({ key, value }) => ({ featureKey: key, value })), planReason.trim() || undefined);
-      await Promise.all([loadPlans(), loadAudit()]);
+      for (const { plan, changes } of planChanges) {
+        await updatePlanEntitlements(plan.planKey, changes.map(({ key, value }) => ({ featureKey: key, value })), planReason.trim() || undefined);
+        saved.push(planLabel(plan.planKey, data.plans));
+      }
       setPlanReason("");
-      setNotice(`${changes.length} ${changes.length === 1 ? "setting" : "settings"} saved for ${plan.displayName}.`);
+      setPlanEditing(false);
+      setNotice(`Changes saved for ${saved.join(", ")}.`);
     } catch (cause) {
+      // Plans saved before the failure stay saved; only the rest is still marked as changed.
+      if (saved.length) setEditorError(`Saved for ${saved.join(", ")}. The other plans were not saved.`);
       notify.failure(cause, "Plan settings could not be saved.", { retry: () => void savePlanChanges() });
-    } finally { setSavingKey(""); }
+    } finally {
+      try { await Promise.all([loadPlans(), loadConfigurations(), loadAudit()]); }
+      catch (cause) { setError(cause instanceof Error ? cause.message : "Plan management could not be loaded."); }
+      setSavingKey("");
+    }
   };
 
   const scheduleConfiguration=async()=>{
     if(!data||!configurationDate||!configurationReason.trim())return;
     const plan=data.plans.find(item=>item.planKey===planEditorKey);const draft=drafts[planEditorKey];if(!plan||!draft)return;
-    const websiteLimit=draft.website_limit;if(typeof websiteLimit!=="number"&&websiteLimit!==null){setError("Website limit is invalid.");notify.error("Website limit is invalid.");return;}
-    setSavingKey("configuration-schedule");setError("");setNotice("");
-    try{await schedulePlanConfiguration(planEditorKey,{displayName:plan.displayName,websiteLimit,features:draft,effectiveAt:new Date(configurationDate).toISOString(),reason:configurationReason.trim()});await loadConfigurations();setConfigurationReason("");setNotice("Plan configuration scheduled.");}
+    const websiteLimit=draft.website_limit;if(typeof websiteLimit!=="number"&&websiteLimit!==null){setEditorError("Website limit is invalid.");notify.error("Website limit is invalid.");return;}
+    setSavingKey("configuration-schedule");setEditorError("");setNotice("");
+    try{await schedulePlanConfiguration(planEditorKey,{displayName:plan.displayName,websiteLimit,features:draft,effectiveAt:new Date(configurationDate).toISOString(),reason:configurationReason.trim()});await loadConfigurations();setConfigurationReason("");notify.success("Plan configuration scheduled.");}
     catch(cause){notify.failure(cause,"Configuration could not be scheduled.",{retry:()=>void scheduleConfiguration()});}finally{setSavingKey("");}
   };
-  const cancelScheduledConfiguration=async(id:string)=>{if(!configurationCancelReason.trim()){setError("Enter a reason before cancelling a scheduled configuration.");notify.error("Enter a reason before cancelling a scheduled configuration.");return;}setSavingKey(id);setError("");try{await cancelPlanConfiguration(id,configurationCancelReason.trim());await loadConfigurations();setConfigurationCancelReason("");setNotice("Scheduled configuration cancelled.");}catch(cause){notify.failure(cause,"Configuration could not be cancelled.",{retry:()=>void cancelScheduledConfiguration(id)});}finally{setSavingKey("");}};
+  const cancelScheduledConfiguration=async(id:string)=>{if(!configurationCancelReason.trim()){setEditorError("Enter a reason before cancelling a scheduled configuration.");notify.error("Enter a reason before cancelling a scheduled configuration.");return;}setSavingKey(id);setError("");try{await cancelPlanConfiguration(id,configurationCancelReason.trim());await loadConfigurations();setConfigurationCancelReason("");notify.success("Scheduled configuration cancelled.");}catch(cause){notify.failure(cause,"Configuration could not be cancelled.",{retry:()=>void cancelScheduledConfiguration(id)});}finally{setSavingKey("");}};
 
   const submitOverride = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault(); setError(""); setNotice("");
@@ -239,14 +242,12 @@ export function AdminPlanFeaturesPage() {
   };
 
   const selectedFeature = featureMap.get(overrideFeature)!;
-  const selectedPlan = data?.plans.find((plan) => plan.planKey === planEditorKey);
-  const selectedDraft = drafts[planEditorKey];
-  const changedKeys = selectedPlan?.features.filter((item) => selectedDraft?.[item.key] !== item.value).map((item) => item.key) ?? [];
-  const changedCountByPlan = useMemo(() => Object.fromEntries((data?.plans ?? []).map((plan) => [
-    plan.planKey,
-    drafts[plan.planKey] ? plan.features.filter((item) => drafts[plan.planKey]![item.key] !== item.value).length : 0,
-  ])) as Partial<Record<PlanKey, number>>, [data, drafts]);
-  const totalUnsavedPlanChanges = Object.values(changedCountByPlan).reduce((sum, count) => sum + (count ?? 0), 0);
+  const planChanges = useMemo(() => (data?.plans ?? []).flatMap((plan) => {
+    const draft = drafts[plan.planKey];
+    const changes = draft ? plan.features.filter((item) => draft[item.key] !== item.value).map((item) => ({ key: item.key, value: draft[item.key]! })) : [];
+    return changes.length ? [{ plan, changes }] : [];
+  }), [data, drafts]);
+  const totalUnsavedPlanChanges = planChanges.reduce((sum, { changes }) => sum + changes.length, 0);
   useEffect(() => {
     if (totalUnsavedPlanChanges === 0) return;
     const warnBeforeLeaving = (event: BeforeUnloadEvent) => {
@@ -256,12 +257,12 @@ export function AdminPlanFeaturesPage() {
     window.addEventListener("beforeunload", warnBeforeLeaving);
     return () => window.removeEventListener("beforeunload", warnBeforeLeaving);
   }, [totalUnsavedPlanChanges]);
-  const editFeature = (key: PlanEntitlementFeatureKey, value: PlanEntitlementValue) => setDrafts((current) => ({ ...current, [planEditorKey]: { ...current[planEditorKey], [key]: value } }));
-  const cancelPlanChanges = () => {
-    if (!selectedPlan) return;
-    if (changedKeys.length && !window.confirm(`Discard ${changedKeys.length} unsaved ${changedKeys.length === 1 ? "change" : "changes"} to ${planLabel(selectedPlan.planKey)}?`)) return;
-    setDrafts((current) => ({ ...current, [planEditorKey]: Object.fromEntries(selectedPlan.features.map((item) => [item.key, item.value])) }));
-    setPlanReason(""); setError(""); setNotice("");
+  const editFeature = (planKey: PlanKey, key: PlanEntitlementFeatureKey, value: PlanEntitlementValue) => setDrafts((current) => ({ ...current, [planKey]: { ...current[planKey], [key]: value } }));
+  const closePlanEditor = () => {
+    if (!data || savingKey === "plan-batch") return;
+    if (totalUnsavedPlanChanges && !window.confirm(`Close without saving ${totalUnsavedPlanChanges} ${totalUnsavedPlanChanges === 1 ? "change" : "changes"}?`)) return;
+    setDrafts(mergePlanEntitlementDrafts({}, data.plans));
+    setPlanReason(""); setEditorError(""); setPlanEditing(false);
   };
   const renderValueEditor = (definition: { key: PlanEntitlementFeatureKey; label: string; valueType: "boolean" | "limit" }, value: PlanEntitlementValue, onChange: (next: PlanEntitlementValue) => void) => definition.valueType === "boolean" ? <BaseSelect ariaLabel={definition.label} className="mt-1" value={String(value)} onValueChange={(next) => onChange(next === "true")} options={[{ value: "true", label: "Enabled" }, { value: "false", label: "Disabled" }]}/> : <div className="mt-1 flex gap-2"><input aria-label={`${definition.label} limit`} aria-invalid={!isRegisteredEntitlementValue(definition.key, value)} className="min-h-10 min-w-0 flex-1 rounded-control border border-input bg-background px-3 text-sm disabled:bg-muted" disabled={value === null} min="0" step="1" type="number" value={typeof value === "number" ? value : ""} onChange={(event) => onChange(event.target.value === "" ? null : Number(event.target.value))} /><button aria-label={value === null ? `Set ${definition.label}` : `Set ${definition.label} to unlimited`} className="rounded-control border px-3 text-xs font-medium" onClick={() => onChange(value === null ? 0 : null)} type="button">{value === null ? "Set limit" : "Unlimited"}</button></div>;
 
@@ -271,19 +272,29 @@ export function AdminPlanFeaturesPage() {
   return <div className="space-y-6">
     <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><p className="text-xs font-semibold uppercase tracking-[0.06em] text-brass">Subscriptions · Plans</p><h1 className="mt-1 text-xl font-bold tracking-[-0.02em]">Plans</h1><p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">Manage plan features and usage limits. Saved settings determine customer entitlements and the public plan comparison.</p></div><div className="flex items-center gap-2 rounded-card border border-border bg-card px-4 py-3 text-sm"><ShieldCheck aria-hidden="true" className="text-brass" size={18}/><span><strong className="block">3 plans</strong><span className="text-xs text-muted-foreground">Essential · Professional · Business Plus</span></span></div></header>
     {error && <p className="rounded-control border border-danger/30 bg-danger-soft p-3 text-sm text-danger" role="alert">{error}</p>}{notice && <p className="rounded-control border border-success/30 bg-success-soft p-3 text-sm text-success" role="status"><Check className="mr-2 inline" size={15} />{notice}</p>}
-    <nav className="flex flex-wrap gap-2 border-b border-border pb-3" aria-label="Plan management sections">{([ ["plans", totalUnsavedPlanChanges ? `Plans (${totalUnsavedPlanChanges} unsaved)` : "Plans", Layers3], ["overrides", "Temporary overrides", Clock3], ["history", "Audit history", History] ] as const).map(([key, label, Icon]) => <button aria-current={tab === key ? "page" : undefined} className={`inline-flex min-h-10 shrink-0 items-center gap-2 rounded-control px-3 text-sm ${tab === key ? "bg-muted font-semibold text-foreground shadow-[inset_0_-2px_0_var(--brass-strong)]" : "text-muted-foreground hover:bg-muted"}`} key={key} onClick={() => setTab(key)} type="button"><Icon size={16} />{label}</button>)}</nav>
+    <nav className="flex flex-wrap gap-2 border-b border-border pb-3" aria-label="Plan management sections">{([ ["plans", "Plans", Layers3], ["overrides", "Temporary overrides", Clock3], ["history", "Audit history", History] ] as const).map(([key, label, Icon]) => <button aria-current={tab === key ? "page" : undefined} className={`inline-flex min-h-10 shrink-0 items-center gap-2 rounded-control px-3 text-sm ${tab === key ? "bg-muted font-semibold text-foreground shadow-[inset_0_-2px_0_var(--brass-strong)]" : "text-muted-foreground hover:bg-muted"}`} key={key} onClick={() => setTab(key)} type="button"><Icon size={16} />{label}</button>)}</nav>
 
     {tab === "plans" && <section className="space-y-7">
-      <AdminPlanOverviewCards plans={data.plans} changedCountByPlan={changedCountByPlan} selectedPlanKey={planEditing ? planEditorKey : null} onEdit={(key) => { setPlanEditorKey(key); setPlanEditing(true); }} />
-      <PlanEntitlementComparison features={data.features} plans={data.plans} />
-      {planEditing && selectedPlan && selectedDraft && <div className="space-y-5 rounded-card border border-primary/25 bg-card p-5 shadow-raised sm:p-6"><div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-[0.06em] text-brass">Plan editor</p><h2 className="mt-1 text-xl font-bold tracking-[-0.02em]">Edit {planLabel(selectedPlan.planKey)}</h2><p className="mt-1 max-w-3xl text-sm text-muted-foreground">Each save creates a configuration version for future subscription periods. Existing customer data and payment records stay unchanged; active overrides keep their precedence.</p></div><button className="min-h-10 rounded-control border border-border px-3 text-sm font-medium hover:bg-muted" onClick={() => setPlanEditing(false)} type="button">Close editor</button></div>
-        <section className="space-y-3" aria-labelledby="capabilities-title"><div><h3 id="capabilities-title" className="text-base font-semibold tracking-[-0.01em]">Plan features</h3><p className="text-sm text-muted-foreground">Set which capabilities customers receive on this plan.</p></div><div className="grid gap-3 xl:grid-cols-3">{([ ["Website customization", ["custom_pages", "advanced_design", "remove_branding"]], ["Customer engagement", ["visitor_analytics", "customer_reviews"]], ["Customer support", ["priority_support"]] ] as const).map(([group, keys]) => <div className="rounded-control bg-surface-secondary px-4" key={group}><h4 className="pt-4 font-semibold">{group}</h4><div className="mt-1 divide-y divide-border">{keys.map((key) => { const definition = featureMap.get(key)!; const value = selectedDraft[key]; return <FeatureDraft key={key} definition={definition} savedValue={selectedPlan.features.find((item) => item.key === key)!.value} value={value} onChange={(next) => editFeature(key, next)} renderValueEditor={renderValueEditor} />; })}</div></div>)}</div></section>
-        <section className="space-y-3" aria-labelledby="limits-title"><div><h3 id="limits-title" className="text-base font-semibold tracking-[-0.01em]">Usage limits</h3><p className="text-sm text-muted-foreground">Set a maximum or choose Unlimited. Existing customer data is retained if a limit is lowered.</p></div><div className="divide-y divide-border rounded-control border border-border px-4">{data.features.filter((definition) => definition.valueType === "limit").map((definition) => <FeatureDraft key={definition.key} definition={definition} savedValue={selectedPlan.features.find((item) => item.key === definition.key)!.value} value={selectedDraft[definition.key]} onChange={(next) => editFeature(definition.key, next)} renderValueEditor={renderValueEditor} />)}</div></section>
-        <section className="space-y-3 rounded-card border border-dashed border-primary/40 bg-muted/20 p-4" aria-labelledby="scheduled-configurations-title"><div><h3 id="scheduled-configurations-title" className="font-semibold">Configuration scheduling</h3><p className="text-sm text-muted-foreground">Schedule these settings for future periods. Existing paid and trial snapshots remain unchanged.</p></div><div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]"><label className="text-sm font-medium">Effective date and time<input required type="datetime-local" className="mt-1 min-h-10 w-full rounded-control border border-input bg-background px-3" value={configurationDate} onChange={event=>setConfigurationDate(event.target.value)} /></label><label className="text-sm font-medium">Required reason<input required minLength={1} maxLength={500} className="mt-1 min-h-10 w-full rounded-control border border-input bg-background px-3" value={configurationReason} onChange={event=>setConfigurationReason(event.target.value)} /></label><button type="button" disabled={savingKey==="configuration-schedule"||!configurationDate||!configurationReason.trim()} onClick={()=>void scheduleConfiguration()} className="self-end rounded-control bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50">Schedule</button></div>
-          <div className="divide-y divide-border">{configurations.filter(item=>item.planKey===planEditorKey).map(item=><article key={item.id} className="py-3 text-sm"><div className="flex flex-wrap items-center justify-between gap-2"><strong>Version {item.versionNumber} · {item.displayName} · {item.status}</strong><span>{item.effectiveAt?dateValue(item.effectiveAt):`Created ${dateValue(item.createdAt)}`}</span></div><p className="mt-1 text-muted-foreground">{item.reason??"Historical configuration"}{item.createdByName?` · Scheduled by ${item.createdByName}`:""}{item.activatedAt?` · Activated ${dateValue(item.activatedAt)}`:""}{item.cancelledByName?` · Cancelled by ${item.cancelledByName}`:""}{item.cancellationReason?` · Cancellation: ${item.cancellationReason}`:""}</p><details className="mt-2"><summary className="cursor-pointer font-medium">Review configuration values</summary><dl className="mt-2 grid gap-1 sm:grid-cols-2">{Object.entries(item.features).map(([key,value])=><div className="flex justify-between gap-3 rounded bg-surface-secondary px-2 py-1" key={key}><dt>{featureMap.get(key as PlanEntitlementFeatureKey)?.label??key}</dt><dd className="font-medium">{formatValue(value)}</dd></div>)}</dl></details><details className="mt-2"><summary className="cursor-pointer font-medium">Audit timeline</summary><ol className="mt-2 space-y-2">{item.auditEvents.map((event,index)=><li className="rounded bg-surface-secondary p-3" key={`${event.action}-${index}`}><p className="font-medium">{event.action} · {dateValue(event.occurredAt)} · {event.actorName??"System"}</p><p className="text-muted-foreground">{event.reason}</p><details className="mt-1"><summary className="cursor-pointer">Before and after</summary><pre className="mt-2 overflow-auto text-xs">{JSON.stringify({before:event.beforeConfiguration,after:event.afterConfiguration},null,2)}</pre></details></li>)}</ol></details>{item.status==="scheduled"&&<div className="mt-2 flex flex-wrap gap-2"><input aria-label="Cancellation reason" maxLength={500} className="min-h-9 rounded-control border border-input bg-background px-3" value={configurationCancelReason} onChange={event=>setConfigurationCancelReason(event.target.value)} placeholder="Required cancellation reason"/><button type="button" disabled={savingKey===item.id||!configurationCancelReason.trim()} onClick={()=>void cancelScheduledConfiguration(item.id)} className="rounded-control border border-danger/30 px-3 py-1.5 text-danger disabled:opacity-50">Cancel scheduled change</button></div>}</article>)}</div>
-        </section>
-        {selectedPlan.features.some((item) => changedKeys.includes(item.key) && !isRegisteredEntitlementValue(item.key, selectedDraft[item.key])) && <p className="rounded-control border border-danger/30 bg-danger-soft p-3 text-sm text-danger" role="alert">Limits must be whole numbers at zero or above, or Unlimited.</p>}{changedKeys.length > 0 && <div className="sticky bottom-3 z-10 rounded-control border border-primary/30 bg-primary/5 p-4 shadow-overlay"><p className="text-sm font-semibold text-foreground">{changedKeys.length} unsaved {changedKeys.length === 1 ? "change" : "changes"}</p><p className="mt-1 text-xs text-muted-foreground">Saving publishes a new configuration version. New subscription periods use that version; existing periods keep their immutable benefit snapshots. Active entitlement overrides continue to take precedence.</p><div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end"><label className="flex-1 text-sm font-medium">Reason for change <span className="font-normal text-muted-foreground">(optional audit note)</span><input className="mt-1 min-h-10 w-full rounded-control border border-input bg-background px-3 text-sm" maxLength={500} value={planReason} onChange={(event) => setPlanReason(event.target.value)} /></label><button className="inline-flex min-h-10 items-center justify-center gap-2 rounded-control bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-50" disabled={savingKey === "plan-batch" || changedKeys.some((key) => !isRegisteredEntitlementValue(key, selectedDraft[key]))} onClick={() => void savePlanChanges()} type="button"><Save size={15} />{savingKey === "plan-batch" ? "Saving changes…" : `Save ${changedKeys.length} ${changedKeys.length === 1 ? "change" : "changes"}`}</button><button className="min-h-10 rounded-control border border-border px-4 text-sm font-medium" disabled={savingKey === "plan-batch"} onClick={cancelPlanChanges} type="button">Cancel changes</button></div></div>}
-      </div>}
+      <AdminPlanOverviewCards plans={data.plans} />
+      <PlanEntitlementComparison features={data.features} onEdit={() => { setNotice(""); setPlanEditing(true); }} plans={data.plans} />
+      {planEditing && <PlanMatrixEditor
+        busy={savingKey === "plan-batch"} drafts={drafts} error={editorError} features={data.features} onChange={editFeature} onClose={closePlanEditor}
+        onReason={setPlanReason} onSave={() => void savePlanChanges()} planName={(planKey) => planLabel(planKey, data.plans)} plans={data.plans} reason={planReason} unsaved={totalUnsavedPlanChanges}
+      >
+        <details className="rounded-card border border-border">
+          <summary className="cursor-pointer px-4 py-3.5 text-sm font-semibold">Schedule for later and past versions</summary>
+          <div className="space-y-4 border-t border-border p-4">
+            <p className="text-sm text-muted-foreground">Instead of saving now, one plan’s settings above can start on a date you choose. Existing paid and trial periods stay unchanged.</p>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_auto]">
+              <label className="text-sm font-medium">Plan<BaseSelect className="mt-1" onValueChange={(value) => setPlanEditorKey(value as PlanKey)} options={data.plans.map((plan) => ({ value: plan.planKey, label: planLabel(plan.planKey, data.plans) }))} value={planEditorKey}/></label>
+              <label className="text-sm font-medium">Effective date and time<input type="datetime-local" className="mt-1 min-h-10 w-full rounded-control border border-input bg-background px-3" value={configurationDate} onChange={event=>setConfigurationDate(event.target.value)} /></label>
+              <label className="text-sm font-medium">Required reason<input maxLength={500} className="mt-1 min-h-10 w-full rounded-control border border-input bg-background px-3" value={configurationReason} onChange={event=>setConfigurationReason(event.target.value)} /></label>
+              <button type="button" disabled={savingKey==="configuration-schedule"||!configurationDate||!configurationReason.trim()} onClick={()=>void scheduleConfiguration()} className="min-h-10 self-end rounded-control bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-50">Schedule</button>
+            </div>
+            <div className="divide-y divide-border">{configurations.filter(item=>item.planKey===planEditorKey).map(item=><article key={item.id} className="py-3 text-sm"><div className="flex flex-wrap items-center justify-between gap-2"><strong>Version {item.versionNumber} · {item.displayName} · {item.status}</strong><span>{item.effectiveAt?dateValue(item.effectiveAt):`Created ${dateValue(item.createdAt)}`}</span></div><p className="mt-1 text-muted-foreground">{item.reason??"Historical configuration"}{item.createdByName?` · Scheduled by ${item.createdByName}`:""}{item.activatedAt?` · Activated ${dateValue(item.activatedAt)}`:""}{item.cancelledByName?` · Cancelled by ${item.cancelledByName}`:""}{item.cancellationReason?` · Cancellation: ${item.cancellationReason}`:""}</p><details className="mt-2"><summary className="cursor-pointer font-medium">Review configuration values</summary><dl className="mt-2 grid gap-1 sm:grid-cols-2">{Object.entries(item.features).map(([key,value])=><div className="flex justify-between gap-3 rounded bg-surface-secondary px-2 py-1" key={key}><dt>{featureMap.get(key as PlanEntitlementFeatureKey)?.label??key}</dt><dd className="font-medium">{formatValue(value)}</dd></div>)}</dl></details><details className="mt-2"><summary className="cursor-pointer font-medium">Audit timeline</summary><ol className="mt-2 space-y-2">{item.auditEvents.map((event,index)=><li className="rounded bg-surface-secondary p-3" key={`${event.action}-${index}`}><p className="font-medium">{event.action} · {dateValue(event.occurredAt)} · {event.actorName??"System"}</p><p className="text-muted-foreground">{event.reason}</p><details className="mt-1"><summary className="cursor-pointer">Before and after</summary><pre className="mt-2 overflow-auto text-xs">{JSON.stringify({before:event.beforeConfiguration,after:event.afterConfiguration},null,2)}</pre></details></li>)}</ol></details>{item.status==="pending"&&<div className="mt-2 flex flex-wrap gap-2"><input aria-label="Cancellation reason" maxLength={500} className="min-h-9 rounded-control border border-input bg-background px-3" value={configurationCancelReason} onChange={event=>setConfigurationCancelReason(event.target.value)} placeholder="Required cancellation reason"/><button type="button" disabled={savingKey===item.id||!configurationCancelReason.trim()} onClick={()=>void cancelScheduledConfiguration(item.id)} className="rounded-control border border-danger/30 px-3 py-1.5 text-danger disabled:opacity-50">Cancel scheduled change</button></div>}</article>)}</div>
+          </div>
+        </details>
+      </PlanMatrixEditor>}
     </section>}
 
     {tab === "overrides" && <section className="space-y-5">
@@ -313,20 +324,16 @@ export function AdminPlanFeaturesPage() {
   </div>;
 }
 
-export function PlanEntitlementComparison({ features, plans }: { features: PlanResponse["features"]; plans: PlanResponse["plans"] }) {
-  const groupedFeatures = PLAN_FEATURE_GROUPS.flatMap((group) => {
-    const entries = group.keys.map((key) => features.find((feature) => feature.key === key)).filter((feature): feature is (typeof features)[number] => Boolean(feature));
-    return entries.length ? [{ ...group, features: entries }] : [];
-  });
+export function PlanEntitlementComparison({ features, plans, onEdit }: { features: PlanResponse["features"]; plans: PlanResponse["plans"]; onEdit?: () => void }) {
+  const groupedFeatures = groupPlanFeatures(features);
   return <section className="space-y-4" aria-labelledby="plan-comparison-title">
-    <div><h2 id="plan-comparison-title" className="text-base font-semibold tracking-[-0.01em]">Plan comparison</h2><p className="mt-1 text-sm text-muted-foreground">Compare saved features and allowances. Unlimited means no configured maximum.</p></div>
+    <div><h2 id="plan-comparison-title" className="text-base font-semibold tracking-[-0.01em]">Plan comparison</h2><p className="mt-1 text-sm text-muted-foreground">Compare saved features and allowances. Unlimited means no configured maximum.</p>{onEdit && <button className={buttonClassName({ className: "mt-3" })} onClick={onEdit} type="button"><Pencil aria-hidden="true" size={15}/>Edit plan</button>}</div>
     <div className="grid grid-cols-3 gap-2 rounded-control bg-surface-secondary px-3 py-3 text-center text-xs font-semibold sm:grid-cols-[minmax(12rem,1.2fr)_repeat(3,minmax(0,1fr))] sm:text-sm"><span className="hidden text-left sm:block">Included features and allowances</span>{plans.map((plan) => <span key={plan.planKey}>{planLabel(plan.planKey)}</span>)}</div>
     <div className="space-y-3">{groupedFeatures.map((group) => <section aria-label={group.title} className="overflow-hidden rounded-card border border-border bg-card" key={group.title}>
       <h3 className="border-b border-border bg-surface-secondary px-4 py-3 text-sm font-semibold">{group.title}</h3>
       <div className="divide-y divide-border">{group.features.map((feature) => {
-        const friendlyLabel: Partial<Record<PlanEntitlementFeatureKey, string>> = { website_limit: "Website allowance", menu_item_limit: "Menu items", menu_category_limit: "Menu categories", gallery_image_limit: "Gallery images", team_member_limit: "Team members" };
         return <div className="grid gap-2 px-4 py-3 sm:grid-cols-[minmax(12rem,1.2fr)_repeat(3,minmax(0,1fr))] sm:items-center" key={feature.key}>
-          <h4 className="text-sm font-medium">{friendlyLabel[feature.key] ?? feature.label}</h4>
+          <h4 className="text-sm font-medium">{planFeatureName(feature)}</h4>
           <div className="col-span-full grid grid-cols-3 gap-2 sm:col-span-1 sm:contents">{plans.map((plan) => {
             const value = plan.features.find((item) => item.key === feature.key)?.value;
             const text = value === undefined ? "Not configured" : feature.valueType === "limit" ? value === null ? "Unlimited" : `${new Intl.NumberFormat().format(value as number)} ${(comparisonLimitUnits[feature.key] ?? { one: "item", many: "items" })[value === 1 ? "one" : "many"]}` : value ? "Included" : "Not included";
@@ -337,12 +344,6 @@ export function PlanEntitlementComparison({ features, plans }: { features: PlanR
       })}</div>
     </section>)}</div>
   </section>;
-}
-
-function FeatureDraft({ definition, savedValue, value, onChange, renderValueEditor }: { definition: { key: PlanEntitlementFeatureKey; label: string; description: string; valueType: "boolean" | "limit"; operational: boolean }; savedValue: PlanEntitlementValue; value: PlanEntitlementValue; onChange: (value: PlanEntitlementValue) => void; renderValueEditor: (definition: { key: PlanEntitlementFeatureKey; label: string; valueType: "boolean" | "limit" }, value: PlanEntitlementValue, onChange: (next: PlanEntitlementValue) => void) => React.ReactNode }) {
-  const changed = value !== savedValue;
-  const impact = definition.valueType === "boolean" ? (value === true ? `${definition.label} will be available to customers on this plan.` : `${definition.label} will be unavailable to customers on this plan.`) : `Limit will change from ${formatValue(savedValue)} to ${formatValue(value)}.`;
-  return <article className={`grid gap-3 py-4 sm:grid-cols-[minmax(0,1fr)_minmax(12rem,.55fr)] sm:items-center ${changed ? "rounded-control bg-primary/5 px-3" : ""}`}><div><h5 className="font-medium">{definition.label}</h5><p className="mt-1 text-xs leading-5 text-muted-foreground">{definition.description}</p><p className={`mt-1 text-xs ${changed ? "font-medium text-brass" : "text-muted-foreground"}`}>{changed ? `Unsaved · ${impact}` : `Saved value: ${formatValue(savedValue)}`}</p></div><div>{definition.valueType === "boolean" ? <button aria-checked={value === true} className={`inline-flex min-h-10 items-center gap-3 rounded-control border border-border px-3 text-sm font-semibold ${value === true ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"}`} onClick={() => onChange(value !== true)} role="switch" type="button"><span className={`inline-flex size-5 items-center justify-center rounded-full bg-card text-xs ${value === true ? "text-brass" : "text-muted-foreground"}`}>{value === true ? "✓" : "–"}</span>{value === true ? "Enabled" : "Disabled"}</button> : renderValueEditor(definition, value, onChange)}{changed && <p className="mt-1 text-xs text-muted-foreground">Currently saved: {formatValue(savedValue)}</p>}</div></article>;
 }
 
 function StatusBadge({ status }: { status: EntitlementOverride["status"] }) { const styles = { active: "bg-success-soft text-success", scheduled: "bg-warning-soft text-warning", expired: "bg-muted text-muted-foreground", cancelled: "bg-danger-soft text-danger" } as const; return <span className={`rounded-md px-2.5 py-1 text-xs font-medium capitalize ${styles[status]}`}>{status}</span>; }

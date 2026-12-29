@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
-import type { SharedWebsiteContentV1, SharedMenuModule } from "@habesha/contracts";
+import { bundledRestaurantPhotoUrl, type SharedWebsiteContentV1, type SharedMenuModule } from "@habesha/contracts";
 import { RatingSummary, PublicRatingSummariesProvider, usePublicMenuItemRating, usePublicRatingSummaryState } from "@/features/customer/PublicRatingSummaries";
 import { PublicEngagement } from "@/features/customer/PublicEngagement";
 import type { PublicRendererContext } from "../rendererRegistry";
@@ -66,7 +66,7 @@ export function useRestaurantRuntime(context: PublicRendererContext): Restaurant
     imageUrl(source) {
       const normalized = typeof source === "string" ? source.trim() : "";
       if (!normalized) return undefined;
-      return context.media.resolve(normalized);
+      return context.media.resolve(bundledRestaurantPhotoUrl(normalized));
     },
     go(path) { context.navigation.navigate(path.startsWith("/site/") ? path : `${basePath}${path === "/" ? "" : path}`); },
   };

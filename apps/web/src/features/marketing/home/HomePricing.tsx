@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router";
 import { Check, Minus } from "lucide-react";
 import { ACCOUNT_CATEGORY_LABELS, type AccountCategoryKey, type PlanEntitlementFeatureKey, type PublicPlanInformation, type ResolvedHomepageContent, type WebsiteTypePrices } from "@habesha/contracts";
@@ -78,17 +78,27 @@ export function HomePricing({ content, information, loading, error, onRetry, acc
 }) {
   const [period, setPeriod] = useState<Period>("monthly");
   const [websiteType, setWebsiteType] = useState<AccountCategoryKey>("restaurant");
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [detailKey, setDetailKey] = useState("");
   const plans = information?.plans ?? [];
   const selectedType = websiteTypes?.find((type) => type.categoryKey === websiteType);
   const shown: PublicPlanInformation | undefined = information && selectedType ? { ...information, pricing: typeCatalogPricing(information.pricing ?? [], selectedType) } : information;
   const hasPrices = Boolean(shown?.pricing?.length);
   const yearlySaving = bestYearlySaving(shown?.pricing ?? [], plans.map((plan) => plan.planKey));
   const typeLabel = selectedType ? ACCOUNT_CATEGORY_LABELS[selectedType.categoryKey] : undefined;
-  return <section aria-labelledby="price-title" className="lp-pricing lp-on-dark" id="pricing" tabIndex={-1}>
-    <div className="lp-wrap">
+  const detailPlan = plans.find(plan => plan.planKey === detailKey);
+  const labels = new Map(information?.features.map(feature => [feature.key, feature.label]));
+  function features(plan: typeof plans[number]) {
+    return plan.features.flatMap(entry => {
+      const label = labels.get(entry.key);
+      return label ? [{ ...featureLine(label, entry.key, entry.value), key: entry.key,
+        differs: plans.some(other => other.features.find(feature => feature.key === entry.key)?.value !== entry.value) }] : [];
+    });
+  }
+  return <section aria-labelledby="price-title" className="lp-wrap lp-sec lp-pricing" id="pricing" tabIndex={-1}>
+    <div>
       <div className="lp-head">
-        <span className="lp-kicker">{content.kicker}</span>
-        <h2 className="lp-h-lg" id="price-title"><Accented accent={content.headingAccent} text={content.heading} /></h2>
+        <h2 id="price-title"><Accented accent={content.headingAccent} text={content.heading} /></h2>
         <p className="lp-lead">{content.description}</p>
         {websiteTypes && websiteTypes.length > 0 && plans.length > 0 && <div className="lp-types">
           <p className="lp-types-label" id="price-type-label">What are you building?</p>
@@ -98,16 +108,18 @@ export function HomePricing({ content, information, loading, error, onRetry, acc
           <button aria-pressed={period === "monthly"} onClick={() => setPeriod("monthly")} type="button">Monthly</button>
           <button aria-pressed={period === "annual"} onClick={() => setPeriod("annual")} type="button">Annual{yearlySaving && <span className="lp-save"> save {yearlySaving}%</span>}</button>
         </div>}
-        {typeLabel && plans.length > 0 && <div aria-live="polite" className="lp-type-note"><p>Prices depend on the type of website you build. Showing prices for <b>{typeLabel}</b>.</p></div>}
+        {typeLabel && plans.length > 0 && <div aria-live="polite" className="lp-type-note"><p>Showing <b>{typeLabel}</b> plans. Pricing varies by category.</p></div>}
       </div>
       {loading && <p className="lp-price-state" role="status">Loading current plan features…</p>}
-      {!loading && error && <div className="lp-price-state" role="alert"><p>{error}</p><button className="lp-btn lp-btn-ghost-dark" onClick={onRetry} type="button">Try again</button></div>}
+      {!loading && error && <div className="lp-price-state" role="alert"><p>{error}</p><button className="lp-btn lp-btn-outline" onClick={onRetry} type="button">Try again</button></div>}
       {!loading && !error && information && plans.length === 0 && <p className="lp-price-state" role="status">Plans are temporarily unavailable. Please check again soon.</p>}
       {plans.length > 0 && <div className="lp-plans">
         {plans.map((plan, index) => {
           const highlighted = index === plans.length - 1 && plans.length > 1;
           const prices = planPrices(shown!, plan.planKey, period);
           const saving = planYearlySaving(shown?.pricing ?? [], plan.planKey);
+          const lines = features(plan);
+          const highlights = lines.filter(line => line.included).sort((a, b) => Number(b.differs) - Number(a.differs)).slice(0, 3);
           return <article className={`lp-plan${highlighted ? " lp-full" : ""}`} key={plan.planKey}>
             <div><h3 className="lp-pname">{plan.displayName}</h3>{!plan.isActive && <div className="lp-pdesc">Not currently available</div>}</div>
             {prices.length > 0
@@ -118,17 +130,18 @@ export function HomePricing({ content, information, loading, error, onRetry, acc
               : accountStatus === "authenticated"
                 ? <p className="lp-plan-status" role="status">You are signed in. Use Dashboard to manage your website.</p>
                 : accountStatus === "loading"
-                  ? <span aria-hidden="true" className="lp-btn lp-btn-lg lp-btn-placeholder" />
-                  : <><Link className={`lp-btn lp-btn-lg ${highlighted ? "lp-btn-ink" : "lp-btn-ghost-dark"}`} state={selectedType ? { websiteType: selectedType.categoryKey } : undefined} to="/register">Get started</Link>{typeLabel && <p className="lp-plan-next">Start a {typeLabel} website with this plan.</p>}</>}
-            <ul>{plan.features.map((entry) => {
-              const definition = information!.features.find((feature) => feature.key === entry.key);
-              if (!definition) return null;
-              const line = featureLine(definition.label, entry.key, entry.value);
-              return <li className={line.included ? undefined : "lp-excluded"} key={entry.key}><Icon icon={line.included ? Check : Minus} /><span>{line.text}{!line.included && <span className="lp-sr-only"> (not included)</span>}</span></li>;
-            })}</ul>
+                  ? <span aria-hidden="true" className="lp-btn lp-btn-placeholder" />
+                  : <><Link className={`lp-btn ${highlighted ? "lp-btn-ink" : "lp-btn-outline"}`} state={selectedType ? { websiteType: selectedType.categoryKey } : undefined} to="/register">Get started</Link>{typeLabel && <p className="lp-plan-next">Start a {typeLabel} website with this plan.</p>}</>}
+            <ul>{lines.map(line => <li key={line.key} data-summary={highlights.includes(line) || undefined} className={line.included ? undefined : "lp-excluded"}><Icon icon={line.included ? Check : Minus} /><span>{line.text}{!line.included && <span className="lp-sr-only"> (not included)</span>}</span></li>)}</ul>
+            <button className="lp-plan-more" aria-label={`See more about ${plan.displayName}`} onClick={() => { setDetailKey(plan.planKey); dialog.current?.showModal(); }} type="button">See more</button>
           </article>;
         })}
       </div>}
+      <dialog className="lp-plan-detail" ref={dialog} aria-labelledby="lp-detail-title">
+        <h3 id="lp-detail-title">{detailPlan?.displayName}</h3>
+        {detailPlan && <ul>{features(detailPlan).map(line => <li key={line.key}>{line.text}{!line.included && " (not included)"}</li>)}</ul>}
+        <form method="dialog"><button className="lp-btn lp-btn-outline">Close</button></form>
+      </dialog>
       <p className="lp-price-note">{content.explanatoryText}{plans.some((plan) => plan.isActive) && accountStatus === "unauthenticated" ? " New accounts start on the default plan; Get started does not choose or pay for a plan." : ""}</p>
     </div>
   </section>;

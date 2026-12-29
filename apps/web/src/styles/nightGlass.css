@@ -1,0 +1,25 @@
+/* Preserve the platform canvas beneath opaque charcoal surfaces. */
+html.dark:has(.lp-home, .au-page, .admin-portal, .customer-portal) { background: var(--background); }
+html.dark body:has(.lp-home, .au-page, .admin-portal, .customer-portal) { background: transparent; }
+html.dark #root > .bg-background:has(.au-page, .admin-portal, .customer-portal) { background: transparent; }
+
+/* ---------- Customer and admin portals ---------- */
+html.dark :is(.admin-portal, .customer-portal):not(.customer-editor-portal) { background: transparent; }
+
+html.dark .lp-home .lp-story { background: transparent; }
+html.dark .lp-home :is(.lp-board, .lp-btile:not(.lp-t-b), .lp-plan, .lp-price-state, .lp-tcard-inner, .lp-tc, .lp-cta),
+html.dark .au-page :is(.au-panel, .au-aside) {
+  border: 1px solid var(--border);
+  background-color: var(--card);
+  color: var(--foreground);
+}
+html.dark .lp-home .lp-cta { background: var(--card); }
+html.dark .lp-home .lp-cta .lp-lead { color: var(--muted-foreground); }
+html.dark :is(.portal-topbar, .portal-tabbar, .portal-drawer, .lp-sheet, .lp-home .lp-site-head, .lp-home .lp-site-head.lp-scrolled, .lp-home .lp-mcta) {
+  background: var(--popover);
+  border-color: var(--border);
+}
+html.dark .lp-home :is(.lp-t-d, .lp-stage, .lp-mini-row, .lp-fm-field, .lp-role) { background: var(--surface-secondary); color: var(--foreground); }
+html.dark .lp-home .lp-t-d :is(p, .lp-tag) { color: var(--muted-foreground); }
+html.dark .au-page .au-tag { background: var(--popover); color: var(--foreground); }
+html.dark .lp-home .lp-btn-ink { border-color: var(--border-strong); }

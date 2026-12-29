@@ -42,11 +42,11 @@ export function WebsiteTypeChooser({ allowed, value, onChange, types, designCoun
         const from = startingMonthlyPrice(types, category);
         const count = designCounts[category];
         const plans = types?.types.find((type) => type.categoryKey === category)?.plans ?? [];
-        return <div className={cx("min-w-0 rounded-card border bg-card transition", selected ? "border-primary ring-2 ring-primary/20" : "border-border hover:border-primary/40")} key={category}>
+        return <div className={cx("min-w-0 rounded-[18px] border transition-colors", selected ? "wizard-choice border-transparent" : "border-border hover:bg-muted/50")} key={category}>
           <button aria-checked={selected} aria-label={`${websiteTypeLabel(category)}${from !== undefined ? `, from ETB ${number.format(from)} a month` : ""}`} className="flex w-full min-w-0 items-start gap-3 p-4 text-left" onClick={() => onChange(category)} role="radio" type="button">
-            <span aria-hidden="true" className={cx("grid size-10 shrink-0 place-items-center rounded-xl", selected ? "bg-primary text-primary-foreground" : "bg-muted text-primary")}><Icon size={18}/></span>
+            <span aria-hidden="true" className={cx("grid size-10 shrink-0 place-items-center rounded-[14px]", selected ? "bg-white/60" : "bg-muted")}><Icon size={18}/></span>
             <span className="min-w-0 flex-1">
-              <span className="flex items-center justify-between gap-2"><span className="font-semibold">{websiteTypeLabel(category)}</span>{selected && <Check aria-hidden="true" className="shrink-0 text-primary" size={17}/>}</span>
+              <span className="flex items-center justify-between gap-2"><span className="font-semibold">{websiteTypeLabel(category)}</span>{selected && <Check aria-hidden="true" className="shrink-0" size={17}/>}</span>
               <span className="mt-0.5 block text-sm text-muted-foreground">{blurbs[category]}</span>
               <span className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">{count !== undefined && <span>{count} {count === 1 ? "design" : "designs"}</span>}{from !== undefined && <span className="font-semibold text-foreground">From {etb(from)} / month</span>}</span>
             </span>

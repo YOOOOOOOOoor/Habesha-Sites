@@ -45,7 +45,7 @@ export function AdminAnalyticsPage() {
           {metrics.revenue.averageByCurrency.map((item) => <AdminKpiCell key={`avg-${item.currency}`} label="Average per payment" value={money(item.amount, item.currency)} meta="Per verified payment"/>)}
         </StatGrid> : <StatGrid columns="grid-cols-1 sm:grid-cols-3">
           <AdminKpiCell label="Verified payments" value={fmt(metrics.revenue.verifiedPayments)} meta={periodLabel}/>
-          <p className="bg-card px-4 py-4 text-sm text-muted-foreground sm:col-span-2 sm:px-5">No verified revenue in this period.</p>
+          <p className="bg-card px-5 py-4 text-sm text-muted-foreground sm:col-span-2 sm:px-6">No verified revenue in this period.</p>
         </StatGrid>}
       </section>
 
@@ -54,7 +54,7 @@ export function AdminAnalyticsPage() {
       <section aria-labelledby="admin-revenue-comparison" className={cardClassName({ padding: "none", className: "overflow-hidden" })}>
         <PanelHeader id="admin-revenue-comparison" title="Revenue comparison" description="Verified revenue by currency versus the immediately preceding period of equal length."/>
         {!comparisonByCurrency ? <p className={unavailableClassName}>Revenue comparison is unavailable because the analytics response omitted this metric.</p>
-          : comparisonByCurrency.length ? <StatGrid columns={comparisonByCurrency.length === 1 ? "grid-cols-1" : comparisonByCurrency.length === 2 ? "sm:grid-cols-2" : "sm:grid-cols-2 xl:grid-cols-3"}>{comparisonByCurrency.map((item) => <article className="min-w-0 bg-card px-4 py-4 sm:px-5" key={item.currency}>
+          : comparisonByCurrency.length ? <StatGrid columns={comparisonByCurrency.length === 1 ? "grid-cols-1" : comparisonByCurrency.length === 2 ? "sm:grid-cols-2" : "sm:grid-cols-2 xl:grid-cols-3"}>{comparisonByCurrency.map((item) => <article className="min-w-0 bg-card px-5 py-4 sm:px-6" key={item.currency}>
             <p className="text-[13px] font-semibold text-muted-foreground">{item.currency}</p>
             <p className="mt-2 text-2xl font-bold tracking-[-0.03em] tabular-nums">{money(item.current, item.currency)}</p>
             <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
@@ -86,7 +86,7 @@ export function AdminAnalyticsPage() {
             <AdminKpiCell label="Rejected payments" value={fmt(paymentPerformance.rejected)} meta="Payment requests"/>
             <AdminKpiCell label="Payment approval rate" value={paymentPerformance.approvalRate === null ? "No decided payments" : `${fmt(paymentPerformance.approvalRate)}%`} meta="Pending requests excluded"/>
           </StatGrid>
-          {paymentPerformance.pending + paymentPerformance.approved + paymentPerformance.rejected === 0 && <p className="border-t border-border px-4 py-3 text-xs text-muted-foreground sm:px-5">No payment requests were submitted or decided during this period.</p>}
+          {paymentPerformance.pending + paymentPerformance.approved + paymentPerformance.rejected === 0 && <p className="border-t border-border px-5 py-3 text-xs text-muted-foreground sm:px-6">No payment requests were submitted or decided during this period.</p>}
         </>}
       </section>
 
@@ -97,7 +97,7 @@ export function AdminAnalyticsPage() {
           { name: "Professional", key: "basic", count: metrics.subscriptions.professional },
           { name: "Business Plus", key: "premium", count: metrics.subscriptions.businessPlus },
         ].map((item) => <AdminKpiCell key={item.key} label={item.name} value={fmt(item.count)}/>)}</StatGrid>
-        <dl className="grid gap-x-8 gap-y-2.5 border-t border-border px-4 py-4 text-sm sm:grid-cols-2 sm:px-5">{[["Paid subscriptions in grace", metrics.subscriptions.inGrace], ["Annual subscriptions expired", metrics.subscriptions.expiredAnnual], ["Business Plus manually deactivated", metrics.subscriptions.manuallyDeactivatedBusinessPlus], ["Annual subscriptions expiring in 30 days", metrics.subscriptions.approachingExpiration], ["Pending plan changes", metrics.subscriptions.pendingPlanChanges], ["Activations in period", metrics.subscriptions.activationsInPeriod], ["Renewals in period", metrics.subscriptions.renewalsInPeriod]].map(([label, value]) => <div className="flex justify-between gap-3" key={String(label)}><dt className="text-muted-foreground">{String(label)}</dt><dd className="font-semibold tabular-nums">{fmt(Number(value))}</dd></div>)}<div className="flex justify-between gap-3"><dt className="text-muted-foreground">Cancellation events in period</dt><dd className="font-semibold tabular-nums">{typeof cancellationsInPeriod === "number" ? fmt(cancellationsInPeriod) : "Unavailable"}</dd></div></dl>
+        <dl className="grid gap-x-8 gap-y-2.5 border-t border-border px-5 py-4 text-sm sm:grid-cols-2 sm:px-6">{[["Paid subscriptions in grace", metrics.subscriptions.inGrace], ["Annual subscriptions expired", metrics.subscriptions.expiredAnnual], ["Business Plus manually deactivated", metrics.subscriptions.manuallyDeactivatedBusinessPlus], ["Annual subscriptions expiring in 30 days", metrics.subscriptions.approachingExpiration], ["Pending plan changes", metrics.subscriptions.pendingPlanChanges], ["Activations in period", metrics.subscriptions.activationsInPeriod], ["Renewals in period", metrics.subscriptions.renewalsInPeriod]].map(([label, value]) => <div className="flex justify-between gap-3" key={String(label)}><dt className="text-muted-foreground">{String(label)}</dt><dd className="font-semibold tabular-nums">{fmt(Number(value))}</dd></div>)}<div className="flex justify-between gap-3"><dt className="text-muted-foreground">Cancellation events in period</dt><dd className="font-semibold tabular-nums">{typeof cancellationsInPeriod === "number" ? fmt(cancellationsInPeriod) : "Unavailable"}</dd></div></dl>
       </section>
     </>}
   </div>;

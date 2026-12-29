@@ -11,7 +11,7 @@ type CommerceSettings = NonNullable<CafeWebsiteContentV3["productCatalog"]["comm
 const DEFAULT_COMMERCE_SETTINGS: CommerceSettings = { fulfillment: "both" };
 const amount = (value: string | number) => `${new Intl.NumberFormat("en-ET", { maximumFractionDigits: 2 }).format(Number(value))} ETB`;
 
-export function EcommerceCheckoutPage({ content, base, cart, products, onSuccess }: { content: CafeWebsiteContentV3; base: string; cart: CartLine[]; products: Product[]; onSuccess(order: StoreOrder): void }) {
+export function EcommerceCheckoutPage({ content, base, cart, products, preview = false, onSuccess }: { content: CafeWebsiteContentV3; base: string; cart: CartLine[]; products: Product[]; /** A design or draft preview: the form can be tried, but no order is sent. */ preview?: boolean; onSuccess(order: StoreOrder): void }) {
   const settings = content.productCatalog.commerce ?? DEFAULT_COMMERCE_SETTINGS;
   const [fulfillment, setFulfillment] = useState<Fulfillment>(settings.fulfillment === "pickup" ? "pickup" : "delivery");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(settings.fulfillment === "pickup" ? "cash_on_pickup" : "cash_on_delivery");
@@ -39,6 +39,7 @@ export function EcommerceCheckoutPage({ content, base, cart, products, onSuccess
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (busy || !completeCart) return;
+    if (preview) { setError("This is a preview, so no order was sent. Ordering works once the store is published."); return; }
     setBusy(true); setError("");
     let storedKey = "";
     try { storedKey = window.sessionStorage.getItem(attemptStorageKey) ?? ""; } catch { /* The in-memory retry key still protects repeated submits in this page. */ }

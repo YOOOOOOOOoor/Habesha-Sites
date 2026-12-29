@@ -12,7 +12,7 @@ type SettingOption = { value: string | number; label: string; preview?: ReactNod
 const labelForCard = (value: string) => value.replace(/^./u, (letter) => letter.toUpperCase());
 
 function SelectedMark({ selected }: { selected: boolean }) {
-  return <span aria-hidden="true" className={`grid size-4 shrink-0 place-items-center rounded-full border ${selected ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/40 text-transparent"}`}>
+  return <span aria-hidden="true" className={`grid size-4 shrink-0 place-items-center rounded-full border ${selected ? "border-transparent bg-primary text-primary-foreground" : "border-muted-foreground/40 text-transparent"}`}>
     {selected && <Check size={11} strokeWidth={3}/>}
   </span>;
 }
@@ -105,7 +105,7 @@ export function GeneratedDesignControlsPanel({ value, onChange, disabled = false
     <div className={`grid ${grid} gap-2`}>
       {options.map((option) => {
         const selected = String(value[section][key as keyof typeof value[typeof section]]) === String(option.value);
-        return <button key={String(option.value)} type="button" aria-pressed={selected} disabled={disabled} onClick={() => update(section, key, option.value)} className={`min-w-0 rounded-lg border p-2 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60 ${selected ? "border-primary bg-primary/5 ring-1 ring-primary/20" : "border-border bg-card hover:bg-muted"}`}>
+        return <button key={String(option.value)} type="button" aria-pressed={selected} disabled={disabled} onClick={() => update(section, key, option.value)} className={`min-w-0 rounded-lg border p-2 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60 ${selected ? "border-transparent bg-primary/5 ring-1 ring-primary/20" : "border-border bg-card hover:bg-muted"}`}>
           <span className="flex min-w-0 items-center justify-between gap-2"><span className="min-w-0 break-words font-medium">{option.label}</span><SelectedMark selected={selected}/></span>
           {option.preview && <span className="mt-2 block min-w-0">{option.preview}</span>}
         </button>;

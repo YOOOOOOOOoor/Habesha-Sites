@@ -2,14 +2,9 @@
  * Every customer-facing sentence of the guided first-time experience: the creation wizard's help,
  * the type lock explanation, the editor tour and the "Edit website" naming. Kept in one module so
  * the next phase can add an Amharic copy beside this English one without touching components.
- *
- * Brand: the app calls itself "Ethio Sites" (see `brandName`). Strings elsewhere still name the old
- * brand and are flagged for the Amharic pass, not changed here:
- *   - templates/cafePresentationCatalog.ts: "The original Habesha look: …" (Signature design blurb)
- *   - templates/cafe/*: "Powered by Habesha Sites" footer credit on published websites
  */
 
-export const brandName = "Ethio Sites";
+export const brandName = "Habesha Sites";
 
 export type FieldGuide = {
   /** One short line under the field: what it is and where it shows. */
@@ -145,7 +140,7 @@ export const guidance = {
     } satisfies Record<TypeKey, string>,
     steps: {
       welcome: {
-        title: "Welcome to Ethio Sites",
+        title: "Welcome to Habesha Sites",
         body: "Click here to start. It takes about three minutes, and nothing goes online until you publish.",
       },
       "business-name": {

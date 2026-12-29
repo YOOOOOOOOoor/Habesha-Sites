@@ -25,12 +25,12 @@ class PreviewBoundary extends Component<{ children: ReactNode }, { failed: boole
  * scaled to fill the panel's width. The page scrolls inside the frame, so the preview has exactly one
  * scroll area and never clips.
  */
-export function StudioPreview({ content, device, mediaBasePath, focusSection, focusVersion, onScale, label }: {
+export function StudioPreview({ content, device, mediaBasePath, focusAnchors, focusVersion, onScale, label }: {
   content: CafeWebsiteContentV3;
   device: StudioDevice;
   mediaBasePath?: string;
-  /** Section id (anchor) to bring into view; re-applied whenever focusVersion changes. */
-  focusSection?: string;
+  /** Ids to bring into view, the most exact first; the first one on the page is used. Re-applied whenever focusVersion changes. */
+  focusAnchors: readonly string[];
   focusVersion: number;
   onScale?: (scale: number) => void;
   label: string;
@@ -55,25 +55,27 @@ export function StudioPreview({ content, device, mediaBasePath, focusSection, fo
   const scale = size.width ? Math.min(1, size.width / width) : 1;
   useEffect(() => { onScale?.(scale); }, [onScale, scale]);
 
-  const scrollToSection = useCallback((id?: string) => {
-    if (!body || !id) return;
+  const scrollToSection = useCallback((ids: readonly string[]) => {
+    if (!body) return;
     const doc = body.ownerDocument;
     const scroller = doc.scrollingElement ?? doc.documentElement;
-    const target = id === "home" ? null : doc.getElementById(id);
-    const top = target ? target.getBoundingClientRect().top + scroller.scrollTop - 12 : 0;
+    const target = ids.map((id) => doc.getElementById(id)).find(Boolean);
+    // A section that is switched off is not on the page: stay where we are instead of jumping to the top.
+    if (!target && !ids.includes("home")) return;
+    const top = target && !ids.includes("home") ? target.getBoundingClientRect().top + scroller.scrollTop - 12 : 0;
     scroller.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
   }, [body]);
 
   // A section switch in the editor returns the preview to the home page and that section.
   useEffect(() => {
     if (routePath !== basePath) { setRoutePath(basePath); return; }
-    const timer = window.setTimeout(() => scrollToSection(focusSection), 120);
+    const timer = window.setTimeout(() => scrollToSection(focusAnchors), 120);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusVersion, focusSection, body, device]);
+  }, [focusVersion, focusAnchors.join(" "), body, device]);
   useEffect(() => {
     if (routePath !== basePath) return;
-    const timer = window.setTimeout(() => scrollToSection(focusSection), 120);
+    const timer = window.setTimeout(() => scrollToSection(focusAnchors), 120);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routePath]);
@@ -93,7 +95,7 @@ export function StudioPreview({ content, device, mediaBasePath, focusSection, fo
       event.preventDefault();
       if (!next) return;
       const url = new URL(next, origin);
-      if (url.pathname === new URL(routePath, origin).pathname && url.hash) { scrollToSection(decodeURIComponent(url.hash.slice(1))); return; }
+      if (url.pathname === new URL(routePath, origin).pathname && url.hash) { scrollToSection([decodeURIComponent(url.hash.slice(1))]); return; }
       setRoutePath(next);
       doc.defaultView?.scrollTo(0, 0);
     };

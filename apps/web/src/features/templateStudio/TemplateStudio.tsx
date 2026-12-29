@@ -8,7 +8,7 @@ import { StudioImagePicker, type StudioImageChoice, type StudioLibraryImage } fr
 import { GuidedTour } from "@/features/guidance/GuidedTour";
 import { studioTourSteps, useEditorTour } from "@/features/guidance/editorTour";
 import { guidance } from "@/content/guidance";
-import type { StudioSkin, StudioView } from "./studioSkins";
+import { orderStudioSections, studioSectionAnchors, type StudioSkin, type StudioView } from "./studioSkins";
 import {
   addCategory, addItem, allEntries, copyWeekdayHours, featuredEntries, menuOf, moveFeatured, moveInArray, moveItemToCategory,
   optionalText, sectionVisible, setOpeningHours, setSectionVisible, studioId, type StudioContent,
@@ -120,7 +120,7 @@ function useDragReorder(onMove: (from: number, to: number) => void) {
 export function TemplateStudio({ skin, content, update, host }: { skin: StudioSkin; content: StudioContent; update: Update; host: StudioHost }) {
   const narrow = useNarrow();
   useFullScreenEditor();
-  const [view, setView] = useState<StudioView>(skin.sections[1]?.view ?? "welcome");
+  const [view, setView] = useState<StudioView>("menu");
   const [mobileView, setMobileView] = useState<"edit" | "preview">("edit");
   const [device, setDevice] = useState<StudioDevice>(() => (typeof window !== "undefined" && window.innerWidth < 900 ? "mobile" : "desktop"));
   const [mode, setMode] = useState<"light" | "dark">(content.presentation.mode === "dark" ? "dark" : "light");
@@ -129,7 +129,8 @@ export function TemplateStudio({ skin, content, update, host }: { skin: StudioSk
   const [picker, setPicker] = useState<PickerRequest>();
   const [openItem, setOpenItem] = useState<string>();
   const panelRef = useRef<HTMLElement>(null);
-  const section = skin.sections.find((entry) => entry.view === view) ?? skin.sections[0]!;
+  const sections = useMemo(() => orderStudioSections(skin, content), [skin, content]);
+  const section = sections.find((entry) => entry.view === view) ?? sections[0]!;
   const readOnly = !host.canEdit;
   const edit: Update = useCallback((mutate) => { if (!readOnly) update(mutate); }, [readOnly, update]);
   const go = (next: StudioView) => { setView(next); setOpenItem(undefined); setFocusVersion((value) => value + 1); panelRef.current?.scrollTo({ top: 0 }); };
@@ -165,7 +166,7 @@ export function TemplateStudio({ skin, content, update, host }: { skin: StudioSk
         {host.publish && <button type="button" className="ts-btn ts-btn--publish" disabled={!host.publish.available || host.publish.publishing} onClick={host.publish.onPublish} title={host.dirty ? "Save your changes before publishing" : undefined}>{host.publish.publishing ? <LoaderCircle size={15} className="ts-spin" aria-hidden="true" /> : <ExternalLink size={15} aria-hidden="true" />}Publish</button>}
       </div>
     </header>
-    <nav className="ts-tabs" aria-label="Website sections"><div className="ts-tabs-in">{skin.sections.map((entry, index) => <button type="button" key={entry.view} aria-pressed={entry.view === view} onClick={() => go(entry.view)}><small>{String(index + 1).padStart(2, "0")}</small>{entry.label}</button>)}</div></nav>
+    <nav className="ts-tabs" aria-label="Website sections"><div className="ts-tabs-in">{sections.map((entry, index) => <button type="button" key={entry.view} aria-pressed={entry.view === view} onClick={() => go(entry.view)}><small>{String(index + 1).padStart(2, "0")}</small>{entry.label}</button>)}</div></nav>
     <div className="ts-viewswitch" role="group" aria-label="Show">
       <button type="button" aria-pressed={mobileView === "edit"} onClick={() => setMobileView("edit")}><PencilLine size={16} aria-hidden="true" />Editor</button>
       <button type="button" aria-pressed={mobileView === "preview"} onClick={() => setMobileView("preview")}><Smartphone size={16} aria-hidden="true" />Preview</button>
@@ -179,7 +180,7 @@ export function TemplateStudio({ skin, content, update, host }: { skin: StudioSk
     </div>}
     <div className="ts-work">
       <main className="ts-panel" ref={panelRef} aria-label="Editing controls">
-        <header className="ts-panel-head"><p className="ts-kicker">{skin.sections.indexOf(section) + 1} of {skin.sections.length} · {section.label}</p><h1>{section.title}</h1><p>{section.intro}</p></header>
+        <header className="ts-panel-head"><p className="ts-kicker">{sections.indexOf(section) + 1} of {sections.length} · {section.label}</p><h1>{section.title}</h1><p>{section.intro}</p></header>
         <fieldset className="ts-panel-body" disabled={readOnly}>{views[view]()}</fieldset>
       </main>
       <section className="ts-show" aria-label="Live preview">
@@ -189,7 +190,7 @@ export function TemplateStudio({ skin, content, update, host }: { skin: StudioSk
           <span className="ts-scale">{studioDevices[device].width} px · {Math.round(scale * 100)}%</span>
         </div>
         <div className="ts-glass" data-device={device}>
-          <StudioPreview content={previewContent} device={device} mediaBasePath={host.media.previewBasePath} focusSection={section.anchor} focusVersion={focusVersion} onScale={setScale} label={`Live ${studioDevices[device].label.toLowerCase()} preview of ${content.businessName}`} />
+          <StudioPreview content={previewContent} device={device} mediaBasePath={host.media.previewBasePath} focusAnchors={studioSectionAnchors(section, content)} focusVersion={focusVersion} onScale={setScale} label={`Live ${studioDevices[device].label.toLowerCase()} preview of ${content.businessName}`} />
         </div>
       </section>
     </div>

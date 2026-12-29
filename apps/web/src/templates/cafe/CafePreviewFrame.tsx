@@ -16,6 +16,9 @@ class PreviewErrorBoundary extends Component<{ children: ReactNode }, { failed: 
   }
 }
 
+/** Where an editor wants the preview to go: ids on the home page, the most exact first ("home" is the top). A new version repeats the jump. */
+export type PreviewFocus = { ids: readonly string[]; version: number };
+
 export function CafePreviewFrame({
   renderer: Renderer,
   content,
@@ -29,6 +32,7 @@ export function CafePreviewFrame({
   animated = false,
   platformBrandingEnabled,
   generatedDesignConfig,
+  focus,
 }: {
   renderer: ComponentType<{ content: CafeWebsiteAnyContent; mediaBasePath?: string; routePath?: string; onNavigate?: (path: string) => void; viewportWidth?: number; previewWindow?: Window; fetchRatings?: boolean; platformBrandingEnabled?: boolean; generatedDesignConfig?: GeneratedTemplateDesignConfig; previewReviews?: ReactNode }>;
   content: CafeWebsiteAnyContent;
@@ -42,6 +46,7 @@ export function CafePreviewFrame({
   animated?: boolean;
   platformBrandingEnabled?: boolean;
   generatedDesignConfig?: GeneratedTemplateDesignConfig;
+  focus?: PreviewFocus;
 }) {
   const [frameBody, setFrameBody] = useState<HTMLElement | null>(null);
   const [availableWidth, setAvailableWidth] = useState(0);
@@ -122,6 +127,23 @@ export function CafePreviewFrame({
       document.defaultView?.removeEventListener("popstate", handleHistoryNavigation);
     };
   }, [basePath, frameBody, onNavigate]);
+  useEffect(() => {
+    if (!focus || !frameBody) return;
+    const previewDocumentRef = frameBody.ownerDocument;
+    onNavigate(basePath);
+    // The home page may have to render first when the preview was on another page.
+    const timer = window.setTimeout(() => {
+      const scroller = previewDocumentRef.scrollingElement ?? previewDocumentRef.documentElement;
+      const target = focus.ids.map((id) => previewDocumentRef.getElementById(id)).find(Boolean);
+      // A section that is switched off is not on the page: stay where we are.
+      if (!target && !focus.ids.includes("home")) return;
+      const top = target && !focus.ids.includes("home") ? target.getBoundingClientRect().top + scroller.scrollTop - 12 : 0;
+      scroller.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+    }, 140);
+    return () => window.clearTimeout(timer);
+    // Only a new request moves the preview, not every edit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus?.version, frameBody]);
   const scale = calculatePreviewScale(availableWidth, previewFrame.width);
   const viewportScale = Math.min(1, previewFrame.width / width);
 

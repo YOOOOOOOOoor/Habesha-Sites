@@ -131,7 +131,7 @@ function Menu({ content, context, section, base, number }: Below) {
   const current = tasting.value;
 
   return <section className="hb-menu" id={section.id} aria-labelledby="hb-menu-title">
-    {featured.length > 0 && <div className="hb-featured">
+    {featured.length > 0 && <div className="hb-featured" id="hb-favourites">
       <header className="hb-head hb-head--band"><p className="hb-kicker">{content.featuredMenu.title || "House selection"}</p><Ornament />{content.featuredMenu.intro && <p className="hb-intro">{content.featuredMenu.intro}</p>}</header>
       <div className="hb-arches">{featured.map(({ item, category }) => <article className="hb-arch-card" key={`${category.id}:${item.id}`}>
         <div className="hb-arch"><MenuItemPhoto src={item.imageUrl ? resolve(item.imageUrl) : undefined} alt={item.imageAlt || item.name} width={480} height={600} fallback={<Woven letter={initialOf(item.name)} label={`${item.name}: no photo for this item`} />} /></div>
@@ -139,7 +139,7 @@ function Menu({ content, context, section, base, number }: Below) {
       </article>)}</div>
     </div>}
     <div className="hb-menu-in">
-      <div className="hb-menu-card">
+      <div className="hb-menu-card" id="hb-menu-card">
         <Head kicker={`${number} · ${section.title}`} title={content.menu?.title || section.title} intro={content.menu?.intro || copy?.body || undefined} id="hb-menu-title" />
         {categories.length > 1 && <nav className="hb-menu-jump" aria-label={`${content.menu?.title || section.title} categories`}>{categories.map((category, index) => <span key={category.id}>{index > 0 && <span aria-hidden="true">·</span>}<a href={`#hb-cat-${domId(category.id)}`}>{category.name}</a></span>)}</nav>}
         {categories.length > 0 ? groups.map((group) => <div className="hb-menu-group" key={group.type ?? "all"}>

@@ -23,11 +23,11 @@ test("customer reviews show an upgrade lock when the effective entitlement is di
   assert.doesNotMatch(html, /Add a review|Delete/u);
 });
 
-test("customer reviews separate visitor reviews and saved testimonials into keyboard-accessible tabs", () => {
+test("customer reviews show visitor feedback without the paused saved testimonial library", () => {
   const html = render(true);
-  assert.match(html, /role="tablist"/u);
-  assert.match(html, /aria-selected="true"/u);
+  assert.doesNotMatch(html, /role="tablist"/u);
+  assert.match(html, /Filter reviews by visibility/u);
   assert.match(html, /Visitor reviews/u);
-  assert.match(html, /Saved testimonials/u);
+  assert.doesNotMatch(html, /Saved testimonials/u);
   assert.doesNotMatch(html, /Add a review|Delete/u);
 });

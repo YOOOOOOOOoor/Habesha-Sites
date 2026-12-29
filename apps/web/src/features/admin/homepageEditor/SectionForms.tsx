@@ -40,10 +40,10 @@ export function HeroForm({ templates }: { templates: CatalogTemplate[] }) {
       <ul className="flex flex-col gap-2">{facts.list.map((_, index) => <ListItem count={facts.list.length} index={index} key={index} onMove={facts.move} onRemove={() => facts.remove(index)} removeLabel={`Remove fact ${index + 1}`} title={`Fact ${index + 1}`}><TextField label="Text" max={60} path={["hero", "facts", index]} /></ListItem>)}</ul>
       <button className={addButtonClass} disabled={facts.list.length >= 4} onClick={() => facts.set([...facts.list, "New fact"])} type="button"><Plus size={14} />Add fact</button>
     </Group>
-    <Group description="Each frame scrolls through a template's full-page screenshot: desktop for the browsers, mobile for the phone. Hidden templates are never shown; the default template appears instead." title="Showcase">
-      <ShowcaseFrameField kind="desktop" label="Back browser" path={["hero", "showcase", "back"]} templates={templates} />
-      <ShowcaseFrameField kind="desktop" label="Front browser" path={["hero", "showcase", "front"]} templates={templates} />
-      <ShowcaseFrameField kind="mobile" label="Phone" path={["hero", "showcase", "phone"]} templates={templates} />
+    <Group description="The browser window in the hero flips through these three designs. Hidden templates are never shown, and a design chosen twice appears once; another visible design fills its place." title="Showcase">
+      <ShowcaseFrameField kind="desktop" label="First design" path={["hero", "showcase", "front"]} templates={templates} />
+      <ShowcaseFrameField kind="desktop" label="Second design" path={["hero", "showcase", "back"]} templates={templates} />
+      <ShowcaseFrameField kind="desktop" label="Third design" path={["hero", "showcase", "phone"]} templates={templates} />
     </Group>
     <Group title="Menu card">
       <SwitchField hint="The floating “Menu item added” card on the showcase." label="Show the menu card" path={["hero", "menuCard", "visible"]} />
@@ -216,7 +216,7 @@ export function CtaForm() {
   return <>
     <Group title="Text">
       <TextField label="Eyebrow" max={100} path={["hero", "ctaEyebrow"]} />
-      <HeadingFields accentPath={["cta", "headingAccent"]} base={["hero"]} headingKey="ctaHeading" kicker={false} />
+      <HeadingFields accentPath={["cta", "headingAccent"]} base={["hero"]} headingKey="ctaHeading" />
       <TextField area label="Description" max={500} path={["hero", "ctaDescription"]} rows={2} />
     </Group>
     <Group title="Buttons">

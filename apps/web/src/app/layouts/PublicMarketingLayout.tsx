@@ -1,7 +1,7 @@
 import { Outlet, useLocation } from "react-router";
 import "@/styles/publicPageTransitions.css";
 
-/** Light-only visual boundary for public marketing pages (the homepage and template previews). */
+/** Visual boundary for public marketing pages: template previews are light-only; the homepage follows the theme. */
 export function PublicMarketingLayout() {
   const { pathname } = useLocation();
   const normalizedPath = pathname.replace(/\/+$/u, "") || "/";

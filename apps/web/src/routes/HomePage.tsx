@@ -16,8 +16,8 @@ import { HomeMobileCta } from "@/features/marketing/home/HomeMobileCta";
 import { useHomeMotion } from "@/features/marketing/home/useHomeMotion";
 import "@/styles/marketingHome.css";
 
-const PAGE_TITLE = "Ethio Sites — Websites for Ethiopian businesses";
-const PAGE_DESCRIPTION = "Create, preview and publish a professional business website with Ethio Sites. Start from a designed template, add your menu and photos, and publish when you are ready.";
+const PAGE_TITLE = "Habesha Sites — Websites for Ethiopian businesses";
+const PAGE_DESCRIPTION = "Create, preview and publish a professional business website with Habesha Sites. Start from a designed template, add your menu and photos, and publish when you are ready.";
 
 /** Account routes make no sense to someone already signed in, so buttons that lead there are left out. */
 const isAccountRoute = (destination: string) => destination === "/register" || destination === "/login";
@@ -116,12 +116,12 @@ export function HomePage({ previewContent }: { previewContent?: HomepageContent 
       <meta content={PAGE_TITLE} property="og:title" />
       <meta content={PAGE_DESCRIPTION} property="og:description" />
       <meta content="website" property="og:type" />
-      <meta content="Ethio Sites" property="og:site_name" />
+      <meta content="Habesha Sites" property="og:site_name" />
     </>}
     <a className="lp-sr-only lp-skip" href="#main">Skip to content</a>
     <MarketingSiteHeader onHomepage solid={!visibility.hero} visibility={visibility} />
     <main id="main" tabIndex={-1}>
-      {visibility.hero && <HomeHero demoSlug={content.steps.demo.business.slug} hero={content.hero} isShown={heroDestinationShown} visibleIds={visibleIds} />}
+      {visibility.hero && <HomeHero hero={content.hero} isShown={heroDestinationShown} visibleIds={visibleIds} />}
       {visibility.categories && <HomeCategoryBand band={content.categoryBand} />}
       {visibility.templates && <HomeTemplates cards={cards ?? []} content={content.examples} error={cardsError} loading={cards === undefined} />}
       {visibility.steps && <HomeStory steps={content.steps} visibleIds={visibleIds} />}

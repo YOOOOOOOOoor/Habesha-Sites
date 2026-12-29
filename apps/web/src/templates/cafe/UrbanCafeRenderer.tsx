@@ -140,14 +140,14 @@ function Menu({ content, context, section, base, number, featuredNumber }: Below
 
   return <section className="ux-menu" id={section.id} aria-labelledby="ux-menu-title">
     <Ticker words={categories.map((category) => category.name)} />
-    {featured.length > 0 && <div className="ux-featured" role="region" aria-labelledby="ux-featured-title">
+    {featured.length > 0 && <div className="ux-featured" id="ux-favourites" role="region" aria-labelledby="ux-featured-title">
       <header className="ux-head"><p className="ux-kicker">{featuredNumber ? `${featuredNumber} / ` : ""}{content.featuredMenu.title || "House favourites"}</p><h2 id="ux-featured-title">On the bar<br />right now</h2>{content.featuredMenu.intro && <p className="ux-intro">{content.featuredMenu.intro}</p>}</header>
       <div className={`ux-featured-grid ux-featured-grid--${featured.length}`}>{featured.map(({ item, category }, index) => <article className="ux-poster-card" key={`${category.id}:${item.id}`}>
         <div className="ux-poster-photo"><MenuItemPhoto src={item.imageUrl ? resolve(item.imageUrl) : undefined} alt={item.imageAlt || item.name} width={640} height={544} fallback={<TypeTile letter={initialOf(item.name)} label={`${item.name}: no photo for this item`} />} /><span className="ux-big-num" aria-hidden="true">{two(index + 1)}</span></div>
         <div className="ux-poster-copy"><p className="ux-kicker">{category.name}</p><h3>{item.name}</h3>{item.description && <p>{item.description}</p>}<span className="ux-price-tag">{item.price.amount} {item.price.currency}</span></div>
       </article>)}</div>
     </div>}
-    <div className="ux-board-wrap">
+    <div className="ux-board-wrap" id="ux-menu-board">
       <header className="ux-menu-head"><p className="ux-kicker">{number} / {section.title}</p><h2 id="ux-menu-title">{title}</h2><div className="ux-menu-intro">{(content.menu?.intro || copy?.body) && <p>{content.menu?.intro || copy?.body}</p>}{categories.some((category) => category.items.length) && <p className="ux-menu-hint">Tap any item to see it up close.</p>}</div></header>
       {categories.length > 0 ? <div className="ux-board">
         {interactive && categories.length > 1 && <div className="ux-board-tabs" role="toolbar" aria-label={`Filter ${title} by category`}>

@@ -37,7 +37,6 @@ export function PersonalBrandRenderer({ context }: { context: PublicRendererCont
   for (const work of allWorks) if (!works.includes(work)) works.push(work);
   const navigation = content.navigation.filter((item) => { const anchor = /#([\w-]+)$/u.exec(item.href)?.[1]; return !anchor || shown(anchor === "story" ? "about" : anchor); });
   const services = modules.services?.items ?? [];
-  const testimonials = modules.testimonials?.items ?? [];
   const gallery = content.gallery?.length ? content.gallery : brandImages.gallery;
   const email = content.contact?.email;
   const imageAlt = (source: PersonalImage | undefined, fallback: string) => source && !isTemplateImage(source) ? source.alt || fallback : fallback;
@@ -127,10 +126,6 @@ export function PersonalBrandRenderer({ context }: { context: PublicRendererCont
       })}</div></PublicEntranceReveal>
     </section>}
 
-    {shown("testimonials") && testimonials.length > 0 && <PublicEntranceReveal className="pb-reveal"><section className="pb-testimonials">
-      <p className="pb-eyebrow">05 / Kind words from good people</p>
-      {testimonials.map((item, index) => <figure key={item.id}><span className="pb-quote-mark" aria-hidden="true">“</span><blockquote>{item.quote}</blockquote><figcaption><span>0{index + 1}</span>{item.author}{item.attribution ? " · " + item.attribution : ""}</figcaption></figure>)}
-    </section></PublicEntranceReveal>}
 
     <PublicEntranceReveal className="pb-reveal"><section className="pb-contact" id="contact">
       <div className="pb-contact-orbit" aria-hidden="true">✳</div>

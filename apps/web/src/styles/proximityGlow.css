@@ -1,0 +1,51 @@
+/* The light that moves over boards. components/ProximityGlow.tsx marks a board with data-glow the first time the
+   light comes near and keeps --glow-x, --glow-y (where the light is) and --glow-near (0 to 1).
+   With a mouse the light is the pointer. On phones it is the finger, and the middle of the screen while scrolling. */
+
+/* Registered and not inherited, so moving the light restyles the board alone and not everything inside it. */
+@property --glow-x { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --glow-y { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --glow-near { syntax: "<number>"; inherits: false; initial-value: 0; }
+
+/* The optional highlight follows the platform accent. */
+:root { --glow-fill: .18; --glow-size: 460px; }
+
+[data-glow="anchor"] { position: relative; }
+[data-glow]::after {
+  --glow-x: inherit; --glow-y: inherit; --glow-near: inherit;
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  border: 1.5px solid transparent; border-radius: inherit;
+  background: radial-gradient(circle var(--glow-size) at var(--glow-x) var(--glow-y), var(--brand-gold), color-mix(in srgb, var(--brand-gold) 72%, transparent) 34%, color-mix(in srgb, var(--brand-gold) 22%, transparent) 68%, transparent) border-box;
+  /* One light, two strengths: full on the edge, a soft wash inside. */
+  mask: linear-gradient(#000 0 0) border-box, linear-gradient(rgb(0 0 0 / calc(1 - var(--glow-fill))) 0 0) padding-box; mask-composite: subtract;
+  opacity: var(--glow-near); transition: opacity .3s ease-out;
+}
+html:not(.dark) [data-glow]:not(.lp-cta)::after { mix-blend-mode: multiply; }
+html:not(.dark) .lp-cta[data-glow] { --glow-fill: .3; }
+html:not(.dark) .au-aside[data-glow] { --glow-fill: 0; }
+html:not(.dark) .au-aside[data-glow]::after { mix-blend-mode: normal; border-width: 2.5px; }
+@media (forced-colors: active) { [data-glow]::after { display: none; } }
+/* Photos and the gold words keep their true colours: they sit above the light. */
+[data-glow] :is(.lp-tcard-shot, .lp-collage) { z-index: 1; }
+[data-glow] .lp-serif { position: relative; z-index: 1; }
+
+/* Slim parts (nav bars, steps, question and contact rows, business type buttons) get a tighter light. */
+:is(.lp-site-head, .lp-mcta, .portal-topbar, .portal-tabbar, .lp-steps button, .lp-faq-list details, .lp-contact-list > *, .lp-type-options button)[data-glow] { --glow-size: 250px; }
+html.dark :is(.lp-site-head, .portal-topbar, .portal-tabbar, .lp-steps button, .lp-type-options button)[data-glow] { --glow-fill: .3; }
+/* Rows between two hairlines have no corners of their own: the light gets a soft rounded shape around them. */
+:is(.lp-faq-list details, .lp-contact-list > *)[data-glow]::after { inset: 0 -14px; border-radius: 20px; }
+/* The "How it works" screen and the photo tile are pictures, so only their frame lights up. */
+:is(.lp-stage, .lp-t-b)[data-glow] { --glow-fill: 0; }
+.lp-t-b[data-glow]::after { z-index: 3; border-width: 2.5px; }
+.lp-stage[data-glow]::after { z-index: 6; border-width: 2.5px; }
+/* On small screens the steps are thin progress bars. */
+@media (max-width: 960px) { .lp-steps button[data-glow]::after { display: none; } }
+
+/* Phones: a smaller light that drifts, and boards that answer a press. */
+@media (hover: none), (pointer: coarse) {
+  :root { --glow-size: 330px; }
+  [data-glow]::after { transition-duration: .55s; }
+  :is(.lp-btile, .lp-plan, .lp-tc, .metric)[data-glow] { transition: scale .35s cubic-bezier(.2, .75, .15, 1); }
+  :is(.lp-btile, .lp-plan, .lp-tc, .metric)[data-glow]:active { scale: .982; }
+}
+@media (prefers-reduced-motion: reduce) { [data-glow]:active { scale: none !important; } }
