@@ -25,7 +25,7 @@ test("public homepage selection response reaches the shared renderer through gen
   const previousFetch = globalThis.fetch;
   const selections = [
     { templateId: "modern-editorial", generatedTemplateId: generatedId, designConfig: generatedConfig },
-    { templateId: "ethiopian-heritage" },
+    { templateId: "cafe-heritage" },
     { templateId: "modern-editorial", generatedTemplateId: generatedId, designConfig: generatedConfig },
     { templateId: "modern-editorial" },
   ];
@@ -46,7 +46,7 @@ test("public homepage selection response reaches the shared renderer through gen
     const builtIn = await fetchDemoTemplate();
     const builtInHtml = renderSelection(builtIn);
     assert.doesNotMatch(builtInHtml, /data-generated="true"/u);
-    assert.match(builtInHtml, /cafe-design--ethiopian-heritage/u);
+    assert.match(builtInHtml, /cafe-design--cafe-heritage/u);
 
     const generatedAgain = await fetchDemoTemplate();
     const generatedAgainHtml = renderSelection(generatedAgain);
