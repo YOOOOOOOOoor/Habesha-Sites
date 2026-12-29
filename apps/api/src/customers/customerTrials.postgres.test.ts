@@ -74,7 +74,7 @@ test("configurable account trials use isolated PostgreSQL and production service
     });
 
     await scenario("active paid and paid grace subscriptions block trial grants",async()=>{
-      for(const status of ["active","grace"] as const){const id=await customer(`paid-${status}`);await pool.query("INSERT INTO public.customer_subscriptions(customer_id,plan_key,status,provenance) VALUES($1,'basic',$2,'canonical_activation') ON CONFLICT(customer_id) DO UPDATE SET plan_key=EXCLUDED.plan_key,status=EXCLUDED.status",[id,status]);await assert.rejects(grant(id,7),(error:unknown)=>error instanceof Error&&"code" in error&&(error as {code:string}).code==="TRIAL_SUBSCRIPTION_ACTIVE");const state=await pool.query<{trial_state:string}>("SELECT trial_state FROM public.customer_lifecycles WHERE customer_id=$1",[id]);assert.equal(state.rows[0]?.trial_state,"none");}
+      for(const status of ["active","grace"] as const){const id=await customer(`paid-${status}`);await pool.query("INSERT INTO public.customer_subscriptions(customer_id,plan_key,status,provenance) VALUES($1,'basic',$2,'canonical_activation') ON CONFLICT(customer_id) WHERE website_id IS NULL DO UPDATE SET plan_key=EXCLUDED.plan_key,status=EXCLUDED.status",[id,status]);await assert.rejects(grant(id,7),(error:unknown)=>error instanceof Error&&"code" in error&&(error as {code:string}).code==="TRIAL_SUBSCRIPTION_ACTIVE");const state=await pool.query<{trial_state:string}>("SELECT trial_state FROM public.customer_lifecycles WHERE customer_id=$1",[id]);assert.equal(state.rows[0]?.trial_state,"none");}
     });
 
     await scenario("pending payment requests do not block an otherwise eligible trial",async()=>{
