@@ -5,7 +5,7 @@ import { withTransaction } from "../database/transaction.js";
 import { ApiError } from "../errors/apiError.js";
 import { calculateBillingPeriodEnd } from "./billingPeriod.js";
 import { calculatePercentageDiscount } from "./pricingPromotionService.js";
-import { selectEffectiveAmount } from "./accountCategoryService.js";
+import { selectEffectiveAmount, WEBSITE_PRICING_CATEGORY_SQL } from "./accountCategoryService.js";
 import { resolveWebsiteEntitlements } from "../entitlements/entitlementService.js";
 
 type GetPool = () => Pick<ManagedDatabasePool, "connect">;
@@ -14,12 +14,7 @@ type WebsiteRow={id:string;name:string;catalog_template_id:string|null;template_
 
 async function ownedWebsite(tx:DatabaseQueryExecutor,customerId:string,websiteId:string,lock=false):Promise<WebsiteRow>{
   const result=await tx.query<WebsiteRow>(`SELECT website.id,website.slug AS name,draft.catalog_template_id,draft.template_key,
-      CASE
-       WHEN draft.catalog_template_id IN ('restaurant-heritage','restaurant-modern') THEN 'restaurant'
-       WHEN draft.catalog_template_id IN ('personal-portfolio','personal-brand','personal-editorial') OR (draft.catalog_template_id IS NULL AND draft.template_key='personal') THEN 'personal'
-       WHEN draft.catalog_template_id='ecommerce-brutalist' THEN 'e-commerce'
-       WHEN draft.catalog_template_id LIKE 'generated-%' THEN COALESCE((SELECT generated.category_key FROM public.generated_cafe_templates generated WHERE generated.template_id=draft.catalog_template_id),'cafe-bakery')
-       ELSE 'cafe-bakery' END AS category_key,member.role
+      ${WEBSITE_PRICING_CATEGORY_SQL} AS category_key,member.role
     FROM public.websites website JOIN public.website_memberships member ON member.website_id=website.id AND member.user_id=$2 AND member.role='owner'
     JOIN public.website_drafts draft ON draft.website_id=website.id WHERE website.id=$1 ${lock?'FOR UPDATE OF website':''}`,[websiteId,customerId]);
   const row=result.rows[0];if(!row)throw new ApiError(404,"WEBSITE_NOT_FOUND","The website was not found.");return row;

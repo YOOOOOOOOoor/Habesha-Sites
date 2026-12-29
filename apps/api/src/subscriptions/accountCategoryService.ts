@@ -10,6 +10,17 @@ import {
 import type { DatabaseQueryExecutor } from "../database/pool.js";
 
 type Executor = Pick<DatabaseQueryExecutor, "query">;
+
+/**
+ * Pricing category of one website, from the template on its draft (joined as `draft`).
+ * Generated templates can also be furniture or business services, which have no prices of their own.
+ */
+export const WEBSITE_PRICING_CATEGORY_SQL = `CASE
+       WHEN draft.catalog_template_id IN ('restaurant-heritage','restaurant-modern') THEN 'restaurant'
+       WHEN draft.catalog_template_id IN ('personal-portfolio','personal-brand','personal-editorial') OR (draft.catalog_template_id IS NULL AND draft.template_key='personal') THEN 'personal'
+       WHEN draft.catalog_template_id='ecommerce-brutalist' THEN 'e-commerce'
+       WHEN draft.catalog_template_id LIKE 'generated-%' THEN COALESCE((SELECT generated.category FROM public.generated_cafe_templates generated WHERE generated.template_id=draft.catalog_template_id AND generated.category IN ('restaurant','cafe-bakery','personal')),'cafe-bakery')
+       ELSE 'cafe-bakery' END`;
 type AccountCategoryRow = {
   category_key: string | null; chosen_at: Date | string | null; category_changes: unknown; source: string | null;
   needs_review: boolean | null; review_categories: string[] | null;

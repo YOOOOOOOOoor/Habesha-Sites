@@ -19,3 +19,10 @@ test("website billing migration scopes new records and preserves legacy account 
   assert.match(migration,/customer_subscriptions_legacy_customer_unique/u);
   assert.match(migration,/customer_subscriptions_website_unique/u);
 });
+
+test("0095 points the signup trigger at the account-subscription index 0094 created",async()=>{
+  const signup=await readFile(new URL("../migrations/0095_customer_signup_legacy_subscription.sql",import.meta.url),"utf8");
+  assert.match(migration,/customer_subscriptions_legacy_customer_unique\s+ON public\.customer_subscriptions\(customer_id\) WHERE website_id IS NULL/u);
+  assert.match(signup,/FUNCTION public\.initialize_customer_account_subscription\(\)/u);
+  assert.match(signup,/ON CONFLICT\(customer_id\) WHERE website_id IS NULL DO NOTHING/u);
+});
