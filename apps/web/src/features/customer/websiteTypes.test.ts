@@ -22,10 +22,11 @@ test("the onboarding business type maps to the account's website type both ways"
   assert.equal(businessTypeForCategory("restaurant"), "restaurant");
 });
 
-test("a new account chooses from all four types and must confirm; a typed account is locked to its type", () => {
-  assert.deepEqual(websiteTypeState(types(null)), { locked: null, allowed: ["restaurant", "cafe-bakery", "personal", "e-commerce"], needsConfirmation: true, underReview: false });
-  assert.deepEqual(websiteTypeState(types(account({ categoryKey: "restaurant" }))), { locked: "restaurant", allowed: ["restaurant"], needsConfirmation: false, underReview: false });
-  assert.deepEqual(websiteTypeState(types(account({ needsReview: true, reviewCategories: ["cafe-bakery", "personal"] }))), { locked: null, allowed: ["cafe-bakery", "personal"], needsConfirmation: false, underReview: true });
+test("every website can choose any type regardless of a legacy account category", () => {
+  const expected = { locked: null, allowed: ["restaurant", "cafe-bakery", "personal", "e-commerce"], needsConfirmation: false, underReview: false };
+  assert.deepEqual(websiteTypeState(types(null)), expected);
+  assert.deepEqual(websiteTypeState(types(account({ categoryKey: "restaurant" }))), expected);
+  assert.deepEqual(websiteTypeState(types(account({ needsReview: true, reviewCategories: ["cafe-bakery", "personal"] }))), expected);
 });
 
 test("the starting price is the lowest monthly price, using a twelfth of the yearly price when there is no monthly price", () => {

@@ -19,7 +19,7 @@ export function MarketingSiteFooter({ footer, contact, onHomepage, accountStatus
     <div className="lp-wrap">
       <div className="lp-foot-grid">
         <div>
-          <a className="lp-logo" href={onHomepage ? "#top" : "/"}><BrandPetals className="lp-petals" />Ethio Sites</a>
+          <a className="lp-logo" href={onHomepage ? "#top" : "/"}><BrandPetals className="lp-petals" />Habesha Sites</a>
           <p className="lp-foot-about">{footer.description}</p>
         </div>
         {footer.links.length > 0 && <nav aria-label="Product"><h2 className="lp-foot-h">Product</h2>{footer.links.map((link) => <HomeLink destination={link.destination} key={`${link.label}-${link.destination}`} onHomepage={onHomepage}>{link.label}</HomeLink>)}</nav>}

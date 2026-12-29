@@ -1,7 +1,7 @@
 import {
   ACCOUNT_CATEGORY_LABELS,
+  AccountCategoryKeySchema,
   CustomerWebsiteTypesSchema,
-  allowedWebsiteTypes,
   type AccountCategoryKey,
   type CustomerOnboardingData,
   type CustomerWebsiteTypes,
@@ -29,7 +29,7 @@ export function businessTypeForCategory(category: AccountCategoryKey): BusinessT
 export const websiteTypeLabel = (category: AccountCategoryKey) => ACCOUNT_CATEGORY_LABELS[category];
 
 export type WebsiteTypeState = {
-  /** The account's settled type, if any. New websites must use it. */
+  /** Kept for older callers; website types are no longer locked by the account. */
   locked: AccountCategoryKey | null;
   /** Types the customer can choose from now. */
   allowed: AccountCategoryKey[];
@@ -39,12 +39,11 @@ export type WebsiteTypeState = {
 };
 
 export function websiteTypeState(types: CustomerWebsiteTypes | undefined): WebsiteTypeState {
-  const account = types?.accountCategory ?? null;
   return {
-    locked: account?.categoryKey ?? null,
-    allowed: allowedWebsiteTypes(account),
-    needsConfirmation: !account?.categoryKey && !account?.needsReview,
-    underReview: account?.needsReview === true,
+    locked: null,
+    allowed: [...AccountCategoryKeySchema.options],
+    needsConfirmation: false,
+    underReview: false,
   };
 }
 
@@ -75,11 +74,7 @@ export function designCountsByType(publicTemplateIds: ReadonlySet<string> | unde
  * keep it when its type is allowed, otherwise drop it and explain why.
  */
 export function reconcileTemplateSelection(state: WebsiteTypeState, selectedCategory: AccountCategoryKey | undefined): { keep: boolean; notice?: string } {
-  if (!selectedCategory || state.allowed.includes(selectedCategory)) return { keep: true };
-  const allowed = state.allowed.map(websiteTypeLabel).join(" or ");
-  if (!allowed) return { keep: false, notice: "Your account's website type is being reviewed, so new websites can't be created yet. Contact support for help." };
-  return {
-    keep: false,
-    notice: `That design is for ${websiteTypeLabel(selectedCategory)} websites. Your account is set up for ${allowed} websites, so choose one of those designs instead. To build a ${websiteTypeLabel(selectedCategory)} website, create a separate account.`,
-  };
+  void state;
+  void selectedCategory;
+  return { keep: true };
 }

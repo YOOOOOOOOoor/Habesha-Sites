@@ -194,7 +194,7 @@ export function HomepageEditor() {
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [dirty]);
-  useEffect(() => { document.title = `${dirty ? "• " : ""}Home page editor · Ethio Sites`; }, [dirty]);
+  useEffect(() => { document.title = `${dirty ? "• " : ""}Home page editor · Habesha Sites`; }, [dirty]);
 
   /* ---------- Preview ---------- */
   const frameRef = useRef<HTMLIFrameElement>(null);

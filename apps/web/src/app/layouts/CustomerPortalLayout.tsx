@@ -7,7 +7,6 @@ import { useCustomerAuth } from "@/app/providers/CustomerAuthProvider";
 import { fetchCustomerDashboard, fetchCustomerEntitlements, fetchCustomerOnboarding } from "@/features/customer/customerApi";
 import { fetchCustomerNotifications, fetchCustomerUnreadCount } from "@/features/customer/notificationApi";
 import { apiClient } from "@/lib/apiClient";
-import { GlowToggle } from "@/components/GlowToggle";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { CustomerSignOutDialog } from "@/components/CustomerSignOutDialog";
 import { PortalHeaderFrame, PortalSidebarBrand, portalInitials } from "@/components/PortalHeaderFrame";
@@ -32,7 +31,7 @@ const sections: { title: "Workspace" | "Communication" | "Account"; items: Navig
     { id: "support", label: "Support", to: "/customer/support", icon: LifeBuoy },
   ] },
   { title: "Account", items: [
-    { id: "account", label: "Account Settings", to: "/customer/account", icon: Settings },
+    { id: "account", label: "Account Settings", to: "/customer/settings", icon: Settings },
   ] },
 ];
 
@@ -76,7 +75,7 @@ function customerPageTitle(pathname: string) {
 }
 
 export function CustomerPortalHeader({ unreadCount = 0, title, leading, createHref }: { unreadCount?: number; title?: string; leading?: ReactNode; createHref?: string }) {
-  return <PortalHeaderFrame brandHref="/" section="Workspace" sectionHref="/customer/dashboard" title={title} leading={leading} actions={<><PortalPageSearch items={customerSearchItems}/><GlowToggle /><ThemeToggle /><Link aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ""}`} className="portal-circle" to="/customer/notifications" title="Notifications">
+  return <PortalHeaderFrame brandHref="/" section="Workspace" sectionHref="/customer/dashboard" title={title} leading={leading} actions={<><PortalPageSearch items={customerSearchItems}/><ThemeToggle /><Link aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ""}`} className="portal-circle" to="/customer/notifications" title="Notifications">
       <Bell aria-hidden="true" size={18} />
       {unreadCount > 0 && <span aria-hidden="true" className="portal-circle-dot"/>}
       {unreadCount > 0 && <span className="sr-only">{unreadCount}</span>}
@@ -142,6 +141,12 @@ export function CustomerPortalLayout() {
   const [notificationsError, setNotificationsError] = useState<string>();
   const [loading, setLoading] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [drawerVisible, setDrawerVisible] = useState(false);
+  useEffect(() => {
+    if (mobileOpen) { setDrawerVisible(true); return; }
+    const timer = window.setTimeout(() => setDrawerVisible(false), 220);
+    return () => window.clearTimeout(timer);
+  }, [mobileOpen]);
   const [sidebarCollapsed, toggleSidebar] = usePortalSidebarCollapsed();
   const desktopSidebarRef = useRef<HTMLElement>(null);
   const [signOutError, setSignOutError] = useState<string>();
@@ -341,7 +346,7 @@ export function CustomerPortalLayout() {
         <aside aria-label="Customer sidebar" className={portalSidebarClassName(sidebarCollapsed)} id="customer-sidebar" ref={desktopSidebarRef}>
           <PortalSidebarBrand href="/"/>
           <div className="portal-sidebar-scroll"><CustomerPortalNavigation pathname={location.pathname} unreadCount={unreadCount} collapsed={sidebarCollapsed} onSignOut={requestSignOut} signOutError={signOutError}/></div>
-          <div className="portal-sidebar-foot"><Link className="portal-user hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring" data-tip="Account settings" to="/customer/account"><span aria-hidden="true" className="portal-avatar">{portalInitials(auth.customer?.displayName || auth.customer?.email)}</span><span className="grid min-w-0"><span className="truncate text-[13px] font-semibold text-foreground">{(auth.customer?.displayName || auth.customer?.email) ?? "Your account"}</span><span className="text-xs text-muted-foreground">Account settings</span></span></Link></div>
+          <div className="portal-sidebar-foot"><Link className="portal-user hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring" data-tip="Account settings" to="/customer/settings"><span aria-hidden="true" className="portal-avatar">{portalInitials(auth.customer?.displayName || auth.customer?.email)}</span><span className="grid min-w-0"><span className="truncate text-[13px] font-semibold text-foreground">{(auth.customer?.displayName || auth.customer?.email) ?? "Your account"}</span><span className="text-xs text-muted-foreground">Account settings</span></span></Link></div>
           <PortalSidebarTooltips collapsed={sidebarCollapsed} containerRef={desktopSidebarRef}/>
         </aside>
         <div className="portal-content">
@@ -350,7 +355,7 @@ export function CustomerPortalLayout() {
           <CustomerPortalTabBar menuOpen={mobileOpen} menuRef={tabMenuRef} onOpenMenu={() => openDrawer({ currentTarget: tabMenuRef.current! })} pathname={location.pathname} unreadSupport={supportNew} />
         </div>
       </div>
-      {mobileOpen && <div className="fixed inset-0 z-50 lg:hidden"><button aria-label="Close customer navigation" className="absolute inset-0 bg-[#0c1918]/45 backdrop-blur-[4px]" onClick={() => setMobileOpen(false)} type="button"/><div aria-label="Customer navigation menu" aria-modal="true" className="portal-drawer" id="customer-navigation-drawer" onKeyDown={(event) => {
+      {drawerVisible && <div className="portal-drawer-layer fixed inset-0 z-50 lg:hidden" data-open={mobileOpen} inert={!mobileOpen}><button aria-label="Close customer navigation" className="portal-drawer-backdrop absolute inset-0 bg-black/45 backdrop-blur-[4px]" onClick={() => setMobileOpen(false)} type="button"/><div aria-label="Customer navigation menu" aria-modal="true" className="portal-drawer" id="customer-navigation-drawer" onKeyDown={(event) => {
         if (event.key === "Escape") { event.preventDefault(); setMobileOpen(false); return; }
         if (event.key !== "Tab") return;
         const focusable = [...(drawerRef.current?.querySelectorAll<HTMLElement>('a[href],button:not([disabled]),[tabindex]:not([tabindex="-1"])') ?? [])];

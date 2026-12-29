@@ -11,6 +11,11 @@ import { useSlidingMarker } from "./useSlidingMarker";
 const DEFAULT_SHOWCASE = { back: "restaurant-heritage", front: "cafe-heritage", phone: "personal-portfolio" } as const;
 const SLIDE_MS = 2700;
 const FACT_ICONS = [Asterisk, Command, Banknote, Check] as const;
+const SHORT_FACTS: Readonly<Record<string, string>> = {
+  "Free Essential plan": "Free plan",
+  "No coding needed": "No code",
+  "Pay in ETB with CBE or telebirr": "Pay in ETB",
+};
 
 export type ResolvedTemplateFrame = { templateId: string; screenshot: TemplateScreenshot; ref: HomepageTemplateRef; name: string };
 /**
@@ -108,7 +113,7 @@ export function HomeHero({ hero, visibleIds, isShown }: { hero: ResolvedHomepage
       </div>
       <HeroCanvas hero={hero} slides={slides} />
       <div className="lp-strip">
-        {hero.facts.length > 0 && <ul>{hero.facts.map((fact, index) => <li key={fact}><span aria-hidden="true"><Icon className="lp-i-18" icon={FACT_ICONS[index] ?? Check} /></span>{fact}</li>)}</ul>}
+        {hero.facts.length > 0 && <ul>{hero.facts.map((fact, index) => <li key={fact}><span aria-hidden="true"><Icon className="lp-i-18" icon={FACT_ICONS[index] ?? Check} /></span>{SHORT_FACTS[fact] ? <><b className="lp-fact-long">{fact}</b><b className="lp-fact-short">{SHORT_FACTS[fact]}</b></> : fact}</li>)}</ul>}
         {isShown("#how-it-works") && <a href="#how-it-works">How it works<span aria-hidden="true"><Icon icon={ArrowDown} /></span></a>}
       </div>
     </div>

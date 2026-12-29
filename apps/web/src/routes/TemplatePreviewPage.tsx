@@ -528,7 +528,7 @@ function TemplatePreviewPageContent() {
 
   return <div className="template-gallery marketing-home template-preview-page">
     <header className="template-preview-site-header">
-      <Link className="template-gallery-brand" state={TEMPLATES_SECTION_STATE} to="/"><BrandPetals /><span>Ethio Sites</span></Link>
+      <Link className="template-gallery-brand" state={TEMPLATES_SECTION_STATE} to="/"><BrandPetals /><span>Habesha Sites</span></Link>
       <Link className="template-preview-back" state={TEMPLATES_SECTION_STATE} to="/"><ArrowLeft aria-hidden="true" size={15} /> All templates</Link>
     </header>
     <TemplatePreviewToolbar template={activeTemplate} templates={switchTemplates} paletteId={paletteId} onTemplateChange={(target) => applyTemplate(target, true)} onPaletteChange={changePalette} showPalette={activeTemplate.category !== "e-commerce"} onGetTemplate={getThisTemplate} />

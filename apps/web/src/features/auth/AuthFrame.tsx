@@ -7,14 +7,14 @@ import { templateScreenshot } from "@/features/marketing/home/homeAssets";
 import "@/styles/authPages.css";
 
 export function AuthLogo() {
-  return <Link aria-label="Ethio Sites home" className="au-logo" to="/"><BrandPetals className="au-petals" />Ethio Sites</Link>;
+  return <Link aria-label="Habesha Sites home" className="au-logo" to="/"><BrandPetals className="au-petals" />Habesha Sites</Link>;
 }
 
 /** The picture beside the form: a headline, a photo and a phone showing a real template. */
 export function AuthAside({ title = "Your business.", line = "Your way.", templateId = "cafe-heritage" }: { title?: string; line?: string; templateId?: string }) {
   const phone = templateScreenshot(templateId, "mobile") ?? templateScreenshot("cafe-heritage", "mobile");
   return (
-    <aside aria-label="About Ethio Sites" className="au-aside">
+    <aside aria-label="About Habesha Sites" className="au-aside">
       <div aria-hidden="true" className="au-aside-photo"><img alt="" decoding="async" src="/assets/brand/buna.jpg" /></div>
       <p className="au-aside-title">{title}<span>{line}</span></p>
       {phone && <div aria-hidden="true" className="au-aside-phone"><img alt="" decoding="async" height={phone.height} src={phone.src} width={phone.width} /></div>}
@@ -35,7 +35,7 @@ export function AuthFrame({ action, aside, labelledBy, children }: { action?: Re
         <section aria-labelledby={labelledBy} className="au-panel"><div className="au-wrap">{children}</div></section>
         {aside ?? <AuthAside />}
       </div>
-      <footer className="au-foot"><span>© {new Date().getFullYear()} Ethio Sites</span><Link className="au-link" to="/">Back to home</Link></footer>
+      <footer className="au-foot"><span>© {new Date().getFullYear()} Habesha Sites</span><Link className="au-link" to="/">Back to home</Link></footer>
     </div>
   );
 }

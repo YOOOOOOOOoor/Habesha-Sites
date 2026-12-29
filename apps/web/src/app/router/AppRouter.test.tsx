@@ -1,4 +1,4 @@
-import assert from "node:assert/strict";
+﻿import assert from "node:assert/strict";
 import fs from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createElement, type ReactNode } from "react";
@@ -42,13 +42,14 @@ test("root route renders customer entry points without promoting administrator s
   const shell = await readFile(new URL("../../../index.html", import.meta.url), "utf8");
   assert.match(routes, /<Route index element=\{<HomePage \/>\}\s*\/>/u);
   const html = render(createElement(HomePage), "/", "unauthenticated");
-  assert.match(html, /Your business online/);
+  assert.match(html, /Build a website for/);
+  assert.doesNotMatch(html, /data-glow-switch|Switch to (?:light|dark) mode|Ethio Sites/iu);
   assert.match(html, /href="\/register"/);
   assert.match(html, /href="\/login"/);
   assert.doesNotMatch(html, /href="\/site\/demo-cafe"/);
   assert.match(html, /Loading current plan features/u);
   assert.match(html, /Common <span class="lp-serif">questions\.<\/span>/u);
-  assert.match(html, /<title>Ethio Sites — Websites for Ethiopian businesses<\/title>/u);
+  assert.match(html, /<title>Habesha Sites â€” Websites for Ethiopian businesses<\/title>/u);
   assert.doesNotMatch(html, /Ethio Websites/u);
   assert.doesNotMatch(html, /No published customer examples are available to show yet/u);
   assert.doesNotMatch(html, /id="examples-heading"/u);
@@ -180,7 +181,7 @@ test("customer registration/login routes and separate administrator login are de
   assert.match(routes, /path="customer\/onboarding" element=\{<CustomerOnboardingPage \/>\}/u);
   assert.match(routes, /path="customer\/dashboard" element=\{<CustomerDashboardPage \/>\}/u);
   assert.match(routes, /path="customer\/account" element=\{<CustomerAccountPage \/>\}/u);
-  assert.match(routes, /path="customer\/settings" element=\{<CustomerAccountPage \/>\}/u);
+  assert.match(routes, /path="customer\/settings" element=\{<CustomerAccountPage showAppearance \/>\}/u);
   assert.match(routes, /path="customer\/subscription" element=\{<CustomerSubscriptionPage \/>\}/u);
   assert.doesNotMatch(routes, /path="customers\/new"/u);
   assert.match(routes, /path="customer\/invitations" element=\{<CustomerInvitationPage \/>\}/u);
@@ -299,7 +300,7 @@ test("admin website creation reviews an unassigned draft and reports duplicate s
 
 test("customer portal header contains only brand and notifications", () => {
   const html = render(createElement(CustomerPortalHeader, { unreadCount: 3 }), "/customer/dashboard");
-  assert.match(html, /Ethio Sites/u);
+  assert.match(html, /Habesha Sites/u);
   assert.match(html, /href="\/customer\/notifications"/u);
   assert.match(html, /3/u);
   assert.doesNotMatch(html, /Support|Account Settings/u);
@@ -349,18 +350,18 @@ test("customer support page uses the shared content area and has a clear inbox e
   const portal: CustomerPortalState = { needsFirstWebsite: false, notifications: [], unreadSupport: false, loading: false, retry() {}, refreshNotifications: async () => {} };
   const html = render(createElement(CustomerPortalContext.Provider, { value: portal }, createElement(CustomerSupportPage)), "/customer/support");
   assert.match(html, /Support Center/u);
-  assert.match(html, /Get help from the Ethio Sites team/u);
+  assert.match(html, /Get help from the Habesha Sites team/u);
   assert.match(html, /New request/u);
   assert.match(html, /Your requests/u);
   assert.match(html, /Loading requests/u);
   assert.doesNotMatch(html, /href="\/customer\/dashboard"/u);
 });
 
-test("customer reviews is a read-only overview that distinguishes website reviews and saved testimonials", () => {
+test("customer reviews is a read-only overview of website reviews", () => {
   const portal = { notifications: [], unreadSupport: false, loading: false, retry() {}, refreshNotifications: async () => {}, entitlements: { features: [{ key: "customer_reviews", value: true }] }, dashboard: { websites: [] } } as unknown as CustomerPortalState;
   const html = render(createElement(CustomerPortalContext.Provider, { value: portal }, createElement(CustomerReviewsPage)), "/customer/reviews");
   assert.match(html, /Visitor reviews/u);
-  assert.match(html, /Saved testimonials/u);
+  assert.doesNotMatch(html, /Saved testimonials/u);
   assert.doesNotMatch(html, /Add a review|Customer name|Rating<select|Photo \(optional\)|Delete/u);
 });
 
@@ -476,7 +477,7 @@ test("/admin/login and admin pages for visitors show the normal not-found page, 
   const adminLogin = render(createElement(AppRoutes), "/gentesyor/login", "unauthenticated", "unauthenticated");
   assert.match(adminLogin, /id="admin-email"/u);
   assert.match(adminLogin, /id="admin-password"/u);
-  assert.doesNotMatch(adminLogin, /Continue with Google|Ethio Sites home|Create an account/u, "plain administrator sign-in: no Google, no marketing");
+  assert.doesNotMatch(adminLogin, /Continue with Google|Habesha Sites home|Create an account/u, "plain administrator sign-in: no Google, no marketing");
 });
 
 test("no public page or link points at the administrator sign-in path", async () => {
@@ -508,7 +509,7 @@ test("the Continue with Google button shows only when the server offers Google s
 test("Google sign-in errors returned to /login read as friendly messages", () => {
   const html = render(createElement(CustomerAuthPage, { mode: "login", initialProviders: { google: true } }), "/login?error=google_unverified", "unauthenticated");
   assert.match(html, /role="alert"/u);
-  assert.match(html, /email address isn’t verified/u);
+  assert.match(html, /email address isnâ€™t verified/u);
   for (const [code, text] of [["google_cancelled", /cancelled/u], ["google_suspended", /suspended/u], ["unknown_code", /could not be completed/u]] as const) {
     assert.match(googleSignInErrorMessage(`?error=${code}`) ?? "", text, code);
   }
@@ -528,3 +529,5 @@ test("customer sign-in forms are labelled, validate each field, and offer a pass
   assert.deepEqual(validateCustomerAuthFields("login", { displayName: "", email: "a@b.co", password: "" }), { password: "Enter your password." });
   assert.deepEqual(validateCustomerAuthFields("login", { displayName: "", email: "a@b.co", password: "x" }), {});
 });
+
+

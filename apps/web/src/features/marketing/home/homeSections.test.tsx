@@ -32,6 +32,9 @@ test("pricing shows the configured plans and features and never invents prices",
   assert.doesNotMatch(html, /website_limit|gallery_image_limit|remove_branding/u);
   assert.equal((html.match(/<article class="lp-plan/gu) ?? []).length, 3);
   assert.match(html, /class="lp-plan lp-full"/u, "the last plan is the highlighted one");
+  assert.equal((html.match(/class="lp-plan-more"/gu) ?? []).length, 3, "every plan exposes a full feature list control");
+  assert.match(html, /aria-label="See more about Basic"/u);
+  assert.match(html, /<dialog class="lp-plan-detail"[^>]*aria-labelledby="lp-detail-title"/u);
   assert.match(html, /\(not included\)/u, "excluded features are announced");
 });
 
@@ -138,8 +141,8 @@ test("pricing by website type: picker, type prices, the one-category line, and s
   const html = inRouter(createElement(HomePricing, { content: content.pricing, information: configured, loading: false, onRetry: () => undefined, accountStatus: "unauthenticated", websiteTypes: types }));
   assert.match(html, /What are you building\?/u);
   assert.match(html, /role="radio"[^>]*aria-checked="true"|aria-checked="true"[^>]*role="radio"/u);
-  assert.match(html, /You choose one category when you create your account\./u);
-  assert.match(html, /Showing prices for <b>Restaurant<\/b>/u);
+  assert.match(html, /Pricing varies by category/u);
+  assert.match(html, /Showing <b>Restaurant<\/b> plans/u);
   assert.match(html, /150/u);
   assert.match(html, /save 17%/u);
   assert.match(html, /confirm Restaurant as your website type/u);

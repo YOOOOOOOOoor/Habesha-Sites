@@ -5,7 +5,7 @@ import { Link } from "react-router";
  * Top bar of the portal content column: mobile menu and brand on small screens,
  * a section / page breadcrumb on desktop, and page-wide actions on the right.
  */
-export function PortalHeaderFrame({ brandHref, brandLabel = "Ethio Sites", section, sectionHref, title, leading, actions }: {
+export function PortalHeaderFrame({ brandHref, brandLabel = "Habesha Sites", section, sectionHref, title, leading, actions }: {
   brandHref: string; brandLabel?: string; section?: string; sectionHref?: string; title?: string; leading?: ReactNode; actions: ReactNode;
 }) {
   return <header className="portal-topbar">
@@ -24,7 +24,7 @@ export function PortalHeaderFrame({ brandHref, brandLabel = "Ethio Sites", secti
 }
 
 /** Brand block at the top of a portal sidebar. The name fades out in the icon rail. */
-export function PortalSidebarBrand({ href, label = "Ethio Sites" }: { href: string; label?: string }) {
+export function PortalSidebarBrand({ href, label = "Habesha Sites" }: { href: string; label?: string }) {
   return <div className="portal-brand">
     <Link aria-label={`${label} home`} className="portal-brand-link" data-tip={label} to={href}>
       <PortalBrandMark/>
@@ -33,7 +33,7 @@ export function PortalSidebarBrand({ href, label = "Ethio Sites" }: { href: stri
   </div>;
 }
 
-/** The four-petal Ethio Sites mark. Its colour comes from the text colour of .portal-brand-mark. */
+/** The four-petal Habesha Sites mark. Its colour comes from the text colour of .portal-brand-mark. */
 export function BrandPetals({ className }: { className?: string }) {
   return <svg aria-hidden="true" className={className} fill="currentColor" focusable="false" viewBox="0 0 40 40">{[0, 90, 180, 270].map((turn) => <path d="M20 19C-3 18 3 1 13 3Q21 4 20 19" key={turn} transform={`rotate(${turn} 20 20)`}/>)}</svg>;
 }

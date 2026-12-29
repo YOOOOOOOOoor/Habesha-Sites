@@ -8,8 +8,8 @@ let current: boolean | undefined;
 
 function readGlow(): boolean {
   if (current === undefined) {
-    try { current = localStorage.getItem(STORAGE_KEY) !== "off"; }
-    catch { current = true; }
+    try { current = localStorage.getItem(STORAGE_KEY) === "on"; }
+    catch { current = false; }
   }
   return current;
 }
@@ -27,7 +27,7 @@ function subscribe(listener: () => void) {
   return () => { listeners.delete(listener); window.removeEventListener("storage", onStorage); };
 }
 
-/** Whether the light is on. The server always renders it as on; the saved choice is read after hydration. */
+/** Whether the light is on. The server always renders it as off; the saved choice is read after hydration. */
 export function useGlow(): boolean {
-  return useSyncExternalStore(subscribe, readGlow, () => true);
+  return useSyncExternalStore(subscribe, readGlow, () => false);
 }

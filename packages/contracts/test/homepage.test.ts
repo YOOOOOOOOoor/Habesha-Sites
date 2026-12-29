@@ -6,6 +6,21 @@ test("homepage defaults match the structured public editing contract",()=>{
   assert.equal(HomepageContentSchema.safeParse(DEFAULT_HOMEPAGE_CONTENT).success,true);
 });
 
+test("homepage copy stays concise for the hero, steps and pricing",()=>{
+  assert.equal(DEFAULT_HOMEPAGE_CONTENT.hero.heading,"Build a website for your business.");
+  assert.equal(DEFAULT_HOMEPAGE_CONTENT.hero.description,"Choose a template, make it yours, and go live. No coding needed.");
+  assert.deepEqual(DEFAULT_HOMEPAGE_CONTENT.steps.items.map(({title,description})=>[title,description]),[
+    ["Create an account","Sign up in seconds."],
+    ["Choose a template","Find a design for your business."],
+    ["Make it yours","Add your content and photos."],
+    ["Publish","Take your website live."],
+  ]);
+  assert.equal(DEFAULT_HOMEPAGE_CONTENT.pricing.description,"Compare plans and prices for your business.");
+  const saved = structuredClone(DEFAULT_HOMEPAGE_CONTENT) as HomepageContent;
+  saved.pricing.description = "Start free. Upgrade when you need more websites, visitor analytics or your own branding. Pay in birr by CBE transfer or telebirr.";
+  assert.equal(resolveHomepageContent(saved).pricing.description, DEFAULT_HOMEPAGE_CONTENT.pricing.description);
+});
+
 test("homepage contact values accept optional international phone formats and validate email and HTTPS links",()=>{
   const value=structuredClone(DEFAULT_HOMEPAGE_CONTENT);
   value.contact.phone="+251 (11) 555-0100";
@@ -91,7 +106,10 @@ test("migration repairs an unreadable section instead of failing the page", () =
 test("resolved v1 content renders with v2 fields filled and the old last-word accent", () => {
   const v1 = HomepageContentSchema.parse({ ...LEGACY_HOMEPAGE_CONTENT_V1, demo: { templateId: "modern-editorial" } });
   const resolved = resolveHomepageContent(v1);
-  assert.equal(resolved.hero.headingAccent, "simply.");
+  assert.equal(resolved.hero.headingAccent, "your business.");
+  assert.equal(resolved.hero.heading, "Build a website for your business.");
+  assert.equal(resolved.hero.description, "Choose a template, make it yours, and go live. No coding needed.");
+  assert.deepEqual(resolved.steps.items.map(({title,description})=>[title,description]), DEFAULT_HOMEPAGE_CONTENT.steps.items.map(({title,description})=>[title,description]));
   assert.equal(resolved.features.headingAccent, "approachable.");
   assert.equal(resolved.cta.headingAccent, "starts here.");
   assert.ok(sameJsonValue(resolved.trust, DEFAULT_HOMEPAGE_CONTENT.trust));
@@ -101,7 +119,7 @@ test("resolved v1 content renders with v2 fields filled and the old last-word ac
   assert.equal(resolvedDefaults.examples.headingAccent, "your kind of business.");
 });
 
-test("stale accents are tolerated and never shown twice, images stay on approved paths, and v2 text uses the Ethio Sites name", () => {
+test("stale accents are tolerated and never shown twice, images stay on approved paths, and v2 text uses the Habesha Sites name", () => {
   const value = structuredClone(DEFAULT_HOMEPAGE_CONTENT) as HomepageContent;
   // The v1 editor saves a whole section back with its stored accent; editing the heading must not block the save.
   const edited = { ...value, hero: { ...value.hero, heading: "A new public headline" }, cta: { ...value.cta!, headingAccent: "nope" } };
@@ -117,7 +135,7 @@ test("stale accents are tolerated and never shown twice, images stay on approved
   assert.equal(HomepageContentSchema.safeParse({ ...value, trust: { ...value.trust!, image: { src: "/media/8fb26f31-7f6c-4da7-8e1d-e37f19fb0810", alt: "", decorative: false } } }).success, false, "a meaningful image needs alt text");
   assert.equal(HomepageContentSchema.safeParse({ ...value, trust: { ...value.trust!, image: { src: "/media/8fb26f31-7f6c-4da7-8e1d-e37f19fb0810", alt: "Bakery counter", decorative: false } } }).success, true);
   assert.equal(HomepageContentSchema.safeParse({ ...value, hero: { ...value.hero, showcase: { ...value.hero.showcase!, back: { templateId: "../x", alt: "", decorative: true } } } }).success, false);
-  assert.doesNotMatch(JSON.stringify(DEFAULT_HOMEPAGE_CONTENT), /Habesha|Ethio Websites/u);
+  assert.doesNotMatch(JSON.stringify(DEFAULT_HOMEPAGE_CONTENT), /Ethio (?:Sites|Websites)/u);
 });
 
 test("homepage buttons saved with the old /customer sign-in paths read as /register and /login", () => {

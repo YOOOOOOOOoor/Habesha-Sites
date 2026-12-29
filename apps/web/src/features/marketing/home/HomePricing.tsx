@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router";
 import { Check, Minus } from "lucide-react";
 import { ACCOUNT_CATEGORY_LABELS, AccountCategoryKeySchema, type AccountCategoryKey, type PlanEntitlementFeatureKey, type PublicPlanInformation, type ResolvedHomepageContent, type WebsiteTypePrices } from "@habesha/contracts";
@@ -78,12 +78,23 @@ export function HomePricing({ content, information, loading, error, onRetry, acc
 }) {
   const [period, setPeriod] = useState<Period>("monthly");
   const [websiteType, setWebsiteType] = useState<AccountCategoryKey>("restaurant");
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [detailKey, setDetailKey] = useState("");
   const plans = information?.plans ?? [];
   const selectedType = websiteTypes?.find((type) => type.categoryKey === websiteType);
   const shown: PublicPlanInformation | undefined = information && selectedType ? { ...information, pricing: typeCatalogPricing(information.pricing ?? [], selectedType) } : information;
   const hasPrices = Boolean(shown?.pricing?.length);
   const yearlySaving = bestYearlySaving(shown?.pricing ?? [], plans.map((plan) => plan.planKey));
   const typeLabel = selectedType ? ACCOUNT_CATEGORY_LABELS[selectedType.categoryKey] : undefined;
+  const detailPlan = plans.find(plan => plan.planKey === detailKey);
+  const labels = new Map(information?.features.map(feature => [feature.key, feature.label]));
+  function features(plan: typeof plans[number]) {
+    return plan.features.flatMap(entry => {
+      const label = labels.get(entry.key);
+      return label ? [{ ...featureLine(label, entry.key, entry.value), key: entry.key,
+        differs: plans.some(other => other.features.find(feature => feature.key === entry.key)?.value !== entry.value) }] : [];
+    });
+  }
   return <section aria-labelledby="price-title" className="lp-wrap lp-sec lp-pricing" id="pricing" tabIndex={-1}>
     <div>
       <div className="lp-head">
@@ -97,7 +108,7 @@ export function HomePricing({ content, information, loading, error, onRetry, acc
           <button aria-pressed={period === "monthly"} onClick={() => setPeriod("monthly")} type="button">Monthly</button>
           <button aria-pressed={period === "annual"} onClick={() => setPeriod("annual")} type="button">Annual{yearlySaving && <span className="lp-save"> save {yearlySaving}%</span>}</button>
         </div>}
-        {typeLabel && plans.length > 0 && <div className="lp-type-note"><p>Prices depend on the type of website you build. Showing prices for <b>{typeLabel}</b>.</p><p>You choose one category when you create your account.</p></div>}
+        {typeLabel && plans.length > 0 && <div className="lp-type-note"><p>Showing <b>{typeLabel}</b> plans. Pricing varies by category.</p></div>}
       </div>
       {loading && <p className="lp-price-state" role="status">Loading current plan features…</p>}
       {!loading && error && <div className="lp-price-state" role="alert"><p>{error}</p><button className="lp-btn lp-btn-outline" onClick={onRetry} type="button">Try again</button></div>}
@@ -107,6 +118,8 @@ export function HomePricing({ content, information, loading, error, onRetry, acc
           const highlighted = index === plans.length - 1 && plans.length > 1;
           const prices = planPrices(shown!, plan.planKey, period);
           const saving = planYearlySaving(shown?.pricing ?? [], plan.planKey);
+          const lines = features(plan);
+          const highlights = lines.filter(line => line.included).sort((a, b) => Number(b.differs) - Number(a.differs)).slice(0, 3);
           return <article className={`lp-plan${highlighted ? " lp-full" : ""}`} key={plan.planKey}>
             <div><h3 className="lp-pname">{plan.displayName}</h3>{!plan.isActive && <div className="lp-pdesc">Not currently available</div>}</div>
             {prices.length > 0
@@ -119,15 +132,16 @@ export function HomePricing({ content, information, loading, error, onRetry, acc
                 : accountStatus === "loading"
                   ? <span aria-hidden="true" className="lp-btn lp-btn-placeholder" />
                   : <><Link className={`lp-btn ${highlighted ? "lp-btn-ink" : "lp-btn-outline"}`} state={selectedType ? { websiteType: selectedType.categoryKey } : undefined} to="/register">Get started</Link>{typeLabel && <p className="lp-plan-next">Next: create your account and confirm {typeLabel} as your website type.</p>}</>}
-            <ul>{plan.features.map((entry) => {
-              const definition = information!.features.find((feature) => feature.key === entry.key);
-              if (!definition) return null;
-              const line = featureLine(definition.label, entry.key, entry.value);
-              return <li className={line.included ? undefined : "lp-excluded"} key={entry.key}><Icon icon={line.included ? Check : Minus} /><span>{line.text}{!line.included && <span className="lp-sr-only"> (not included)</span>}</span></li>;
-            })}</ul>
+            <ul>{lines.map(line => <li key={line.key} data-summary={highlights.includes(line) || undefined} className={line.included ? undefined : "lp-excluded"}><Icon icon={line.included ? Check : Minus} /><span>{line.text}{!line.included && <span className="lp-sr-only"> (not included)</span>}</span></li>)}</ul>
+            <button className="lp-plan-more" aria-label={`See more about ${plan.displayName}`} onClick={() => { setDetailKey(plan.planKey); dialog.current?.showModal(); }} type="button">See more</button>
           </article>;
         })}
       </div>}
+      <dialog className="lp-plan-detail" ref={dialog} aria-labelledby="lp-detail-title">
+        <h3 id="lp-detail-title">{detailPlan?.displayName}</h3>
+        {detailPlan && <ul>{features(detailPlan).map(line => <li key={line.key}>{line.text}{!line.included && " (not included)"}</li>)}</ul>}
+        <form method="dialog"><button className="lp-btn lp-btn-outline">Close</button></form>
+      </dialog>
       <p className="lp-price-note">{content.explanatoryText}{plans.some((plan) => plan.isActive) && accountStatus === "unauthenticated" ? " New accounts start on the default plan; Get started does not choose or pay for a plan." : ""}</p>
     </div>
   </section>;

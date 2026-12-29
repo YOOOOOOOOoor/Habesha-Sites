@@ -6,8 +6,6 @@ import { useAuth } from "@/app/providers/AuthProvider";
 import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer";
 import type { ResolvedHomepageContent } from "@habesha/contracts";
 import { BrandPetals } from "@/components/PortalHeaderFrame";
-import { GlowToggle } from "@/components/GlowToggle";
-import { ThemeToggle } from "@/components/ThemeToggle";
 import { useSlidingMarker } from "./useSlidingMarker";
 import { Icon, sectionHref, TemplatesSectionLink } from "./homeUi";
 import { TEMPLATES_SECTION_HASHES } from "@/features/marketing/marketingNavigation";
@@ -89,20 +87,18 @@ export function MarketingSiteHeader({ onHomepage, visibility, solid = !onHomepag
 
   return <header className={`lp-site-head${scrolled ? " lp-scrolled" : ""}`}>
     <div className="lp-head-bar">
-      <a className="lp-logo" href={onHomepage ? "#top" : "/"}><BrandPetals className="lp-petals" />Ethio Sites</a>
+      <a className="lp-logo" href={onHomepage ? "#top" : "/"}><BrandPetals className="lp-petals" />Habesha Sites</a>
       <nav aria-label="Main navigation" className="lp-site-nav" ref={navRef}>
         <span aria-hidden="true" className="lp-marker" ref={markerRef} />
         {links.map((link) => TEMPLATES_SECTION_HASHES.includes(link.hash) ? <TemplatesSectionLink current={current === link.hash} key={link.hash}>{link.label}</TemplatesSectionLink> : <a aria-current={current === link.hash ? "location" : undefined} href={sectionHref(link.hash, onHomepage)} key={link.hash}>{link.label}</a>)}
       </nav>
-      <GlowToggle className="lp-theme" />
-      <ThemeToggle className="lp-theme" />
       {/* Kept invisible (not absent) while the session is checked, so the header does not shift. */}
       <span className="lp-account" data-pending={status === "loading" ? "true" : undefined}>{status !== "loading" && account}</span>
       <Drawer modal onOpenChange={setMenuOpen} open={menuOpen} swipeDirection="right">
         <DrawerTrigger render={<button aria-label="Open menu" className="lp-menu-btn" type="button"><Icon icon={Menu} /></button>} />
         <DrawerContent className="lp-sheet">
           <DrawerHeader>
-            <div><DrawerTitle><BrandPetals className="lp-petals" />Ethio Sites</DrawerTitle><DrawerDescription className="lp-sr-only">Site navigation</DrawerDescription></div>
+            <div><DrawerTitle><BrandPetals className="lp-petals" />Habesha Sites</DrawerTitle><DrawerDescription className="lp-sr-only">Site navigation</DrawerDescription></div>
             <DrawerClose render={<button aria-label="Close menu" className="lp-drawer-close" type="button"><X aria-hidden="true" size={19} /></button>} />
           </DrawerHeader>
           <nav aria-label="Site navigation" className="lp-drawer-nav">

@@ -30,7 +30,7 @@ export const templateEditorConfigurations: Readonly<Record<TemplateCategory, Tem
     category: "personal",
     label: "Personal",
     family: "personal-shared-v1",
-    sections: ["identity", "navigation", "hero", "biography", "skills", "experience", "projects", "services", "testimonials", "contact", "social", "seo"],
+    sections: ["identity", "navigation", "hero", "biography", "skills", "experience", "projects", "services", "contact", "social", "seo"],
     available: false,
   },
   "furniture-interior": {

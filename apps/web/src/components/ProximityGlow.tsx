@@ -95,6 +95,7 @@ export function ProximityGlow() {
     const stop = new AbortController();
     const passive = { passive: true, signal: stop.signal } as const;
     let timer = 0;
+    let settle = 0;
     let watcher: MutationObserver | undefined;
 
     if (hasPointer) {
@@ -124,7 +125,6 @@ export function ProximityGlow() {
       window.addEventListener("scroll", queue, { ...passive, capture: true });
       window.addEventListener("resize", queue, passive);
       // A new page or freshly loaded content changes what is under the light without any scrolling.
-      let settle = 0;
       watcher = new MutationObserver(() => { window.clearTimeout(settle); settle = window.setTimeout(() => { foundAt = 0; queue(); }, 250); });
       watcher.observe(document.body, { childList: true, subtree: true });
       queue();
@@ -132,9 +132,13 @@ export function ProximityGlow() {
     return () => {
       stop.abort();
       watcher?.disconnect();
+      window.clearTimeout(settle);
       window.clearTimeout(timer);
       if (frame) cancelAnimationFrame(frame);
-      [...lit].forEach(fade);
+      document.querySelectorAll<HTMLElement>("[data-glow]").forEach((board) => {
+        delete board.dataset.glow;
+        for (const key of ["--glow-x", "--glow-y", "--glow-near"]) board.style.removeProperty(key);
+      });
     };
   }, [on]);
   return null;

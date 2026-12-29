@@ -70,7 +70,7 @@ export function AdminLoginPage() {
       <ThemeToggle className="au-theme" />
       <section aria-labelledby="admin-login-heading" className="au-panel">
         <div className="au-wrap">
-          <p className="au-admin-name"><BrandPetals className="au-petals" />Ethio Sites administration</p>
+          <p className="au-admin-name"><BrandPetals className="au-petals" />Habesha Sites administration</p>
           <h1 className="au-title" id="admin-login-heading">Sign in.</h1>
           <div className="au-stack">
           <form aria-busy={busy} className="au-form" noValidate onSubmit={(event) => void onSubmit(event)}>

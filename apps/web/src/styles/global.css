@@ -2,58 +2,55 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* "Prism" platform tokens: a soft sky-to-sand canvas, white rounded surfaces, ink text, blue accents and
-   yellow actions. Admin, customer and sign-in screens read these, in light and dark. The public homepage has
-   its own scope (marketingHome.css), and published customer websites use their own template palettes and never
-   read these tokens. "brass" is the historical name of the accent; it is now blue. */
+/* Shared platform tokens. Customer website palettes are scoped below. */
 :root {
   color-scheme: light;
   --habesha-global-css-ready: 1;
   /* Brand constants, also used by the public marketing scope. */
-  --brand-black: #1C1A17;
+  --brand-black: #18181B;
   --brand-deep-black: #141311;
-  --brand-gold: #C9A13B;
-  --brand-gold-hover: #B48E2E;
-  --brand-brass: #80621D;
+  --brand-gold: #B88A2E;
+  --brand-gold-hover: #C29640;
+  --brand-brass: #735415;
   --brand-brass-hover: #654C14;
-  --brand-brass-bright: #D9B35A;
+  --brand-brass-bright: var(--brand-gold);
   --brand-warm-white: #F7F4EE;
-  --brand-light-gray: #EFEBE3;
-  --brand-soft-gray: #E7E2D8;
-  --brand-text: #1C1A17;
-  --brand-secondary-text: #4F4A42;
-  --brand-muted-text: #6B655B;
-  --brand-border: #E4DED3;
-  --brand-control-border: #8D8679;
+  --brand-light-gray: #F4F4F5;
+  --brand-soft-gray: #E4E4E7;
+  --brand-text: #18181B;
+  --brand-secondary-text: #52525B;
+  --brand-muted-text: #62626B;
+  --brand-border: #E4E4E7;
+  --brand-control-border: #71717A;
 
-  --ink: #13151B;
+  --ink: var(--foreground);
   --canvas: linear-gradient(150deg, #DFF0E7, #FBF1D9) fixed;
   --background: #F0F2EC;
-  --surface-secondary: #F7F8F3;
-  --foreground: #13151B;                 /* 18:1 on white */
-  --secondary-foreground: #3A404C;       /* 10:1 */
+  --surface-secondary: #F4F4F5;
+  --foreground: #18181B;
+  --secondary-foreground: #52525B;
   --card: #FFFFFF;
-  --card-foreground: #13151B;
-  --popover: #FFFFFF;
-  --popover-foreground: #13151B;
-  --primary: #97E1BC;                    /* primary buttons: ink on mint, 12:1. Dark mode keeps gold. */
-  --primary-hover: #7DD6A9;
-  --primary-foreground: #131419;
-  --brass: #0B6B4F;                      /* accent text, links and icons: 6.5:1 on white */
-  --brass-strong: #0E7C5C;               /* accent fills, charts, indicators */
-  --brass-soft: #DDF4E9;
-  --highlight: #0B6B4F;                  /* count badges */
-  --highlight-foreground: #FFFFFF;
-  --muted: #EFF1EA;
-  --muted-foreground: #59625C;           /* 6.3:1 on white, 5.5:1 on the canvas */
-  --faint-foreground: #969DAA;           /* decorative only */
-  --secondary: #EFF1EA;
+  --card-foreground: var(--foreground);
+  --popover: var(--surface-secondary);
+  --popover-foreground: var(--foreground);
+  --primary: var(--brand-gold);
+  --primary-hover: var(--brand-gold-hover);
+  --primary-foreground: #18181B;
+  --brass: var(--brand-brass);
+  --brass-strong: var(--brass);
+  --brass-soft: var(--surface-secondary);
+  --highlight: var(--primary);
+  --highlight-foreground: var(--primary-foreground);
+  --muted: var(--surface-secondary);
+  --muted-foreground: #62626B;
+  --faint-foreground: var(--muted-foreground);
+  --secondary: var(--surface-secondary);
   --accent: var(--brass-soft);
-  --accent-foreground: #0A4B38;
-  --border: rgb(20 22 49 / 9%);
-  --border-strong: rgb(20 22 49 / 16%);
-  --input: rgb(20 22 49 / 24%);
-  --ring: #0B6B4F;
+  --accent-foreground: var(--foreground);
+  --border: #E4E4E7;
+  --border-strong: #A1A1AA;
+  --input: #81818A;
+  --ring: var(--brass);
   --success: #14583C;
   --success-soft: #DBF7E7;
   --warning: #87470D;
@@ -65,19 +62,19 @@
   --success-foreground: #FFFFFF;
   --warning-foreground: #FFFFFF;
   --danger-foreground: #FFFFFF;
-  --elevation-raised: 0 2px 4px rgb(17 28 46 / 2%);
-  --elevation-card: 0 2px 4px rgb(17 28 46 / 3%), 0 6px 18px -8px rgb(17 28 46 / 8%);
-  --elevation-overlay: 0 24px 60px -16px rgb(17 28 46 / 28%), 0 2px 8px rgb(17 28 46 / 6%);
+  --elevation-raised: 0 2px 4px rgb(0 0 0 / 2%);
+  --elevation-card: 0 2px 4px rgb(0 0 0 / 3%), 0 6px 18px -8px rgb(0 0 0 / 8%);
+  --elevation-overlay: 0 24px 60px -16px rgb(0 0 0 / 28%), 0 2px 8px rgb(0 0 0 / 6%);
   --chart-1: #B98100;
   --chart-2: #1B9A74;
   --chart-3: #3C93CF;
   --chart-4: #EE6A3D;
   --chart-5: #D26E8F;
-  --sidebar: #FFFFFF;
-  --nav-active: #97E1BC;
-  --nav-active-foreground: #131419;
-  --petal: #EFAE00;
-  --star: #AC5C01;
+  --sidebar: var(--card);
+  --nav-active: var(--surface-secondary);
+  --nav-active-foreground: var(--foreground);
+  --petal: var(--brand-gold);
+  --star: var(--brass);
   --tooltip: #13151B;
   --tooltip-foreground: #F7F8FA;
   /* Tailwind's rounded-md…2xl, softened for the platform. Templates get the defaults back below. */
@@ -89,34 +86,34 @@
 
 .dark {
   color-scheme: dark;
-  --ink: #F6F5EF;
+  --ink: var(--foreground);
   --canvas: #050A09;
   --background: #050A09;
-  --surface-secondary: #15201D;
-  --foreground: #F6F5EF;
-  --secondary-foreground: #D5DAD4;
-  --card: #0F1816;
-  --card-foreground: #F6F5EF;
-  --popover: #121D1A;
-  --popover-foreground: #F6F5EF;
-  --primary: #FFDB58;
-  --primary-hover: #FFCD22;
-  --primary-foreground: #131419;
-  --brass: #7FF0C8;
-  --brass-strong: #5FE6B8;
-  --brass-soft: #12352B;
-  --highlight: #7FF0C8;
-  --highlight-foreground: #06110D;
-  --muted: #1C2825;
-  --muted-foreground: #AFBAB4;
-  --faint-foreground: #98A49E;
-  --secondary: #1C2825;
+  --surface-secondary: #202024;
+  --foreground: #F5F5F5;
+  --secondary-foreground: #D4D4D8;
+  --card: #18181B;
+  --card-foreground: var(--foreground);
+  --popover: var(--surface-secondary);
+  --popover-foreground: var(--foreground);
+  --primary: var(--brand-gold);
+  --primary-hover: var(--brand-gold-hover);
+  --primary-foreground: #18181B;
+  --brass: var(--brand-gold);
+  --brass-strong: var(--brass);
+  --brass-soft: var(--surface-secondary);
+  --highlight: var(--primary);
+  --highlight-foreground: var(--primary-foreground);
+  --muted: var(--surface-secondary);
+  --muted-foreground: #A1A1AA;
+  --faint-foreground: var(--muted-foreground);
+  --secondary: var(--surface-secondary);
   --accent: var(--brass-soft);
-  --accent-foreground: #BFF7E2;
-  --border: rgb(255 255 255 / 10%);
-  --border-strong: rgb(255 255 255 / 18%);
-  --input: rgb(255 255 255 / 26%);
-  --ring: #7FF0C8;
+  --accent-foreground: var(--foreground);
+  --border: #2C2C30;
+  --border-strong: #52525B;
+  --input: #71717A;
+  --ring: var(--brass);
   --success: #A4EFD1;
   --success-soft: #0F3528;
   --warning: #FFCB91;
@@ -136,11 +133,11 @@
   --chart-3: #7CC8FF;
   --chart-4: #FF8D63;
   --chart-5: #F3A6C0;
-  --sidebar: #0B1311;
-  --nav-active: #FFFFFF;
-  --nav-active-foreground: #000000;
-  --petal: #FFDB58;
-  --star: #FFD669;
+  --sidebar: var(--card);
+  --nav-active: var(--surface-secondary);
+  --nav-active-foreground: var(--foreground);
+  --petal: var(--brand-gold);
+  --star: var(--brass);
   --tooltip: #F7F8FA;
   --tooltip-foreground: #13151B;
 }
@@ -148,7 +145,7 @@
 /* Public marketing has an independent light palette. These semantic aliases
    let existing marketing utilities use the scoped tokens without changing
    the platform theme or the isolated customer website renderer. */
-.public-marketing {
+.public-marketing:not(.public-marketing--home) {
   color-scheme: light;
   --public-background: var(--brand-warm-white);
   --public-surface: #FFFFFF;
@@ -362,7 +359,7 @@
   --color-primary: var(--primary);
   --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
-  /* Yellow fills actions only: text, borders and rings that say "primary" use the blue accent. */
+  /* Use the higher-contrast accent for text and focus indicators. */
   --text-color-primary: var(--brass);
   --border-color-primary: var(--brass);
   --ring-color-primary: var(--brass);
@@ -917,7 +914,7 @@ a {
 @media (max-width: 1023px) { .portal-toggle { display: none; } }
 .portal-circle:hover, .portal-search:hover { background: var(--brass-soft); }
 .portal-circle:focus-visible, .portal-search:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.portal-circle-dot { position: absolute; top: .4375rem; right: .4375rem; width: .5rem; height: .5rem; border-radius: 999px; background: #F6653C; box-shadow: 0 0 0 2px var(--card); }
+.portal-circle-dot { position: absolute; top: .4375rem; right: .4375rem; width: .5rem; height: .5rem; border-radius: 999px; background: var(--brand-gold); box-shadow: 0 0 0 2px var(--card); }
 .portal-search { display: inline-flex; height: 2.25rem; min-width: 2.25rem; align-items: center; justify-content: center; gap: .5rem; padding: 0; border: 1px solid var(--border); border-radius: 999px; background: var(--card); color: var(--muted-foreground); font-size: 13px; white-space: nowrap; cursor: pointer; transition: background-color .22s; }
 .portal-search :is(span, kbd) { display: none; }
 @media (min-width: 640px) { .portal-circle { width: 2.375rem; height: 2.375rem; } .portal-search { height: 2.375rem; min-width: 2.375rem; } }
@@ -963,7 +960,7 @@ a {
 .portal-nav-item > svg { flex: none; }
 .portal-nav-item:hover { background: var(--muted); }
 .portal-nav-item:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-.portal-nav-item--active, .portal-nav-item--active:hover { background: var(--nav-active); color: var(--nav-active-foreground); font-weight: 650; }
+.portal-nav-item--active, .portal-nav-item--active:hover { box-shadow: inset 3px 0 var(--brand-gold); background: var(--nav-active); color: var(--nav-active-foreground); font-weight: 650; }
 .portal-nav-label { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .portal-nav-count { display: inline-grid; min-width: 1.25rem; height: 1.25rem; flex: none; place-items: center; margin-left: auto; padding: 0 .375rem; border-radius: .5rem; background: var(--muted); color: var(--foreground); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
 .portal-nav-item--active .portal-nav-count { background: color-mix(in srgb, currentColor 20%, transparent); color: inherit; }
@@ -972,10 +969,17 @@ a {
 .portal-sidebar-foot { display: grid; flex: none; gap: .25rem; margin-top: .625rem; padding-top: .75rem; border-top: 1px solid var(--border); }
 .portal-user { display: flex; min-width: 0; align-items: center; gap: .75rem; overflow: hidden; padding: .1875rem .3125rem; border-radius: 50px; white-space: nowrap; }
 .portal-user > :not(.portal-avatar) { min-width: 0; transition: opacity .14s; }
-.portal-avatar { display: grid; width: 2.375rem; height: 2.375rem; flex: none; place-items: center; border-radius: 999px; background: #0F7A5B; color: #fff; font-size: 13px; font-weight: 700; text-transform: uppercase; }
+.portal-avatar { display: grid; width: 2.375rem; height: 2.375rem; flex: none; place-items: center; border-radius: 999px; background: var(--foreground); color: var(--card); font-size: 13px; font-weight: 700; text-transform: uppercase; }
 
 /* The drawer on phones and tablets is the same rounded card, over a dimmed page. */
 .portal-drawer { position: absolute; inset: .75rem auto .75rem .75rem; display: flex; width: min(18.125rem, calc(100vw - 4rem)); min-width: 0; flex-direction: column; overflow: hidden auto; padding: 1rem .8125rem; border: 1px solid var(--border); border-radius: 1.75rem; background: var(--sidebar); color: var(--foreground); box-shadow: var(--elevation-overlay); }
+.portal-drawer-layer { visibility: hidden; transition: visibility 0s linear .22s; }
+.portal-drawer-layer[data-open="true"] { visibility: visible; transition-delay: 0s; }
+.portal-drawer-backdrop { opacity: 0; transition: opacity .22s ease; }
+.portal-drawer-layer[data-open="true"] .portal-drawer-backdrop { opacity: 1; }
+.portal-drawer-layer .portal-drawer { opacity: 0; transform: translateX(-14px); transition: transform .22s cubic-bezier(.2,.8,.2,1), opacity .18s ease; }
+.portal-drawer-layer[data-open="true"] .portal-drawer { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .portal-drawer-layer, .portal-drawer-backdrop, .portal-drawer-layer .portal-drawer { transition: none; } }
 
 .portal-sidebar-tip { position: fixed; z-index: 120; display: inline-flex; height: 1.875rem; align-items: center; gap: .5rem; padding: 0 .75rem; translate: 0 -50%; scale: .96; border-radius: 999px; background: var(--tooltip); color: var(--tooltip-foreground); box-shadow: 0 8px 20px -6px rgb(0 0 0 / 35%); font-size: 12px; font-weight: 600; white-space: nowrap; pointer-events: none; opacity: 0; transform-origin: left center; transition: opacity .1s, scale .1s; }
 .portal-sidebar-tip.is-visible { opacity: 1; scale: 1; }
@@ -990,8 +994,8 @@ a {
   .portal-sidebar--collapsed .portal-nav-item { justify-content: center; padding: 0; }
   .portal-sidebar--collapsed .portal-nav-title { height: 1px; margin: .625rem .75rem; padding: 0; background: var(--border); color: transparent; }
   .portal-sidebar--collapsed .portal-nav > section:first-child .portal-nav-title { background: transparent; }
-  .portal-sidebar--collapsed .portal-nav-count { position: absolute; top: .375rem; left: calc(50% + .375rem); width: .5rem; min-width: .5rem; height: .5rem; padding: 0; border-radius: 999px; background: #F6653C; box-shadow: 0 0 0 2px var(--sidebar); color: transparent; font-size: 0; }
-  .portal-sidebar--collapsed .portal-nav-item--active .portal-nav-count { background: #F6653C; box-shadow: 0 0 0 2px var(--nav-active); }
+  .portal-sidebar--collapsed .portal-nav-count { position: absolute; top: .375rem; left: calc(50% + .375rem); width: .5rem; min-width: .5rem; height: .5rem; padding: 0; border-radius: 999px; background: var(--brand-gold); box-shadow: 0 0 0 2px var(--sidebar); color: transparent; font-size: 0; }
+  .portal-sidebar--collapsed .portal-nav-item--active .portal-nav-count { background: var(--brand-gold); box-shadow: 0 0 0 2px var(--nav-active); }
   .portal-sidebar--collapsed .portal-user { padding-inline: .4375rem; }
   .portal-sidebar--collapsed .portal-user > :not(.portal-avatar) { opacity: 0; }
 }
@@ -1001,21 +1005,18 @@ a {
 }
 
 /* ---------- Dashboard pieces ---------- */
-/* Summary tiles: a coloured symbol, a large figure and a soft glow. Tones follow the position in the row. */
+/* Summary tiles share the same surface and icon colors. */
 .metric-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5625rem; }
 @media (min-width: 640px) { .metric-grid { gap: 1rem; } }
 @media (min-width: 1180px) { .metric-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-.metric { --glow: #FFC2284D; --symbol: #FFE08A; --symbol-ink: #5A4100; position: relative; display: flex; min-width: 0; flex-direction: column; overflow: hidden; padding: .875rem; border: 1px solid transparent; border-radius: var(--radius-card); background: radial-gradient(ellipse at 110% 115%, var(--glow), transparent 58%) var(--card); color: var(--foreground); box-shadow: var(--elevation-raised); }
+.metric { position: relative; display: flex; min-width: 0; flex-direction: column; overflow: hidden; padding: .875rem; border: 1px solid transparent; border-radius: var(--radius-card); background: var(--card); color: var(--foreground); box-shadow: var(--elevation-raised); }
 .dark .metric { border-color: var(--border); }
-.metric:nth-child(4n + 2) { --glow: #6DE6BF40; --symbol: #91ECD1; --symbol-ink: #0C5140; }
-.metric:nth-child(4n + 3) { --glow: #4DB4F534; --symbol: #BCE4FF; --symbol-ink: #0E4A6E; }
-.metric:nth-child(4n + 4) { --glow: #FE845934; --symbol: #FFBC9F; --symbol-ink: #782911; }
 a.metric { transition: transform .2s; }
 a.metric:hover { transform: translateY(-3px); }
 a.metric:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .metric-top { display: flex; min-height: 2rem; align-items: center; gap: .5rem; font-size: 12px; font-weight: 600; line-height: 1.3; }
 .metric-top > svg { margin-left: auto; flex: none; }
-.metric-symbol { display: grid; width: 1.75rem; height: 1.75rem; flex: none; place-items: center; border-radius: .625rem; background: var(--symbol); color: var(--symbol-ink); }
+.metric-symbol { display: grid; width: 1.75rem; height: 1.75rem; flex: none; place-items: center; border-radius: .625rem; background: var(--surface-secondary); color: var(--foreground); }
 .metric-symbol svg { width: 1rem; height: 1rem; }
 .metric-number { margin: .75rem 0 .25rem; font-size: 1.8125rem; font-weight: 550; letter-spacing: -.055em; line-height: 1.15; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .metric-number small { margin-left: .375rem; color: var(--muted-foreground); font-size: 13px; font-weight: 600; letter-spacing: 0; }
@@ -1029,7 +1030,7 @@ a.metric:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
   .metric-meta { font-size: 13px; }
 }
 
-/* Task rows: a coloured symbol, a title with a quiet second line, and a chevron. */
+/* Task rows: a symbol, a title with a quiet second line, and a chevron. */
 .task-list { margin: 0; padding: 0 1.25rem 1rem; list-style: none; }
 @media (min-width: 640px) { .task-list { padding: 0 1.375rem 1.125rem; } }
 .task-list > li { border-bottom: 1px solid var(--border); }
@@ -1042,8 +1043,6 @@ a.task:hover { color: var(--brass); }
 .task-count { min-width: 1.75rem; flex: none; margin-left: auto; padding: .1875rem .625rem; border-radius: .75rem; background: var(--muted); font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; text-align: center; }
 .task > .task-count + :last-child { margin-left: 0; }
 .symbol { display: grid; width: 2.375rem; height: 2.375rem; flex: none; place-items: center; border-radius: .8125rem; background: var(--brass-soft); color: var(--brass); }
-.task-list > li:nth-child(3n + 2) .symbol { background: #FFE08A; color: #5A4100; }
-.task-list > li:nth-child(3n) .symbol { background: #FFA987; color: #492216; }
 
 /* The website card that opens the customer's overview: copy on the left, a photo with the site in front. */
 .site-hero { position: relative; display: flex; min-height: 25rem; align-items: flex-start; overflow: hidden; padding: 1.25rem; border: 1px solid transparent; border-radius: var(--radius-card); background: var(--card); color: var(--foreground); box-shadow: var(--elevation-raised); isolation: isolate; }
@@ -1071,12 +1070,12 @@ a.task:hover { color: var(--brass); }
    full navigation drawer. The bar respects the home-indicator safe area. */
 .portal-tabbar { display: none; }
 @media (max-width: 1023px) {
-  .portal-tabbar { position: fixed; z-index: 40; right: max(.75rem, env(safe-area-inset-right)); bottom: max(.625rem, env(safe-area-inset-bottom)); left: max(.75rem, env(safe-area-inset-left)); display: grid; max-width: 32rem; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; margin-inline: auto; padding: .3125rem; border: 1px solid var(--border); border-radius: 1.625rem; background: color-mix(in srgb, var(--card) 88%, transparent); box-shadow: 0 12px 32px -10px rgb(17 28 46 / 28%); backdrop-filter: blur(18px); }
+  .portal-tabbar { position: fixed; z-index: 40; right: max(.75rem, env(safe-area-inset-right)); bottom: max(.625rem, env(safe-area-inset-bottom)); left: max(.75rem, env(safe-area-inset-left)); display: grid; max-width: 32rem; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; margin-inline: auto; padding: .3125rem; border: 1px solid var(--border); border-radius: 1.625rem; background: color-mix(in srgb, var(--card) 88%, transparent); box-shadow: 0 12px 32px -10px rgb(0 0 0 / 28%); backdrop-filter: blur(18px); }
   .portal-tabbar-item { position: relative; display: grid; min-width: 0; min-height: 3.125rem; align-content: center; justify-items: center; gap: 3px; padding: 4px 2px; border: 0; border-radius: 1.3125rem; background: none; color: var(--muted-foreground); font-size: 11px; font-weight: 600; line-height: 1.1; text-align: center; cursor: pointer; }
   .portal-tabbar-item > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .portal-tabbar-item:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
   .portal-tabbar-item:is([aria-current="page"], [data-active="true"]) { background: var(--nav-active); color: var(--nav-active-foreground); }
-  .portal-tabbar-dot { position: absolute; top: .5rem; left: calc(50% + 5px); width: .5rem; height: .5rem; border-radius: 999px; background: #F6653C; box-shadow: 0 0 0 2px var(--card); }
+  .portal-tabbar-dot { position: absolute; top: .5rem; left: calc(50% + 5px); width: .5rem; height: .5rem; border-radius: 999px; background: var(--brand-gold); box-shadow: 0 0 0 2px var(--card); }
   .portal-content:has(> .portal-tabbar) > .portal-main { padding-bottom: calc(6rem + env(safe-area-inset-bottom)); }
 }
 
@@ -1145,7 +1144,7 @@ a.task:hover { color: var(--brass); }
 @media (max-width: 767px) { .gt-chips.gt-chips--row { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; padding-bottom: 2px; scrollbar-width: none; } .gt-chips.gt-chips--row::-webkit-scrollbar { display: none; } .gt-chips--row .gt-chip { flex: none; scroll-snap-align: start; } }
 /* The website type section pulses when names or descriptions are asked for before a type is chosen. */
 /* A chosen card on the accent colour: always dark text, in both themes. */
-.wizard-choice { background: #A5E9CF; color: #101216; --foreground: #101216; --muted-foreground: #33443C; --brass: #0A4B38; --border: rgb(16 18 22 / 16%); }
+.wizard-choice { background: var(--surface-secondary); color: var(--foreground); border-color: var(--ring); }
 .wizard-flash { animation: wizard-flash 1.2s ease-in-out 2; }
 @keyframes wizard-flash { 0%, 100% { box-shadow: 0 0 0 0 rgb(180 35 24 / 0%); } 50% { box-shadow: 0 0 0 6px rgb(180 35 24 / 28%); } }
 @media (prefers-reduced-motion: reduce) { .wizard-flash { animation: none; outline: 3px solid var(--danger, #b42318); outline-offset: 4px; } }

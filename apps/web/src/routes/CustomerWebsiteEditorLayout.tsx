@@ -41,12 +41,12 @@ export function CustomerWebsiteEditorLayout() {
 
   return <div className="customer-editor-portal flex h-dvh min-h-0 min-w-0 overflow-hidden bg-background text-foreground">
     <aside aria-label="Customer workspace navigation" className="portal-sidebar--collapsed hidden w-[4.5rem] shrink-0 flex-col border-r border-border bg-sidebar p-2.5 lg:flex">
-      <div className="flex min-h-12 items-center justify-center"><Link aria-label="Ethio Sites home" className="rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" to="/"><PortalBrandMark brand /></Link></div>
+      <div className="flex min-h-12 items-center justify-center"><Link aria-label="Habesha Sites home" className="rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" to="/"><PortalBrandMark brand /></Link></div>
       <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">{navigation(true)}</div>
     </aside>
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       <header className="flex min-h-11 shrink-0 items-center justify-between gap-2 bg-card px-3 lg:hidden">
-        <Link aria-label="Ethio Sites home" className="inline-flex min-w-0 items-center gap-2 rounded-lg text-xs font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" to="/"><PortalBrandMark brand compact /><span className="truncate">Ethio Sites</span></Link>
+        <Link aria-label="Habesha Sites home" className="inline-flex min-w-0 items-center gap-2 rounded-lg text-xs font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" to="/"><PortalBrandMark brand compact /><span className="truncate">Habesha Sites</span></Link>
         <div className="flex shrink-0 items-center gap-2"><button aria-expanded={mobileNavigationOpen} aria-haspopup="dialog" aria-controls="customer-editor-navigation-drawer" className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-border px-3 text-xs font-semibold hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" onClick={() => setMobileNavigationOpen(true)} type="button"><Menu aria-hidden="true" size={16} />Menu</button></div>
       </header>
       <main className="min-h-0 min-w-0 flex-1 overflow-hidden"><Outlet /></main>

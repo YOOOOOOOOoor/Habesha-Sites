@@ -169,7 +169,7 @@ export function CustomerAuthPage({ mode, initialProviders }: { mode: "login" | "
       aside={registering ? <AuthAside line="to life." title="Bring your ideas" /> : undefined}
       labelledBy="customer-auth-heading"
     >
-      <title>{registering ? "Create your account — Ethio Sites" : "Sign in — Ethio Sites"}</title>
+      <title>{registering ? "Create your account — Habesha Sites" : "Sign in — Habesha Sites"}</title>
       {customer ? (
         <>
           <h1 className="au-title" id="customer-auth-heading">You’re signed in.</h1>
@@ -233,7 +233,7 @@ export function CustomerAuthPage({ mode, initialProviders }: { mode: "login" | "
           </div>
 
           <p className="au-switch">
-            {registering ? "Already registered? " : "New to Ethio Sites? "}
+            {registering ? "Already registered? " : "New to Habesha Sites? "}
             <Link state={navigationState} to={registering ? "/login" : "/register"}>{registering ? "Sign in" : "Sign up free"}</Link>
           </p>
         </>

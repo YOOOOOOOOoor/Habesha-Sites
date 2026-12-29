@@ -170,7 +170,7 @@ export function AdminSheet({ label, eyebrow, title, description, onClose, closeD
   footer?: ReactNode;
   children: ReactNode;
 }) {
-  return <div className="fixed inset-0 z-50 flex justify-end bg-[#0c1918]/45 backdrop-blur-[7px] sm:p-3">
+  return <div className="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-[7px] sm:p-3">
     <section aria-label={label} aria-modal="true" className="flex h-full w-full max-w-[560px] flex-col overflow-hidden border border-border bg-card sm:rounded-sheet text-foreground shadow-overlay" role="dialog">
       <header className="flex shrink-0 items-start justify-between gap-3 border-b border-border px-5 py-4 sm:px-6">
         <div className="min-w-0">

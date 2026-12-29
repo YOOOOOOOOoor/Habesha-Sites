@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import type { LucideProps } from "lucide-react";
 import { ArrowDown, ArrowRight, ArrowUpRight, Banknote, Briefcase, Camera, Coffee, Eye, MapPin, Monitor, MonitorSmartphone, Plus, ShieldCheck, ShoppingBag, Smartphone, Sofa, Sparkles, Store, User, Utensils } from "lucide-react";
 import type { HomepageCategoryBandIcon, ResolvedHomepageContent } from "@habesha/contracts";
+import { useState } from "react";
 import { FrameShot, resolveTemplateFrame } from "./HomeHero";
 import { marketingPhoto } from "./homeAssets";
 import { Accented, HomeImage, HomeLink, Icon } from "./homeUi";
@@ -57,7 +58,7 @@ export function HomeFeatures({ features, visibleIds }: { features: ResolvedHomep
         </article>
         {extra.visible && <article className="lp-btile lp-t-e">
           <span className="lp-tag">{extra.title}</span><h3>{extra.heading}</h3><p>{extra.description}</p>
-          <div aria-hidden="true" className="lp-roles"><div className="lp-role"><span className="lp-av" style={{ background: "var(--sun)" }}>SB</span><div><b>Selam</b><small>Billing, team, publishing</small></div><em className="lp-owner">Owner</em></div><div className="lp-role"><span className="lp-av" style={{ background: "var(--lilac)" }}>MA</span><div><b>Mekdes</b><small>Menu and content</small></div><em>Editor</em></div></div>
+          <div aria-hidden="true" className="lp-roles"><div className="lp-role"><span className="lp-av" style={{ background: "var(--sun)" }}>SB</span><div><b>Selam</b><small>Billing, team, publishing</small></div><em className="lp-owner">Owner</em></div><div className="lp-role"><span className="lp-av" style={{ background: "var(--paper)", color: "var(--ink)" }}>MA</span><div><b>Mekdes</b><small>Menu and content</small></div><em>Editor</em></div></div>
         </article>}
         <article className="lp-btile lp-t-d">
           <div style={{ display: "grid", gap: 10 }}>{copy(preview)}</div>
@@ -96,13 +97,18 @@ export function HomeFaq({ faq, showSupportLink }: { faq: ResolvedHomepageContent
     <div className="lp-faq-grid">
       <div className="lp-faq-aside"><h2 id="faq-title"><Accented accent={faq.headingAccent} text={faq.heading} /></h2><p className="lp-lead">{intro}</p></div>
       <div className="lp-faq-list">
-        {items.map((item, index) => <details id={`faq-${item.id}`} key={item.id} open={index === 0}>
-          <summary>{item.question}<span aria-hidden="true" className="lp-pm"><Icon icon={Plus} /></span></summary>
-          <p>{item.answer}</p>
-        </details>)}
+        {items.map((item, index) => <FaqQuestion answer={item.answer} id={item.id} initialOpen={index === 0} key={item.id} question={item.question}/>)}
       </div>
     </div>
   </section>;
+}
+
+function FaqQuestion({ id, question, answer, initialOpen }: { id: string; question: string; answer: string; initialOpen: boolean }) {
+  const [open, setOpen] = useState(initialOpen);
+  return <div className="lp-faq-item" data-open={open} id={`faq-${id}`}>
+    <h3><button aria-controls={`faq-answer-${id}`} aria-expanded={open} onClick={() => setOpen((value) => !value)} type="button">{question}<span aria-hidden="true" className="lp-pm"><Icon icon={Plus}/></span></button></h3>
+    <div className="lp-faq-answer" id={`faq-answer-${id}`} inert={!open}><div><p>{answer}</p></div></div>
+  </div>;
 }
 
 /** Contact details, shown only when at least one is set. It sits between FAQ and the call to action. */

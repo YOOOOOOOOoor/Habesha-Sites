@@ -121,7 +121,7 @@ function HeroSection({ model }: { model: PortfolioModel }) {
 }
 
 function AboutSection({ model }: { model: PortfolioModel }) {
-  const { content, person, testimonials } = model;
+  const { content, person } = model;
   const intro = content.introduction;
   const body = intro?.body || person?.story || "I work with people who care about making things clearer, more useful, and more human.";
   const story = person?.story && person.story.trim() !== body.trim() ? person.story : undefined;
@@ -139,10 +139,6 @@ function AboutSection({ model }: { model: PortfolioModel }) {
       <h2 className="ppr-display ppr-h2" id="ppr-about-title">{intro?.title || "Curious by nature. Thoughtful by design."}</h2>
       <p className="ppr-about__body">{body}</p>
       {story && <p className="ppr-about__story">{story}</p>}
-      {testimonials.slice(0, 2).map((item) => <figure className="ppr-inset ppr-quote" key={item.id}>
-        <blockquote className="ppr-display">“{item.quote}”</blockquote>
-        <figcaption>{item.author}{item.attribution ? " · " + item.attribution : ""}</figcaption>
-      </figure>)}
     </div>
   </section>;
 }

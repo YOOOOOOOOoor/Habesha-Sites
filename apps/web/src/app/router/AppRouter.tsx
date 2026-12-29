@@ -96,7 +96,7 @@ export function AppRoutes({ websiteData }: AppRoutesProps) {
             <Route path="customer/team" element={<CustomerTeamPage />} />
             <Route path="customer/analytics" element={<CustomerAnalyticsPage />} />
             <Route path="customer/account" element={<CustomerAccountPage />} />
-            <Route path="customer/settings" element={<CustomerAccountPage />} />
+            <Route path="customer/settings" element={<CustomerAccountPage showAppearance />} />
             <Route path="customer/notifications" element={<CustomerNotificationsPage />} />
             <Route path="customer/support" element={<CustomerSupportPage />} />
             <Route path="customer/support/:conversationId" element={<CustomerSupportPage />} />

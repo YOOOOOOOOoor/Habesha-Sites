@@ -2,14 +2,9 @@
  * Every customer-facing sentence of the guided first-time experience: the creation wizard's help,
  * the type lock explanation, the editor tour and the "Edit website" naming. Kept in one module so
  * the next phase can add an Amharic copy beside this English one without touching components.
- *
- * Brand: the app calls itself "Ethio Sites" (see `brandName`). Strings elsewhere still name the old
- * brand and are flagged for the Amharic pass, not changed here:
- *   - templates/cafePresentationCatalog.ts: "The original Habesha look: …" (Signature design blurb)
- *   - templates/cafe/*: "Powered by Habesha Sites" footer credit on published websites
  */
 
-export const brandName = "Ethio Sites";
+export const brandName = "Habesha Sites";
 
 export type FieldGuide = {
   /** One short line under the field: what it is and where it shows. */
@@ -65,8 +60,8 @@ export const guidance = {
       },
     } satisfies Record<string, FieldGuide>,
     websiteType: {
-      intro: "The website type decides which designs and which prices you get. It is set once for your whole account.",
-      permanent: "You can’t change it later, so pick the one that fits your business best.",
+      intro: "Choose the type for this website. It determines this website's designs, features, and prices.",
+      permanent: "You can create websites of other types under the same account.",
       help: "Not sure? Pick Restaurant if you serve full meals, Café & Bakery for coffee, drinks, pastries or light food, Personal for a portfolio or personal brand, and E-commerce if you mainly sell products online.",
       helpTitle: "Which type should I choose?",
     },
@@ -155,7 +150,7 @@ export const guidance = {
     } satisfies Record<TypeKey, string>,
     steps: {
       welcome: {
-        title: "Welcome to Ethio Sites",
+        title: "Welcome to Habesha Sites",
         body: "Click here to start. It takes about three minutes, and nothing goes online until you publish.",
       },
       "business-name": {

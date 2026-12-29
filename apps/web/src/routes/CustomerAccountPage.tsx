@@ -1,3 +1,4 @@
+import { GlowToggle } from "@/components/GlowToggle";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { apiClient } from "@/lib/apiClient";
@@ -9,7 +10,7 @@ import { buttonClassName } from "@/components/ui/button";
 import { CustomerSignOutDialog } from "@/components/CustomerSignOutDialog";
 import { AccountWebsiteTypeCard } from "@/features/customer/AccountWebsiteTypeCard";
 
-export function CustomerAccountPage() {
+export function CustomerAccountPage({ showAppearance = false }: { showAppearance?: boolean }) {
   const customerAuth = useCustomerAuth();
   const navigate = useNavigate();
   const [displayName, setDisplayName] = useState(customerAuth.customer?.displayName ?? "");
@@ -44,6 +45,7 @@ export function CustomerAccountPage() {
 
   return <div className="mx-auto max-w-5xl space-y-6">
     <CustomerPortalPageHeader title="Account settings" description="Manage your profile information and account security."/>
+    {showAppearance && <CustomerPortalCard><div className="flex items-center justify-between gap-4"><span className="font-medium">Moving glow</span><GlowToggle /></div></CustomerPortalCard>}
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
     <div className="min-w-0 space-y-4">
     <CustomerPortalCard aria-labelledby="personal-information-heading" padding="none">
@@ -60,7 +62,7 @@ export function CustomerAccountPage() {
     <AccountWebsiteTypeCard/>
     </div>
     <CustomerPortalCard aria-labelledby="account-actions-heading">
-      <h2 className="text-[15px] font-semibold text-foreground" id="account-actions-heading">Account actions</h2><p className="mt-0.5 text-[13px] leading-5 text-muted-foreground">Sign out of your Ethio Sites account on this device.</p><CustomerPortalButton className="mt-4 w-full" disabled={busy} onClick={() => setSignOutOpen(true)} type="button" variant="outline">Sign out</CustomerPortalButton>
+      <h2 className="text-[15px] font-semibold text-foreground" id="account-actions-heading">Account actions</h2><p className="mt-0.5 text-[13px] leading-5 text-muted-foreground">Sign out of your Habesha Sites account on this device.</p><CustomerPortalButton className="mt-4 w-full" disabled={busy} onClick={() => setSignOutOpen(true)} type="button" variant="outline">Sign out</CustomerPortalButton>
     </CustomerPortalCard>
     </div>
     {signOutOpen && <CustomerSignOutDialog busy={busy} onCancel={() => { if (!busy) setSignOutOpen(false); }} onConfirm={async () => { if (await logout()) setSignOutOpen(false); }}/>}

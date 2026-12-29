@@ -7,36 +7,23 @@
 @property --glow-y { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @property --glow-near { syntax: "<number>"; inherits: false; initial-value: 0; }
 
-/* The main light: #97E1BC in light mode, gold in dark mode. */
-:root { --glow-ink: 151 225 188; --glow-fill: .72; --glow-size: 460px; }
-html.dark { --glow-ink: 255 172 48; --glow-fill: .24; }
+/* The optional highlight follows the platform accent. */
+:root { --glow-fill: .18; --glow-size: 460px; }
 
 [data-glow="anchor"] { position: relative; }
 [data-glow]::after {
   --glow-x: inherit; --glow-y: inherit; --glow-near: inherit;
   content: ""; position: absolute; inset: 0; pointer-events: none;
   border: 1.5px solid transparent; border-radius: inherit;
-  background: radial-gradient(circle var(--glow-size) at var(--glow-x) var(--glow-y), rgb(var(--glow-ink)), rgb(var(--glow-ink) / 72%) 34%, rgb(var(--glow-ink) / 22%) 68%, transparent) border-box;
+  background: radial-gradient(circle var(--glow-size) at var(--glow-x) var(--glow-y), var(--brand-gold), color-mix(in srgb, var(--brand-gold) 72%, transparent) 34%, color-mix(in srgb, var(--brand-gold) 22%, transparent) 68%, transparent) border-box;
   /* One light, two strengths: full on the edge, a soft wash inside. */
   mask: linear-gradient(#000 0 0) border-box, linear-gradient(rgb(0 0 0 / calc(1 - var(--glow-fill))) 0 0) padding-box; mask-composite: subtract;
   opacity: var(--glow-near); transition: opacity .3s ease-out;
 }
-/* On light boards the light tints the paper and leaves the letters dark. The closing panel is dark green, so it is lit normally. */
 html:not(.dark) [data-glow]:not(.lp-cta)::after { mix-blend-mode: multiply; }
 html:not(.dark) .lp-cta[data-glow] { --glow-fill: .3; }
-/* Mint over the sign-in page's peach picture would turn olive, so only its frame lights up, in clean mint. */
 html:not(.dark) .au-aside[data-glow] { --glow-fill: 0; }
 html:not(.dark) .au-aside[data-glow]::after { mix-blend-mode: normal; border-width: 2.5px; }
-/* Summary tiles and price plans glow in their own colour, the same one in both modes. Dark mode sets its brighter --lit in nightGlass.css. */
-html:not(.dark) { --light-mint: 151 225 188; --light-gold: 255 214 102; --light-sky: 156 210 250; --light-ember: 255 176 146; }
-html:not(.dark) .metric { --lit: var(--light-gold); }
-html:not(.dark) .metric:nth-child(4n + 2) { --lit: var(--light-mint); }
-html:not(.dark) .metric:nth-child(4n + 3) { --lit: var(--light-sky); }
-html:not(.dark) .metric:nth-child(4n + 4) { --lit: var(--light-ember); }
-html:not(.dark) .lp-plan { --lit: var(--light-mint); }
-html:not(.dark) .lp-plan:nth-child(2) { --lit: var(--light-gold); }
-html:not(.dark) .lp-plan:nth-child(3) { --lit: var(--light-ember); }
-:is(.metric, .lp-plan)[data-glow] { --glow-ink: var(--lit); }
 @media (forced-colors: active) { [data-glow]::after { display: none; } }
 /* Photos and the gold words keep their true colours: they sit above the light. */
 [data-glow] :is(.lp-tcard-shot, .lp-collage) { z-index: 1; }
@@ -62,8 +49,3 @@ html.dark :is(.lp-site-head, .portal-topbar, .portal-tabbar, .lp-steps button, .
   :is(.lp-btile, .lp-plan, .lp-tc, .metric)[data-glow]:active { scale: .982; }
 }
 @media (prefers-reduced-motion: reduce) { [data-glow]:active { scale: none !important; } }
-
-/* Menu hover in light mode uses the main #97E1BC. */
-@media (hover: hover) {
-  html:not(.dark) :is(.portal-nav-item:not(.portal-nav-item--active), .portal-circle, .portal-search):hover { background: rgb(151 225 188 / 42%); }
-}

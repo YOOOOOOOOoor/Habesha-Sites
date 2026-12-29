@@ -69,7 +69,7 @@ const StoryStage = memo(function StoryStage({ demo, phone }: { demo: ResolvedHom
   return <>
   <div aria-hidden="true" className="lp-stage" data-home-stage>
     <div className="lp-bf">
-      <div className="lp-bf-bar"><i /><i /><i /><span className="lp-bf-url"><Icon icon={Lock} /><span className="lp-url-draft">{step1.draftUrl}</span><span className="lp-url-live">ethiosites… /site/{business.slug}</span></span></div>
+      <div className="lp-bf-bar"><i /><i /><i /><span className="lp-bf-url"><Icon icon={Lock} /><span className="lp-url-draft">{step1.draftUrl}</span><span className="lp-url-live">habeshasites… /site/{business.slug}</span></span></div>
       <div className="lp-bf-screen">
         <div className="lp-ms">
           <div className="lp-ms-basic"><div className="lp-listing">
