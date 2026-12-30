@@ -114,12 +114,13 @@ async function getEcommerceAnalytics(c: import("../database/pool.js").DatabaseQu
 }
 export async function getAnalytics(ownerId:string,websiteId:string,range:CustomerAnalyticsRange,getPool:GetPool,now=new Date(),mode:CustomerAnalyticsMode="normal"){
  const c=await getPool().connect();try{
-  const member=await c.query<{role:string;owner_id:string;catalog_template_id:string|null}>("SELECT member.role,owner.user_id AS owner_id,version.catalog_template_id FROM public.website_memberships member JOIN public.website_memberships owner ON owner.website_id=member.website_id AND owner.role='owner' JOIN public.users owner_account ON owner_account.id=owner.user_id AND owner_account.is_active=true JOIN public.websites site ON site.id=member.website_id LEFT JOIN public.website_versions version ON version.website_id=site.id AND version.id=site.published_version_id WHERE member.website_id=$1 AND member.user_id=$2",[websiteId,ownerId]);
+  const member=await c.query<{role:string;owner_id:string;is_store:boolean}>("SELECT member.role,owner.user_id AS owner_id,'ecommerce-brutalist' IN (COALESCE(draft.catalog_template_id,''),COALESCE(version.catalog_template_id,'')) AS is_store FROM public.website_memberships member JOIN public.website_memberships owner ON owner.website_id=member.website_id AND owner.role='owner' JOIN public.users owner_account ON owner_account.id=owner.user_id AND owner_account.is_active=true JOIN public.websites site ON site.id=member.website_id LEFT JOIN public.website_drafts draft ON draft.website_id=site.id LEFT JOIN public.website_versions version ON version.website_id=site.id AND version.id=site.published_version_id WHERE member.website_id=$1 AND member.user_id=$2",[websiteId,ownerId]);
   const role=member.rows[0]?.role;
   if((role!=="owner"&&role!=="editor"&&role!=="viewer")||!canCustomerAccessWebsite(role,"GET","analytics"))throw new ApiError(404,"WEBSITE_NOT_FOUND","The requested website was not found.");
   const entitlements=await resolveWebsiteEntitlements(member.rows[0]!.owner_id,websiteId,c);
   const enabled=featureValue(entitlements,"visitor_analytics")===true;
-  const ecommerceSite=member.rows[0]!.catalog_template_id==="ecommerce-brutalist";
+  // A store counts before it is published too: the portal recognises it from its draft.
+  const ecommerceSite=member.rows[0]!.is_store===true;
   let {from,to,days}=resolveCustomerAnalyticsDates(range,now);
   if(range==="all"&&enabled){
    const earliest=await c.query<{date:string}>("SELECT min((occurred_at AT TIME ZONE 'UTC')::date)::text date FROM public.website_analytics_events WHERE website_id=$1",[websiteId]);
